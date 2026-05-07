@@ -15,21 +15,24 @@ func init() {
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Show command output and debug details")
 }
 
-var configPath string
-var dryRun bool
-var verbose bool
-var cfg config.Config
-var logger *ui.Logger
+var (
+	configPath string
+	dryRun     bool
+	verbose    bool
+	cfg        config.Config
+	logger     *ui.Logger
 
-var rootCmd = &cobra.Command{
-	Use:           "cploy",
-	Short:         "Caddy-native Docker deployment CLI",
-	Long:          "cploy deploys container apps to VPS servers using Docker, Caddy Admin API and age-encrypted secrets.",
-	SilenceUsage:  true,
-	SilenceErrors: true,
-}
+	rootCmd = &cobra.Command{
+		Use:           "cploy",
+		Short:         "Caddy-native Docker deployment CLI",
+		Long:          "cploy deploys container apps to VPS servers using Docker, Caddy Admin API and age-encrypted secrets.",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
+)
 
 func Execute() {
+	// TODO: need to clean this up - perhaps only use for commands where applicable
 	var err error
 	cfg, err = config.Load()
 	if err != nil {
@@ -43,9 +46,10 @@ func Execute() {
 		dryRun = true
 	}
 	logger = ui.NewLogger(verbose)
-	if err := rootCmd.Execute(); err != nil {
+	err = rootCmd.Execute()
+	if err != nil {
 		logger.Error(err.Error())
-		logger.Summary(os.Stderr)
+		//logger.Summary(os.Stderr)
 		os.Exit(1)
 	}
 	logger.Summary(os.Stderr)
