@@ -1,0 +1,13 @@
+{{.Title}}
+{{.AppName}}
+{{range .Messages}}
+{{.}}
+{{end}}
+{{if .ButtonName}}
+{{.ButtonName}} - {{.ButtonHref}}
+{{end}}
+
+P.S. Need any help? Just reply to this email - I personally read every message and I'm happy to help!
+
+Best regards,
+{{.AppName}}

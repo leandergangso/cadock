@@ -1,0 +1,38 @@
+<mjml>
+    <mj-head>
+        <mj-attributes>
+            <mj-all font-family="sans-serif" color="#222" font-size="15px" />
+            <mj-button background-color="#000" color="#fff" border-radius="36px" font-size="15px" font-weight="bold"
+                padding-top="20px" padding-bottom="20px" align="left" />
+        </mj-attributes>
+    </mj-head>
+
+    <mj-body>
+        <mj-section>
+            <mj-column>
+                <mj-text font-size="10px" color="#888" text-transform="uppercase">{{.Title}}</mj-text>
+                <mj-text font-size="25px" font-weight="bold" padding-top="10px" padding-bottom="30px">
+                    {{.AppName}}
+                </mj-text>
+
+                {{range .Messages}}
+                <mj-text>{{.}}</mj-text>
+                {{end}}
+
+                {{if .ButtonName}}
+                <mj-button href="{{.ButtonHref}}">{{.ButtonName}}</mj-button>
+                {{end}}
+
+                <mj-text font-size="15px" color="#888">
+                    <strong>P.S.</strong>
+                    Need any help? Just reply to this email - I personally read every message and I'm happy to help!
+                </mj-text>
+                <mj-text>
+                    Best regards,
+                    <br>
+                    {{.AppName}}
+                </mj-text>
+            </mj-column>
+        </mj-section>
+    </mj-body>
+</mjml>

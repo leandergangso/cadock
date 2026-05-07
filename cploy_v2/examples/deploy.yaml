@@ -1,0 +1,68 @@
+$schema: ../deploy.schema.json
+name: myproject
+
+registry:
+  server: ghcr.io
+  username: leander
+  password: GHCR_TOKEN
+
+deploy:
+  order: one_by_one
+  timeout: 120s
+  drain_timeout: 30s
+  retain: 3
+  rollback: true
+
+targets:
+  production:
+    secrets:
+      file: .deploy/production.env.age
+      recipients:
+        - age1exampleexampleexampleexampleexampleexampleexampleexample
+
+    servers:
+      web-1:
+        host: 203.0.113.10
+        user: deploy
+      web-2:
+        host: 203.0.113.11
+
+    services:
+      web:
+        image: ghcr.io/leander/myapp:latest
+        servers: [web-1, web-2]
+        port: 3000
+        domains:
+          - app.example.com
+          - www.app.example.com
+        env_file: .env.production
+        healthcheck:
+          path: /health
+          interval: 2s
+          timeout: 5s
+          retries: 30
+
+      worker:
+        image: ghcr.io/leander/myapp:latest
+        servers: [web-1]
+        command: ./worker
+        env_file: .env.production
+        healthcheck:
+          command: pgrep -f worker
+
+    accessories:
+      postgres:
+        image: postgres:16
+        server: web-1
+        protected: true
+        env_file: .env.postgres.production
+        volumes:
+          - /opt/myproject/postgres:/var/lib/postgresql/data
+
+      redis:
+        image: redis:7
+        server: web-1
+        protected: true
+        command: redis-server --appendonly yes
+        volumes:
+          - /opt/myproject/redis:/data

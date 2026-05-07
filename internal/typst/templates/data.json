@@ -1,0 +1,45 @@
+{
+    "type": "INVOICE",
+    "number": "INV-2026-001",
+    "date": "2026-01-08",
+    "logo": "brand-logo.png",
+    "girocode_path": "brand-logo.png",
+    "seller": {
+        "name": "eInvoiceAPI.eu",
+        "address": "123 Tech Lane, Berlin, Germany",
+        "vat_id": "DE123456789",
+        "iban": "IBAN_1234",
+        "bic": "BIC_1234"
+    },
+    "customer": {
+        "name": "Acme Corp",
+        "address": "456 Business Ave, Paris, France",
+        "vat_id": "FR987654321"
+    },
+    "items": [
+        {
+            "description": "API Subscription (Pro Plan)",
+            "quantity": 1,
+            "unit_price": 49.00,
+            "total": 49.00
+        },
+        {
+            "description": "Extra Credits (1,000 requests)",
+            "quantity": 5,
+            "unit_price": 10.00,
+            "total": 50.00
+        }
+    ],
+    "totals": {
+        "subtotal": 99.00,
+        "tax_total": 18.81,
+        "grand_total": 117.81
+    },
+    "tax_details": [
+        {
+            "rate": 19,
+            "base_amount": 99.00,
+            "tax_amount": 18.81
+        }
+    ]
+}

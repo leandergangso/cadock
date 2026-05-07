@@ -1,0 +1,27 @@
+version: '3'
+
+tasks:
+  build:
+    desc: Build cploy
+    cmds:
+      - go build -o bin/cploy ./cmd/cploy
+
+  schema:
+    desc: Generate JSON Schema for deploy.yaml
+    cmds:
+      - go run ./cmd/cploy schema > deploy.schema.json
+
+  test:
+    desc: Run tests
+    cmds:
+      - go test ./...
+
+  tidy:
+    desc: Tidy Go modules
+    cmds:
+      - go mod tidy
+
+  fmt:
+    desc: Format Go files
+    cmds:
+      - gofmt -w ./cmd ./internal
