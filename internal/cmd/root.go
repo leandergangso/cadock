@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/leandergangso/cploy/internal/config"
@@ -33,10 +32,12 @@ var (
 
 func Execute() {
 	// TODO: need to clean this up - perhaps only use for commands where applicable
+	logger = ui.NewLogger(verbose)
+
 	var err error
 	cfg, err = config.Load()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		logger.Error(err.Error())
 		os.Exit(1)
 	}
 	if configPath == "" {
@@ -45,7 +46,6 @@ func Execute() {
 	if dryRun || cfg.DryRun {
 		dryRun = true
 	}
-	logger = ui.NewLogger(verbose)
 	err = rootCmd.Execute()
 	if err != nil {
 		logger.Error(err.Error())
