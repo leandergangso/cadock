@@ -299,3 +299,8 @@ func remoteStatePath(project, target string, srv deploy.Server) string {
 	}
 	return workdir + "/.cploy/state-" + target + ".json"
 }
+
+func resolveSecretRef(s string, v map[string]string) (string, error) {
+	// TODO:
+	return "", fmt.Errorf("ops not implememntned")
+}

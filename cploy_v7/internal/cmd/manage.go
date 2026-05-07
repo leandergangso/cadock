@@ -7,6 +7,17 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func init() {
+	for _, c := range []*cobra.Command{statusCmd, logsCmd, restartCmd} {
+		c.Flags().StringVarP(&manageTarget, "target", "t", "", "Target name; if omitted, an interactive picker is shown")
+		c.Flags().StringVarP(&manageService, "service", "s", "", "Service name; if omitted, an interactive picker is shown")
+		c.Flags().StringVar(&manageServer, "server", "", "Server name; if omitted, an interactive picker is shown")
+		rootCmd.AddCommand(c)
+	}
+	logsCmd.Flags().IntVar(&logsTail, "tail", 100, "Number of log lines to show")
+	logsCmd.Flags().BoolVarP(&logsFollow, "follow", "f", false, "Follow logs")
+}
+
 var (
 	manageTarget  string
 	manageService string
@@ -82,15 +93,4 @@ var restartCmd = &cobra.Command{
 		}
 		return manager.New(manager.Options{ConfigPath: configPath, Target: targetName, Service: serviceName, Server: serverName}).Restart(context.Background())
 	},
-}
-
-func init() {
-	for _, c := range []*cobra.Command{statusCmd, logsCmd, restartCmd} {
-		c.Flags().StringVarP(&manageTarget, "target", "t", "", "Target name; if omitted, an interactive picker is shown")
-		c.Flags().StringVarP(&manageService, "service", "s", "", "Service name; if omitted, an interactive picker is shown")
-		c.Flags().StringVar(&manageServer, "server", "", "Server name; if omitted, an interactive picker is shown")
-		rootCmd.AddCommand(c)
-	}
-	logsCmd.Flags().IntVar(&logsTail, "tail", 100, "Number of log lines to show")
-	logsCmd.Flags().BoolVarP(&logsFollow, "follow", "f", false, "Follow logs")
 }

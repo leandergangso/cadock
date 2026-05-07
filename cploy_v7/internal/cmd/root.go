@@ -4,16 +4,22 @@ import (
 	"fmt"
 	"os"
 
-	appconfig "github.com/leander/cploy/internal/config"
+	"github.com/leander/cploy/internal/config"
 	"github.com/leander/cploy/internal/ui"
 	"github.com/spf13/cobra"
 )
 
+func init() {
+	rootCmd.PersistentFlags().StringVarP(&configPath, "config", "c", "", "Path to deploy.yaml")
+	rootCmd.PersistentFlags().BoolVar(&dryRun, "dry-run", false, "Print intended actions without changing servers")
+	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Show command output and debug details")
+}
+
 var configPath string
 var dryRun bool
 var verbose bool
-var settings appconfig.Settings
-var logger *ui.Logger
+var cfg config.Config
+var log *ui.Logger
 
 var rootCmd = &cobra.Command{
 	Use:   "cploy",
@@ -23,28 +29,22 @@ var rootCmd = &cobra.Command{
 
 func Execute() {
 	var err error
-	settings, err = appconfig.Load()
+	cfg, err = config.Load()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	if configPath == "" {
-		configPath = settings.DeployConfigPath
+		configPath = cfg.DeployConfigPath
 	}
-	if dryRun || settings.DryRun {
+	if dryRun || cfg.DryRun {
 		dryRun = true
 	}
-	logger = ui.NewLogger(verbose)
+	log = ui.NewLogger(verbose)
 	if err := rootCmd.Execute(); err != nil {
-		logger.Error(err.Error())
-		logger.Summary(os.Stderr)
+		log.Error(err.Error())
+		log.Summary(os.Stderr)
 		os.Exit(1)
 	}
-	logger.Summary(os.Stderr)
-}
-
-func init() {
-	rootCmd.PersistentFlags().StringVarP(&configPath, "config", "c", "", "Path to deploy.yaml")
-	rootCmd.PersistentFlags().BoolVar(&dryRun, "dry-run", false, "Print intended actions without changing servers")
-	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Show command output and debug details")
+	log.Summary(os.Stderr)
 }

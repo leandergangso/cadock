@@ -7,6 +7,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func init() {
+	deployCmd.Flags().StringVarP(&deployTargetFlag, "target", "t", "", "Target to deploy; if omitted, an interactive picker is shown")
+	rootCmd.AddCommand(deployCmd)
+}
+
 var deployTargetFlag string
 
 var deployCmd = &cobra.Command{
@@ -18,11 +23,13 @@ var deployCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return engine.New(engine.Options{ConfigPath: configPath, TargetName: target, AgeIdentityPath: settings.AgeIdentityPath, DryRun: dryRun, Verbose: verbose, Logger: logger}).Deploy(context.Background())
+		return engine.New(engine.Options{
+			ConfigPath:      configPath,
+			TargetName:      target,
+			AgeIdentityPath: cfg.AgeIdentityPath,
+			DryRun:          dryRun,
+			Verbose:         verbose,
+			Logger:          log,
+		}).Deploy(context.Background())
 	},
-}
-
-func init() {
-	deployCmd.Flags().StringVarP(&deployTargetFlag, "target", "t", "", "Target to deploy; if omitted, an interactive picker is shown")
-	rootCmd.AddCommand(deployCmd)
 }

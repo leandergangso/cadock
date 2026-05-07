@@ -20,7 +20,9 @@ type Options struct {
 
 type Manager struct{ opts Options }
 
-func New(opts Options) *Manager { return &Manager{opts: opts} }
+func New(opts Options) *Manager {
+	return &Manager{opts: opts}
+}
 
 func (m *Manager) Status(ctx context.Context) error {
 	file, _, _, server, srv, err := m.resolve()

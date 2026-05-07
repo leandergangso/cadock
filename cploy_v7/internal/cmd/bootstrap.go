@@ -8,6 +8,19 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func init() {
+	bootstrapVPSCmd.Flags().StringVar(&bootstrapHost, "host", "", "VPS hostname or IP")
+	bootstrapVPSCmd.Flags().StringVar(&bootstrapUser, "user", "root", "SSH user used for bootstrap; must have sudo/root access")
+	bootstrapVPSCmd.Flags().IntVar(&bootstrapPort, "port", 22, "SSH port")
+	bootstrapVPSCmd.Flags().StringVar(&bootstrapIdentity, "identity", "", "SSH private key path")
+	bootstrapVPSCmd.Flags().StringVar(&bootstrapDeployUser, "deploy-user", "deploy", "deploy user to create/configure")
+	bootstrapVPSCmd.Flags().StringVar(&bootstrapEmail, "email", "", "Email for Caddy ACME account in the default API config")
+	bootstrapVPSCmd.Flags().BoolVar(&bootstrapPrint, "print", false, "print the bootstrap script instead of running it")
+
+	bootstrapCmd.AddCommand(bootstrapLocalCmd, bootstrapVPSCmd)
+	rootCmd.AddCommand(bootstrapCmd)
+}
+
 var (
 	bootstrapHost       string
 	bootstrapUser       string
@@ -18,7 +31,10 @@ var (
 	bootstrapEmail      string
 )
 
-var bootstrapCmd = &cobra.Command{Use: "bootstrap", Short: "Create local files or prepare a VPS"}
+var bootstrapCmd = &cobra.Command{
+	Use:   "bootstrap",
+	Short: "Create local files or prepare a VPS",
+}
 
 var bootstrapLocalCmd = &cobra.Command{
 	Use:   "local [project-name]",
@@ -46,16 +62,4 @@ var bootstrapVPSCmd = &cobra.Command{
 			InstallDocker: true, InstallCaddy: true,
 		})
 	},
-}
-
-func init() {
-	bootstrapVPSCmd.Flags().StringVar(&bootstrapHost, "host", "", "VPS hostname or IP")
-	bootstrapVPSCmd.Flags().StringVar(&bootstrapUser, "user", "root", "SSH user used for bootstrap; must have sudo/root access")
-	bootstrapVPSCmd.Flags().IntVar(&bootstrapPort, "port", 22, "SSH port")
-	bootstrapVPSCmd.Flags().StringVar(&bootstrapIdentity, "identity", "", "SSH private key path")
-	bootstrapVPSCmd.Flags().StringVar(&bootstrapDeployUser, "deploy-user", "deploy", "deploy user to create/configure")
-	bootstrapVPSCmd.Flags().StringVar(&bootstrapEmail, "email", "", "Email for Caddy ACME account in the default API config")
-	bootstrapVPSCmd.Flags().BoolVar(&bootstrapPrint, "print", false, "print the bootstrap script instead of running it")
-	bootstrapCmd.AddCommand(bootstrapLocalCmd, bootstrapVPSCmd)
-	rootCmd.AddCommand(bootstrapCmd)
 }
