@@ -1,7 +1,8 @@
-package schema
+package deploy
 
 import (
 	"encoding/json"
+
 	"github.com/invopop/jsonschema"
 	"github.com/leander/cploy/internal/deploy"
 )
