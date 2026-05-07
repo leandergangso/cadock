@@ -1,6 +1,70 @@
 # Deploy schema
 
 ```yaml
+name: myapp
+
+registry:
+  server: ghcr.io
+  username: leandergangso
+  password: REGISTRY_PASSWORD
+
+servers:
+  web:
+    hosts: [services]
+    user: leander # optional
+    port: 22 # optional
+
+secrets:
+  file: path/to/secrets.age
+  recipients: path/to/recipients.txt
+
+services:
+  my-api:
+    image: leandergangso/myimage
+    build:
+      context: .
+      dockerfile: Dockerfile
+    entrypoint: [something]
+    command: [one, two]
+    replicas: 3
+    hosts: [web]
+    port: 8080
+    env_file: path/to/env
+    env:
+      PORT: "8080"
+    secrets:
+      - ADMIN
+      - TOKEN
+    volumes:
+      - named_volume:/path/to/volume
+      - /path/to/dir:/path/to/volume
+    proxy:
+      tls: true
+      tls_redirect: true
+      on_demand_tls:
+        ask: endpoint
+      forward_headers: true
+      response_timeout: 10s
+      domains: [api.domain.top]
+    healthcheck:
+      path: /healthz
+      interval: 1
+      timeout: 5
+
+accessories:
+  postgres:
+    hosts: [web]
+    image: postgres:18
+    command: [something]
+    ports:
+      - 127.0.0.1:5432:5432
+    volumes:
+      - psql-db:/var/lib/postgresql/data
+```
+
+---
+
+```yaml
 name: myproject
 
 registry:

@@ -1,0 +1,50 @@
+version: 3
+
+tasks:
+  default:
+    desc: "Show help"
+    silent: true
+    cmds:
+      - task -l
+
+  build:
+    desc: Build cploy
+    cmds:
+      - go build -trimpath -ldflags "-s -w" -o bin/cploy ./cmd/cploy
+
+  dev:
+    desc: Run cploy
+    cmds:
+      - go run ./cmd/cploy {{.CLI_ARGS}}
+
+  schema:
+    desc: Generate JSON Schema
+    cmds:
+      - go run ./cmd/cploy schema > deploy.schema.json
+
+  test:
+    desc: Run tests
+    cmds:
+      - go test ./...
+
+  tidy:
+    desc: Tidy modules
+    cmds:
+      - go mod tidy
+
+  fmt:
+    desc: Format Go files
+    cmds:
+      - gofmt -w ./cmd ./internal
+
+  vet:
+    desc: Run go vet
+    cmds:
+      - go vet ./...
+
+  check:
+    desc: Format, test and vet
+    cmds:
+      - task: fmt
+      - task: test
+      - task: vet

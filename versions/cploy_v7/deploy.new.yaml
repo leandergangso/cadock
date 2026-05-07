@@ -1,0 +1,51 @@
+name: myproject
+
+registry:
+  server: ghcr.io
+  username: leander
+  password: GHCR_TOKEN
+
+secrets:
+  age_file: .cploy/secrets.age
+  age_recipients: .cploy/recipients.txt
+
+servers:
+  web-1:
+    hosts: [host-one, host-two]
+    user: cploy # default value
+    port: 22 # default value
+  web-2:
+    hosts: [host-three]
+
+# should this be default for all services or define per service instead?
+deploy:
+  order: one_by_one
+  timeout: 120s
+  drain_timeout: 30s
+  retain: 3
+  rollback: true
+
+services:
+  api:
+    image: leander/myproject:latest
+    servers: [web-1]
+    ports: [3001, 3002] # what is both port and ports needed? would it be fine for people to just find an available port automatically?
+    domains: [app.example.com]
+    env_file: .env.production
+    secrets:
+      - DSN
+      - TOKEN
+    secret_file: .deploy/production.env.age # we could perhaps enforce a naming convention for recipients_file? 
+    volumes:
+      - my-api:/app/data
+    healthcheck:
+      path: /health
+
+accessories:
+  redis:
+    image: redis:7
+    servers: [web-1]
+    protected: true
+    port: 6379
+    volumes:
+      - /opt/myproject/redis:/data
