@@ -249,7 +249,7 @@ func (d Docker) CaddyRequest(ctx context.Context, method, adminURL, path string,
 
 func nonEmptyLines(out string) []string {
 	var lines []string
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" {
 			lines = append(lines, line)

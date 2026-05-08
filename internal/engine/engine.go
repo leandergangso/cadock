@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"time"
 
@@ -127,9 +128,7 @@ func (e *Engine) deployService(ctx context.Context, file *deploy.File, target *d
 	if err != nil {
 		return err
 	}
-	for k, v := range secretEnv {
-		envMap[k] = v
-	}
+	maps.Copy(envMap, secretEnv)
 
 	generation := time.Now().UTC().Format("20060102150405")
 	newLabels := baseLabels(file.Name, targetName, svcName, serverName)
