@@ -20,7 +20,7 @@ func Load() (Settings, error) {
 	}
 	if s.AgeIdentityPath == "" {
 		if home, err := os.UserHomeDir(); err == nil {
-			s.AgeIdentityPath = filepath.Join(home, ".config", "cploy", "age.key")
+			s.AgeIdentityPath = filepath.Join(home, ".config", "cadock", "age.key")
 		}
 	}
 	return s, nil

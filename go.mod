@@ -1,4 +1,4 @@
-module github.com/leandergangso/cploy
+module github.com/leandergangso/cadock
 
 go 1.26.2
 

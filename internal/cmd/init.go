@@ -3,7 +3,7 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/leandergangso/cploy/internal/bootstrap"
+	"github.com/leandergangso/cadock/internal/bootstrap"
 	"github.com/spf13/cobra"
 )
 
@@ -13,7 +13,7 @@ func init() {
 
 var initCmd = &cobra.Command{
 	Use:           "init <name>",
-	Short:         "Initialize cploy for your project",
+	Short:         "Initialize cadock for your project",
 	Args:          cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) == 0 {

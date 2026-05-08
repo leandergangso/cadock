@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/leandergangso/cploy/internal/deploy"
-	"github.com/leandergangso/cploy/internal/remote"
-	"github.com/leandergangso/cploy/internal/sshx"
+	"github.com/leandergangso/cadock/internal/deploy"
+	"github.com/leandergangso/cadock/internal/remote"
+	"github.com/leandergangso/cadock/internal/sshx"
 )
 
 type Options struct {
@@ -109,11 +109,11 @@ func (m *Manager) resolve() (*deploy.File, *deploy.Target, deploy.Service, strin
 
 func baseLabels(project, target, service, server string) map[string]string {
 	return map[string]string{
-		"cploy.managed": "true",
-		"cploy.project": project,
-		"cploy.target":  target,
-		"cploy.service": service,
-		"cploy.server":  server,
+		"cadock.managed": "true",
+		"cadock.project": project,
+		"cadock.target":  target,
+		"cadock.service": service,
+		"cadock.server":  server,
 	}
 }
 
@@ -122,5 +122,5 @@ func remoteStatePath(project, target string, srv deploy.Server) string {
 	if workdir == "" {
 		workdir = "/opt/" + project
 	}
-	return workdir + "/.cploy/state-" + target + ".json"
+	return workdir + "/.cadock/state-" + target + ".json"
 }

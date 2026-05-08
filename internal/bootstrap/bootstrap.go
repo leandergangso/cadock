@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/leandergangso/cploy/internal/caddy"
-	"github.com/leandergangso/cploy/internal/sshx"
+	"github.com/leandergangso/cadock/internal/caddy"
+	"github.com/leandergangso/cadock/internal/sshx"
 )
 
 func Local(project string) error {
@@ -111,7 +111,7 @@ if %t; then
   fi
   systemctl disable --now caddy || true
   systemctl enable --now caddy-api
-  # Load a minimal API-native config owned by cploy. Later deploys add routes
+  # Load a minimal API-native config owned by cadock. Later deploys add routes
   # and mutate reverse_proxy upstreams through @id endpoints.
   for i in $(seq 1 20); do
     if curl -fsS http://localhost:2019/config/ >/dev/null 2>&1; then
@@ -122,14 +122,14 @@ if %t; then
   printf '%%s' "$CADDY_BASE_JSON" | curl -fsS -X POST -H 'Content-Type: application/json' --data-binary @- http://localhost:2019/load >/dev/null
 fi
 
-mkdir -p /opt/cploy
-chown -R "$DEPLOY_USER:$DEPLOY_USER" /opt/cploy
-cat >/etc/sudoers.d/cploy-$DEPLOY_USER <<EOF2
+mkdir -p /opt/cadock
+chown -R "$DEPLOY_USER:$DEPLOY_USER" /opt/cadock
+cat >/etc/sudoers.d/cadock-$DEPLOY_USER <<EOF2
 $DEPLOY_USER ALL=(root) NOPASSWD: /bin/systemctl reload caddy-api, /bin/systemctl restart caddy-api, /bin/systemctl status caddy-api, /usr/bin/systemctl reload caddy-api, /usr/bin/systemctl restart caddy-api, /usr/bin/systemctl status caddy-api
 EOF2
-chmod 0440 /etc/sudoers.d/cploy-$DEPLOY_USER
+chmod 0440 /etc/sudoers.d/cadock-$DEPLOY_USER
 
-printf 'cploy VPS bootstrap complete. Deploy user: %%s\n' "$DEPLOY_USER"
+printf 'cadock VPS bootstrap complete. Deploy user: %%s\n' "$DEPLOY_USER"
 `, deployUser, baseJSON, installDocker, installCaddy)
 }
 

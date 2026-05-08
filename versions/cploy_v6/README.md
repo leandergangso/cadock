@@ -1,4 +1,4 @@
-# cploy
+# cadock
 
 Caddy-native Docker deployment CLI for VPS-hosted container apps.
 
@@ -16,31 +16,31 @@ Caddy-native Docker deployment CLI for VPS-hosted container apps.
 
 ```bash
 task build
-bin/cploy bootstrap local myproject
-bin/cploy schema > deploy.schema.json
-bin/cploy config print production
-bin/cploy deploy production --dry-run
+bin/cadock bootstrap local myproject
+bin/cadock schema > deploy.schema.json
+bin/cadock config print production
+bin/cadock deploy production --dry-run
 ```
 
 Interactive target picker:
 
 ```bash
-bin/cploy deploy
+bin/cadock deploy
 ```
 
 Direct flags for scripts/CI:
 
 ```bash
-bin/cploy deploy --target production
-bin/cploy logs --target production --service web --server web-1 --tail 200 --follow
-bin/cploy status --target production --service web --server web-1
-bin/cploy restart --target production --service web --server web-1
+bin/cadock deploy --target production
+bin/cadock logs --target production --service web --server web-1 --tail 200 --follow
+bin/cadock status --target production --service web --server web-1
+bin/cadock restart --target production --service web --server web-1
 ```
 
 ## Bootstrap a VPS
 
 ```bash
-bin/cploy bootstrap vps --host 203.0.113.10 --user root --deploy-user deploy --email you@example.com
+bin/cadock bootstrap vps --host 203.0.113.10 --user root --deploy-user deploy --email you@example.com
 ```
 
 This SSHes to the server and:
@@ -51,18 +51,18 @@ This SSHes to the server and:
 - loads a minimal API-native Caddy JSON config
 - creates/configures a deploy user
 - adds the deploy user to the Docker group
-- creates `/opt/cploy`
+- creates `/opt/cadock`
 - installs narrow passwordless sudo rules for `caddy-api` service management
 
 To only print the script:
 
 ```bash
-bin/cploy bootstrap vps --print > bootstrap-vps.sh
+bin/cadock bootstrap vps --print > bootstrap-vps.sh
 ```
 
 ## Remote execution model
 
-`cploy deploy <target>` connects to every configured VPS using the native `ssh` binary.
+`cadock deploy <target>` connects to every configured VPS using the native `ssh` binary.
 That means `~/.ssh/config`, host aliases, ssh-agent, hardware keys, ProxyJump, and OpenSSH options work without reimplementation.
 
 Example SSH config:
@@ -85,7 +85,7 @@ servers:
 
 ## Zero downtime deploys
 
-For routable services, cploy uses two localhost host ports:
+For routable services, cadock uses two localhost host ports:
 
 ```yaml
 services:
@@ -108,24 +108,24 @@ Caddy is the only public proxy.
 
 ## Caddy `@id` convention
 
-cploy creates deterministic IDs:
+cadock creates deterministic IDs:
 
 ```text
-cploy-<project>-<target>-<service>-route
-cploy-<project>-<target>-<service>-proxy
+cadock-<project>-<target>-<service>-route
+cadock-<project>-<target>-<service>-proxy
 ```
 
 The route owns domains and the proxy owns upstreams. Normal deploys mutate:
 
 ```text
-/id/cploy-myproject-production-web-proxy/upstreams
+/id/cadock-myproject-production-web-proxy/upstreams
 ```
 
 not the whole Caddy config.
 
 ## Why labels exist
 
-cploy applies internal Docker labels to managed containers. They are not user-facing config.
+cadock applies internal Docker labels to managed containers. They are not user-facing config.
 
 They are used to discover state safely:
 

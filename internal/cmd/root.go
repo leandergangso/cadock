@@ -3,16 +3,16 @@ package cmd
 import (
 	"os"
 
-	"github.com/leandergangso/cploy/internal/ui"
+	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
 )
 
 var logger *ui.Logger
 
 var rootCmd = &cobra.Command{
-	Use:           "cploy",
+	Use:           "cadock",
 	Short:         "Caddy-native Docker deployment CLI",
-	Long:          "cploy deploys container apps to VPS servers using Docker, Caddy Admin API and age-encrypted secrets.",
+	Long:          "cadock deploys container apps to VPS servers using Docker, Caddy Admin API and age-encrypted secrets.",
 	SilenceUsage:  true,
 	SilenceErrors: true,
 }
@@ -28,7 +28,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVarP(&deployFile, "file", "f", "deploy.yaml", "Path to deploy.yaml")
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Show command output and debug details")
 	rootCmd.PersistentFlags().BoolVar(&dryRun, "dry-run", false, "Print intended actions without changing servers")
-	rootCmd.PersistentFlags().StringVar(&version, "version", "", "Current cploy version")
+	rootCmd.PersistentFlags().StringVar(&version, "version", "", "Current cadock version")
 }
 
 func Execute() {
@@ -45,7 +45,7 @@ func Execute() {
 //	logger = ui.NewLogger(verbose)
 //
 //	if configPath == "" {
-//		configPath = ".cploy/deploy.yaml"
+//		configPath = ".cadock/deploy.yaml"
 //	}
 //
 //	err := rootCmd.Execute()

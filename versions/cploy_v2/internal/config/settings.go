@@ -1,10 +1,10 @@
-// Package config contains cploy's own CLI/runtime configuration.
+// Package config contains cadock's own CLI/runtime configuration.
 package config
 
 import "github.com/caarlos0/env/v11"
 
 type Settings struct {
-	AgeIdentityPath string `env:"CPLOY_AGE_IDENTITY" envDefault:"~/.config/cploy/age.txt"`
+	AgeIdentityPath string `env:"CPLOY_AGE_IDENTITY" envDefault:"~/.config/cadock/age.txt"`
 	ConfigPath      string `env:"CPLOY_CONFIG" envDefault:"deploy.yaml"`
 }
 

@@ -3,8 +3,8 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/leander/cploy/internal/deploy"
-	"github.com/leander/cploy/internal/ui"
+	"github.com/leander/cadock/internal/deploy"
+	"github.com/leander/cadock/internal/ui"
 )
 
 func resolveTarget(args []string, flagValue string) (string, *deploy.File, error) {

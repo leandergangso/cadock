@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/leandergangso/cploy/internal/caddy"
+	"github.com/leandergangso/cadock/internal/caddy"
 	"github.com/spf13/cobra"
 )
 

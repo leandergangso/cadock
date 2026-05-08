@@ -2,19 +2,19 @@ version: '3'
 
 tasks:
   build:
-    desc: Build cploy
+    desc: Build cadock
     cmds:
-      - go build -trimpath -ldflags "-s -w" -o bin/cploy ./cmd/cploy
+      - go build -trimpath -ldflags "-s -w" -o bin/cadock ./cmd/cadock
 
   dev:
-    desc: Run cploy
+    desc: Run cadock
     cmds:
-      - go run ./cmd/cploy {{.CLI_ARGS}}
+      - go run ./cmd/cadock {{.CLI_ARGS}}
 
   schema:
     desc: Generate JSON Schema
     cmds:
-      - go run ./cmd/cploy schema > deploy.schema.json
+      - go run ./cmd/cadock schema > deploy.schema.json
 
   test:
     desc: Run tests

@@ -7,11 +7,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/leander/cploy/internal/caddy"
-	"github.com/leander/cploy/internal/deploy"
-	"github.com/leander/cploy/internal/remote"
-	"github.com/leander/cploy/internal/secrets"
-	"github.com/leander/cploy/internal/sshx"
+	"github.com/leander/cadock/internal/caddy"
+	"github.com/leander/cadock/internal/deploy"
+	"github.com/leander/cadock/internal/remote"
+	"github.com/leander/cadock/internal/secrets"
+	"github.com/leander/cadock/internal/sshx"
 )
 
 type Options struct {
@@ -73,7 +73,7 @@ func (e *Engine) deployService(ctx context.Context, file *deploy.File, target *d
 		return err
 	}
 
-	activeColor, err := r.FindColor(ctx, map[string]string{"cploy.project": file.Name, "cploy.target": targetName, "cploy.service": svcName, "cploy.server": serverName, "cploy.active": "true"})
+	activeColor, err := r.FindColor(ctx, map[string]string{"cadock.project": file.Name, "cadock.target": targetName, "cadock.service": svcName, "cadock.server": serverName, "cadock.active": "true"})
 	if err != nil {
 		return err
 	}
@@ -94,12 +94,12 @@ func (e *Engine) deployService(ctx context.Context, file *deploy.File, target *d
 	}
 
 	labels := map[string]string{
-		"cploy.project": file.Name,
-		"cploy.target":  targetName,
-		"cploy.service": svcName,
-		"cploy.server":  serverName,
-		"cploy.color":   color,
-		"cploy.active":  "true",
+		"cadock.project": file.Name,
+		"cadock.target":  targetName,
+		"cadock.service": svcName,
+		"cadock.server":  serverName,
+		"cadock.color":   color,
+		"cadock.active":  "true",
 	}
 	_, err = r.Start(ctx, remote.ContainerSpec{Name: name, Image: svc.Image, Command: svc.Command, Env: envMap, Labels: labels, ContainerPort: svc.Port, HostPort: hostPort, Volumes: svc.Volumes, HealthCmd: svc.Healthcheck.Command})
 	if err != nil {
@@ -181,7 +181,7 @@ func inactive(c string) string {
 	return "blue"
 }
 func containerName(project, target, service, server, color string) string {
-	return fmt.Sprintf("cploy-%s-%s-%s-%s-%s", project, target, service, server, color)
+	return fmt.Sprintf("cadock-%s-%s-%s-%s-%s", project, target, service, server, color)
 }
 func resolveSecretRef(name string, m map[string]string) (string, error) {
 	if v, ok := m[name]; ok {

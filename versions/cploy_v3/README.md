@@ -1,4 +1,4 @@
-# cploy
+# cadock
 
 Caddy-native Docker deployment CLI for VPS-hosted container apps.
 
@@ -25,23 +25,23 @@ Caddy-native Docker deployment CLI for VPS-hosted container apps.
 
 ```bash
 task build
-bin/cploy bootstrap local myproject
-bin/cploy schema > deploy.schema.json
-bin/cploy config print production
-bin/cploy deploy production --dry-run
+bin/cadock bootstrap local myproject
+bin/cadock schema > deploy.schema.json
+bin/cadock config print production
+bin/cadock deploy production --dry-run
 ```
 
 Bootstrap a VPS:
 
 ```bash
-bin/cploy bootstrap vps > bootstrap-vps.sh
+bin/cadock bootstrap vps > bootstrap-vps.sh
 scp bootstrap-vps.sh root@your-vps:/tmp/bootstrap-vps.sh
 ssh root@your-vps 'bash /tmp/bootstrap-vps.sh'
 ```
 
 ## Caddy Admin API note
 
-By default Caddy's Admin API listens on `localhost:2019` on the VPS. If you run cploy from your laptop against remote servers, set `caddy_admin` to an address reachable from your machine, preferably over a private network such as Tailscale or WireGuard.
+By default Caddy's Admin API listens on `localhost:2019` on the VPS. If you run cadock from your laptop against remote servers, set `caddy_admin` to an address reachable from your machine, preferably over a private network such as Tailscale or WireGuard.
 
 ```yaml
 servers:

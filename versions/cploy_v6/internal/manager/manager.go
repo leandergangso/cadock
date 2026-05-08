@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/leander/cploy/internal/deploy"
-	"github.com/leander/cploy/internal/remote"
-	"github.com/leander/cploy/internal/sshx"
+	"github.com/leander/cadock/internal/deploy"
+	"github.com/leander/cadock/internal/remote"
+	"github.com/leander/cadock/internal/sshx"
 )
 
 type Options struct {
@@ -46,7 +46,7 @@ func (m *Manager) Logs(ctx context.Context) error {
 	}
 	r := remote.Docker{SSH: sshx.FromServer(srv)}
 	labels := baseLabels(file.Name, m.opts.Target, m.opts.Service, server)
-	labels["cploy.active"] = "true"
+	labels["cadock.active"] = "true"
 	name, err := r.FindActiveContainer(ctx, labels)
 	if err != nil {
 		return err
@@ -64,7 +64,7 @@ func (m *Manager) Restart(ctx context.Context) error {
 	}
 	r := remote.Docker{SSH: sshx.FromServer(srv)}
 	labels := baseLabels(file.Name, m.opts.Target, m.opts.Service, server)
-	labels["cploy.active"] = "true"
+	labels["cadock.active"] = "true"
 	name, err := r.FindActiveContainer(ctx, labels)
 	if err != nil {
 		return err
@@ -108,10 +108,10 @@ func (m *Manager) resolve() (*deploy.File, *deploy.Target, deploy.Service, strin
 
 func baseLabels(project, target, service, server string) map[string]string {
 	return map[string]string{
-		"cploy.managed": "true",
-		"cploy.project": project,
-		"cploy.target":  target,
-		"cploy.service": service,
-		"cploy.server":  server,
+		"cadock.managed": "true",
+		"cadock.project": project,
+		"cadock.target":  target,
+		"cadock.service": service,
+		"cadock.server":  server,
 	}
 }

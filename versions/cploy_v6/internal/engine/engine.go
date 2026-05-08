@@ -6,12 +6,12 @@ import (
 	"os"
 	"time"
 
-	"github.com/leander/cploy/internal/caddy"
-	"github.com/leander/cploy/internal/deploy"
-	"github.com/leander/cploy/internal/remote"
-	"github.com/leander/cploy/internal/secrets"
-	"github.com/leander/cploy/internal/sshx"
-	"github.com/leander/cploy/internal/ui"
+	"github.com/leander/cadock/internal/caddy"
+	"github.com/leander/cadock/internal/deploy"
+	"github.com/leander/cadock/internal/remote"
+	"github.com/leander/cadock/internal/secrets"
+	"github.com/leander/cadock/internal/sshx"
+	"github.com/leander/cadock/internal/ui"
 )
 
 type Options struct {
@@ -100,7 +100,7 @@ func (e *Engine) deployService(ctx context.Context, file *deploy.File, target *d
 
 	step = e.log.Step(fmt.Sprintf("%s/%s on %s: discover active slot", targetName, svcName, serverName))
 	activeLabels := baseLabels(file.Name, targetName, svcName, serverName)
-	activeLabels["cploy.active"] = "true"
+	activeLabels["cadock.active"] = "true"
 	activeColor, err := r.FindColor(ctx, activeLabels)
 	if err != nil {
 		step.Fail(err)
@@ -125,9 +125,9 @@ func (e *Engine) deployService(ctx context.Context, file *deploy.File, target *d
 	}
 
 	labels := baseLabels(file.Name, targetName, svcName, serverName)
-	labels["cploy.color"] = color
-	labels["cploy.active"] = "true"
-	labels["cploy.image"] = svc.Image
+	labels["cadock.color"] = color
+	labels["cadock.active"] = "true"
+	labels["cadock.image"] = svc.Image
 
 	step = e.log.Step(fmt.Sprintf("%s/%s on %s: start %s slot", targetName, svcName, serverName, color))
 	out, err = r.Start(ctx, remote.ContainerSpec{Name: name, Image: svc.Image, Command: svc.Command, Env: envMap, Labels: labels, ContainerPort: svc.Port, HostPort: hostPort, Volumes: svc.Volumes, HealthCmd: svc.Healthcheck.Command})
@@ -245,16 +245,16 @@ func inactive(c string) string {
 }
 
 func containerName(project, target, service, server, color string) string {
-	return fmt.Sprintf("cploy-%s-%s-%s-%s-%s", project, target, service, server, color)
+	return fmt.Sprintf("cadock-%s-%s-%s-%s-%s", project, target, service, server, color)
 }
 
 func baseLabels(project, target, service, server string) map[string]string {
 	return map[string]string{
-		"cploy.managed": "true",
-		"cploy.project": project,
-		"cploy.target":  target,
-		"cploy.service": service,
-		"cploy.server":  server,
+		"cadock.managed": "true",
+		"cadock.project": project,
+		"cadock.target":  target,
+		"cadock.service": service,
+		"cadock.server":  server,
 	}
 }
 

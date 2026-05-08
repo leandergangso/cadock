@@ -1,13 +1,13 @@
 package caddy
 
-// RoutePatch is the small unit cploy intends to mutate during blue/green deploys.
+// RoutePatch is the small unit cadock intends to mutate during blue/green deploys.
 // It is deliberately low-level because Caddy JSON shape can evolve with features.
 type UpstreamPatch struct {
 	Dial string `json:"dial"`
 }
 
 func ServiceRouteID(project, target, service string) string {
-	return "cploy:" + project + ":" + target + ":service:" + service
+	return "cadock:" + project + ":" + target + ":service:" + service
 }
 
 func UpstreamDial(host string, port int) string {

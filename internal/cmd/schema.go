@@ -3,7 +3,7 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/leandergangso/cploy/internal/deploy"
+	"github.com/leandergangso/cadock/internal/deploy"
 	"github.com/spf13/cobra"
 )
 

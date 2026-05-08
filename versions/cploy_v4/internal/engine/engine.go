@@ -7,10 +7,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/leander/cploy/internal/caddy"
-	"github.com/leander/cploy/internal/deploy"
-	"github.com/leander/cploy/internal/dockerx"
-	"github.com/leander/cploy/internal/secrets"
+	"github.com/leander/cadock/internal/caddy"
+	"github.com/leander/cadock/internal/deploy"
+	"github.com/leander/cadock/internal/dockerx"
+	"github.com/leander/cadock/internal/secrets"
 )
 
 type Options struct {
@@ -91,12 +91,12 @@ func (e *Engine) deployService(ctx context.Context, file *deploy.File, target *d
 		return err
 	}
 	labels := map[string]string{
-		"cploy.project": file.Name,
-		"cploy.target":  targetName,
-		"cploy.service": svcName,
-		"cploy.server":  serverName,
-		"cploy.color":   color,
-		"cploy.active":  "false",
+		"cadock.project": file.Name,
+		"cadock.target":  targetName,
+		"cadock.service": svcName,
+		"cadock.server":  serverName,
+		"cadock.color":   color,
+		"cadock.active":  "false",
 	}
 	id, err := d.Create(ctx, dockerx.CreateSpec{Name: name, Image: svc.Image, Command: svc.Command, Env: secrets.EnvSlice(envMap), Labels: labels, ContainerPort: svc.Port, HostPort: hostPort, Mounts: mounts, HealthCmd: svc.Healthcheck.Command})
 	if err != nil {
@@ -124,15 +124,15 @@ func (e *Engine) deployService(ctx context.Context, file *deploy.File, target *d
 }
 
 func (e *Engine) activeColor(ctx context.Context, d *dockerx.Client, project, target, service, server string) (string, error) {
-	cs, err := d.FindByLabels(ctx, map[string]string{"cploy.project": project, "cploy.target": target, "cploy.service": service, "cploy.server": server})
+	cs, err := d.FindByLabels(ctx, map[string]string{"cadock.project": project, "cadock.target": target, "cadock.service": service, "cadock.server": server})
 	if err != nil {
 		return "", err
 	}
 	for _, c := range cs {
-		if c.Labels["cploy.color"] == "blue" {
+		if c.Labels["cadock.color"] == "blue" {
 			return "blue", nil
 		}
-		if c.Labels["cploy.color"] == "green" {
+		if c.Labels["cadock.color"] == "green" {
 			return "green", nil
 		}
 	}
@@ -171,7 +171,7 @@ func inactive(c string) string {
 	return "blue"
 }
 func containerName(project, target, service, server, color string) string {
-	return fmt.Sprintf("cploy-%s-%s-%s-%s-%s", project, target, service, server, color)
+	return fmt.Sprintf("cadock-%s-%s-%s-%s-%s", project, target, service, server, color)
 }
 func resolveSecretRef(name string, m map[string]string) (string, error) {
 	if v, ok := m[name]; ok {

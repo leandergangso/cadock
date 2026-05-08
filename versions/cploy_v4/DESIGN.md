@@ -1,30 +1,30 @@
-# cploy design notes
+# cadock design notes
 
 ## SSH-first VPS automation
 
 The local CLI is the control plane. It connects to each VPS over SSH using the user's existing SSH config, agent, known_hosts, and keys via the system `ssh` command for bootstrap tasks.
 
-For Docker operations, cploy uses the Docker Go SDK. Remote Docker hosts are addressed as `ssh://user@host`, using Docker's SSH connection helper. This keeps container lifecycle code typed and avoids parsing `docker` CLI output.
+For Docker operations, cadock uses the Docker Go SDK. Remote Docker hosts are addressed as `ssh://user@host`, using Docker's SSH connection helper. This keeps container lifecycle code typed and avoids parsing `docker` CLI output.
 
 ## Bootstrap boundary
 
-`cploy bootstrap vps` is allowed to run privileged setup:
+`cadock bootstrap vps` is allowed to run privileged setup:
 
 - install Docker
 - install Caddy
 - enable `caddy-api`
 - create deploy user
 - add deploy user to the docker group
-- create `/opt/cploy`
+- create `/opt/cadock`
 - configure narrow passwordless sudo for selected caddy-api systemctl commands
 
 Regular deploys should not require root.
 
 ## Why Docker labels
 
-Labels are cploy's durable state index. They avoid a central database and survive CLI crashes.
+Labels are cadock's durable state index. They avoid a central database and survive CLI crashes.
 
-cploy uses labels for:
+cadock uses labels for:
 
 - project ownership
 - target ownership

@@ -1,4 +1,4 @@
-module github.com/leander/cploy
+module github.com/leander/cadock
 
 go 1.23
 

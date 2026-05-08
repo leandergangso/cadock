@@ -7,7 +7,7 @@ import (
 )
 
 func RouteID(project, target, service string) string {
-	return fmt.Sprintf("cploy-%s-%s-%s", project, target, service)
+	return fmt.Sprintf("cadock-%s-%s-%s", project, target, service)
 }
 
 func BaseHTTPConfig(email string) map[string]any {

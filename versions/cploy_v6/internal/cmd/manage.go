@@ -3,7 +3,7 @@ package cmd
 import (
 	"context"
 
-	"github.com/leander/cploy/internal/manager"
+	"github.com/leander/cadock/internal/manager"
 	"github.com/spf13/cobra"
 )
 

@@ -2,14 +2,14 @@ version: '3'
 
 tasks:
   build:
-    desc: Build cploy
+    desc: Build cadock
     cmds:
-      - go build -o bin/cploy ./cmd/cploy
+      - go build -o bin/cadock ./cmd/cadock
 
   schema:
     desc: Generate JSON Schema for deploy.yaml
     cmds:
-      - go run ./cmd/cploy schema > deploy.schema.json
+      - go run ./cmd/cadock schema > deploy.schema.json
 
   test:
     desc: Run tests

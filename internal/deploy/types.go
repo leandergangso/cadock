@@ -5,7 +5,7 @@ type File struct {
 	Schema   string            `yaml:"$schema,omitempty" json:"$schema,omitempty" jsonschema:"description=Optional JSON Schema URL used by editors for autocomplete."`
 	Name     string            `yaml:"name" json:"name" jsonschema:"required,pattern=^[a-zA-Z0-9][a-zA-Z0-9_-]*$,description=Project name. Used for Docker labels, container names and Caddy route IDs."`
 	Registry Registry          `yaml:"registry" json:"registry" jsonschema:"required,description=Container registry used by all target services and accessories."`
-	Deploy   Deploy            `yaml:"deploy,omitempty" json:"deploy,omitempty" jsonschema:"description=Global deploy behavior. Intentionally narrow; no arbitrary lifecycle hooks."`
+	Deploy   Deploy            `yaml:"deploy" json:"deploy" jsonschema:"description=Global deploy behavior. Intentionally narrow; no arbitrary lifecycle hooks."`
 	Targets  map[string]Target `yaml:"targets" json:"targets" jsonschema:"required,description=Deploy targets such as production and staging."`
 }
 
@@ -17,8 +17,8 @@ type Registry struct {
 
 type Deploy struct {
 	Order        string   `yaml:"order,omitempty" json:"order,omitempty" jsonschema:"enum=one_by_one,enum=parallel,default=one_by_one,description=How to deploy a service across multiple servers."`
-	Timeout      Duration `yaml:"timeout,omitempty" json:"timeout,omitempty" jsonschema:"type=string,default=120s,description=Maximum time for a deploy step."`
-	DrainTimeout Duration `yaml:"drain_timeout,omitempty" json:"drain_timeout,omitempty" jsonschema:"type=string,default=30s,description=How long old containers stay alive after traffic switches."`
+	Timeout      Duration `yaml:"timeout" json:"timeout" jsonschema:"type=string,default=120s,description=Maximum time for a deploy step."`
+	DrainTimeout Duration `yaml:"drain_timeout" json:"drain_timeout" jsonschema:"type=string,default=30s,description=How long old containers stay alive after traffic switches."`
 	Retain       int      `yaml:"retain,omitempty" json:"retain,omitempty" jsonschema:"default=3,minimum=0,description=Old containers/images to retain."`
 	Rollback     *bool    `yaml:"rollback,omitempty" json:"rollback,omitempty" jsonschema:"default=true,description=Switch Caddy back if verification fails."`
 }
@@ -40,7 +40,7 @@ type Server struct {
 	Host         string `yaml:"host" json:"host" jsonschema:"required,description=SSH host, IP address, DNS name, or ~/.ssh/config alias. Example: services."`
 	User         string `yaml:"user,omitempty" json:"user,omitempty" jsonschema:"description=SSH username. Defaults to current local user."`
 	SSHPort      int    `yaml:"ssh_port,omitempty" json:"ssh_port,omitempty" jsonschema:"default=22,description=SSH port."`
-	CaddyAdmin   string `yaml:"caddy_admin,omitempty" json:"caddy_admin,omitempty" jsonschema:"default=http://localhost:2019,description=Caddy Admin API URL reachable from cploy."`
+	CaddyAdmin   string `yaml:"caddy_admin,omitempty" json:"caddy_admin,omitempty" jsonschema:"default=http://localhost:2019,description=Caddy Admin API URL reachable from cadock."`
 	Workdir      string `yaml:"workdir,omitempty" json:"workdir,omitempty" jsonschema:"description=Remote project workdir. Defaults to /opt/<project>."`
 	IdentityFile string `yaml:"identity_file,omitempty" json:"identity_file,omitempty" jsonschema:"description=Optional SSH identity file. Usually unnecessary because native ssh config and ssh-agent are used."`
 }
@@ -61,7 +61,7 @@ type Service struct {
 	Command     string      `yaml:"command,omitempty" json:"command,omitempty" jsonschema:"description=Optional command override. Prefer baking behavior into the image."`
 	EnvFile     string      `yaml:"env_file,omitempty" json:"env_file,omitempty" jsonschema:"description=Non-secret dotenv file merged into the container environment."`
 	Volumes     []string    `yaml:"volumes,omitempty" json:"volumes,omitempty" jsonschema:"description=Docker bind volumes in source:target or source:target:ro form."`
-	Healthcheck Healthcheck `yaml:"healthcheck,omitempty" json:"healthcheck,omitempty" jsonschema:"description=Readiness gate before traffic switches."`
+	Healthcheck Healthcheck `yaml:"healthcheck" json:"healthcheck" jsonschema:"description=Readiness gate before traffic switches."`
 }
 
 type Accessory struct {
@@ -72,13 +72,13 @@ type Accessory struct {
 	Command     string      `yaml:"command,omitempty" json:"command,omitempty" jsonschema:"description=Optional command override."`
 	EnvFile     string      `yaml:"env_file,omitempty" json:"env_file,omitempty" jsonschema:"description=Non-secret dotenv file for this accessory."`
 	Volumes     []string    `yaml:"volumes,omitempty" json:"volumes,omitempty" jsonschema:"description=Docker bind volumes."`
-	Healthcheck Healthcheck `yaml:"healthcheck,omitempty" json:"healthcheck,omitempty" jsonschema:"description=Optional readiness check."`
+	Healthcheck Healthcheck `yaml:"healthcheck" json:"healthcheck" jsonschema:"description=Optional readiness check."`
 }
 
 type Healthcheck struct {
 	Path     string   `yaml:"path,omitempty" json:"path,omitempty" jsonschema:"description=HTTP path checked against the active host port. Example: /health."`
 	Command  string   `yaml:"command,omitempty" json:"command,omitempty" jsonschema:"description=Command used as Docker healthcheck inside the container."`
-	Interval Duration `yaml:"interval,omitempty" json:"interval,omitempty" jsonschema:"type=string,default=2s,description=Polling interval."`
-	Timeout  Duration `yaml:"timeout,omitempty" json:"timeout,omitempty" jsonschema:"type=string,default=5s,description=Single healthcheck timeout."`
+	Interval Duration `yaml:"interval" json:"interval" jsonschema:"type=string,default=2s,description=Polling interval."`
+	Timeout  Duration `yaml:"timeout" json:"timeout" jsonschema:"type=string,default=5s,description=Single healthcheck timeout."`
 	Retries  int      `yaml:"retries,omitempty" json:"retries,omitempty" jsonschema:"default=30,minimum=1,description=Number of attempts before failure."`
 }

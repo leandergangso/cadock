@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/leander/cploy/internal/caddy"
+	"github.com/leander/cadock/internal/caddy"
 	"github.com/spf13/cobra"
 	"os"
 	"time"

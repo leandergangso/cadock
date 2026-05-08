@@ -6,13 +6,13 @@ registry:
   password: GHCR_TOKEN
 
 secrets:
-  age_file: .cploy/secrets.age
-  age_recipients: .cploy/recipients.txt
+  age_file: .cadock/secrets.age
+  age_recipients: .cadock/recipients.txt
 
 servers:
   web-1:
     hosts: [host-one, host-two]
-    user: cploy # default value
+    user: cadock # default value
     port: 22 # default value
   web-2:
     hosts: [host-three]

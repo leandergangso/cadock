@@ -3,7 +3,7 @@ package cmd
 import (
 	"context"
 
-	"github.com/leandergangso/cploy/internal/manager"
+	"github.com/leandergangso/cadock/internal/manager"
 	"github.com/spf13/cobra"
 )
 

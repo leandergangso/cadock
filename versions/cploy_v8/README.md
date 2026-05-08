@@ -1,8 +1,8 @@
-# cploy
+# cadock
 
 Caddy-native Docker deployment CLI for small VPS setups.
 
-cploy is intentionally narrow:
+cadock is intentionally narrow:
 
 - Docker containers only
 - Caddy Admin API only
@@ -14,14 +14,14 @@ cploy is intentionally narrow:
 ## Commands
 
 ```bash
-cploy bootstrap vps --host root@203.0.113.10 --user deploy
-cploy deploy production
-cploy deploy --target production
-cploy deploy              # interactive target picker
-cploy status --target production --service web --server web-1
-cploy logs --target production --service web --server web-1 --tail 200 -f
-cploy restart --target production --service web --server web-1
-cploy schema > deploy.schema.json
+cadock bootstrap vps --host root@203.0.113.10 --user deploy
+cadock deploy production
+cadock deploy --target production
+cadock deploy              # interactive target picker
+cadock status --target production --service web --server web-1
+cadock logs --target production --service web --server web-1 --tail 200 -f
+cadock restart --target production --service web --server web-1
+cadock schema > deploy.schema.json
 ```
 
 ## Example deploy.yaml
@@ -44,11 +44,11 @@ services:
       path: /health
 ```
 
-`ports` are the two host ports used for blue/green switching. Caddy points at one of them and cploy switches the upstream using Caddy `@id` paths.
+`ports` are the two host ports used for blue/green switching. Caddy points at one of them and cadock switches the upstream using Caddy `@id` paths.
 
 ## Secrets
 
-cploy expects target secrets as age-encrypted dotenv files:
+cadock expects target secrets as age-encrypted dotenv files:
 
 ```yaml
 targets:
@@ -81,7 +81,7 @@ servers:
     host: services
 ```
 
-Because cploy uses the native `ssh` binary, this supports `~/.ssh/config`, ssh-agent, hardware keys, ProxyJump, and normal OpenSSH behavior.
+Because cadock uses the native `ssh` binary, this supports `~/.ssh/config`, ssh-agent, hardware keys, ProxyJump, and normal OpenSSH behavior.
 
 ## Development
 

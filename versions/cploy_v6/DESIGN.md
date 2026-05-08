@@ -1,4 +1,4 @@
-# cploy design notes
+# cadock design notes
 
 ## SSH-first VPS automation
 
@@ -8,7 +8,7 @@ Docker operations are executed with the remote `docker` CLI through the SSH sess
 
 ## Bootstrap boundary
 
-`cploy bootstrap vps` is allowed to run privileged setup:
+`cadock bootstrap vps` is allowed to run privileged setup:
 
 - install Docker
 - install Caddy
@@ -16,7 +16,7 @@ Docker operations are executed with the remote `docker` CLI through the SSH sess
 - load a minimal API-native Caddy config
 - create deploy user
 - add deploy user to the docker group
-- create `/opt/cploy`
+- create `/opt/cadock`
 - configure narrow passwordless sudo for selected caddy-api systemctl commands
 
 Regular deploys should not require root.
@@ -25,10 +25,10 @@ Regular deploys should not require root.
 
 Caddy runs as `caddy-api` on each VPS. Deployments talk to the local Caddy Admin API on the VPS by executing `curl` through SSH. The admin API is not exposed publicly.
 
-cploy owns deterministic Caddy objects:
+cadock owns deterministic Caddy objects:
 
-- `cploy-<project>-<target>-<service>-route`
-- `cploy-<project>-<target>-<service>-proxy`
+- `cadock-<project>-<target>-<service>-route`
+- `cadock-<project>-<target>-<service>-proxy`
 
 First deploy inserts the route under `/config/apps/http/servers/srv0/routes`.
 Subsequent deploys patch `/id/<proxy-id>/upstreams` to switch traffic.
@@ -49,9 +49,9 @@ Warnings and errors are persisted at the bottom of the terminal output. Verbose 
 
 ## Why Docker labels
 
-Labels are cploy's durable state index. They avoid a central database and survive CLI crashes.
+Labels are cadock's durable state index. They avoid a central database and survive CLI crashes.
 
-cploy uses labels for:
+cadock uses labels for:
 
 - project ownership
 - target ownership

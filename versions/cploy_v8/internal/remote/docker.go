@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/leander/cploy/internal/sshx"
+	"github.com/leander/cadock/internal/sshx"
 )
 
 type Docker struct{ SSH sshx.Client }
@@ -99,7 +99,7 @@ func (d Docker) Start(ctx context.Context, s ContainerSpec) (string, error) {
 }
 
 func (d Docker) FindOne(ctx context.Context, labels map[string]string) (Container, error) {
-	args := []string{"docker ps -a --format '{{.Names}}|{{.Label \"cploy.slot\"}}|{{.Label \"cploy.generation\"}}'"}
+	args := []string{"docker ps -a --format '{{.Names}}|{{.Label \"cadock.slot\"}}|{{.Label \"cadock.generation\"}}'"}
 	for k, v := range labels {
 		args = append(args, "--filter", sh("label="+k+"="+v))
 	}
@@ -126,10 +126,10 @@ func (d Docker) FindOne(ctx context.Context, labels map[string]string) (Containe
 	parts := strings.Split(lines[0], "|")
 	c := Container{Name: parts[0], Labels: map[string]string{}}
 	if len(parts) > 1 {
-		c.Labels["cploy.slot"] = parts[1]
+		c.Labels["cadock.slot"] = parts[1]
 	}
 	if len(parts) > 2 {
-		c.Labels["cploy.generation"] = parts[2]
+		c.Labels["cadock.generation"] = parts[2]
 	}
 	return c, nil
 }
@@ -138,7 +138,7 @@ func (d Docker) PruneByGeneration(ctx context.Context, labels map[string]string,
 	if retain < 0 {
 		return nil
 	}
-	args := []string{"docker ps -a --format '{{.Names}}|{{.Label \"cploy.generation\"}}'"}
+	args := []string{"docker ps -a --format '{{.Names}}|{{.Label \"cadock.generation\"}}'"}
 	for k, v := range labels {
 		args = append(args, "--filter", sh("label="+k+"="+v))
 	}

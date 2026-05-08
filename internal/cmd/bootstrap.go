@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/leandergangso/cploy/internal/bootstrap"
+	"github.com/leandergangso/cadock/internal/bootstrap"
 	"github.com/spf13/cobra"
 )
 

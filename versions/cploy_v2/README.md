@@ -1,13 +1,13 @@
-# cploy
+# cadock
 
 Caddy-native Docker deployment CLI scaffold.
 
 ## Direction
 
-- `cmd/cploy/main.go` is the binary entrypoint.
+- `cmd/cadock/main.go` is the binary entrypoint.
 - Cobra commands live in `internal/cmd`.
 - `internal/deploy` is the typed `deploy.yaml` package.
-- `internal/config` is cploy's own CLI/runtime config loaded with `env/v11`.
+- `internal/config` is cadock's own CLI/runtime config loaded with `env/v11`.
 - Secrets are age-encrypted dotenv files.
 - Caddy is managed through the Admin API, not Caddyfile.
 - Docker is accessed through the Go SDK, not shell commands.
@@ -18,11 +18,11 @@ Caddy-native Docker deployment CLI scaffold.
 ```bash
 task build
 task schema
-go run ./cmd/cploy bootstrap local myproject
-go run ./cmd/cploy bootstrap vps > bootstrap-vps.sh
-go run ./cmd/cploy config print production
-go run ./cmd/cploy secrets encrypt-target production .deploy/production.env.example
-go run ./cmd/cploy deploy production
+go run ./cmd/cadock bootstrap local myproject
+go run ./cmd/cadock bootstrap vps > bootstrap-vps.sh
+go run ./cmd/cadock config print production
+go run ./cmd/cadock secrets encrypt-target production .deploy/production.env.example
+go run ./cmd/cadock deploy production
 ```
 
 ## Config model

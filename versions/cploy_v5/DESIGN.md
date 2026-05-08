@@ -1,30 +1,30 @@
-# cploy design notes
+# cadock design notes
 
 ## SSH-first VPS automation
 
 The local CLI is the control plane. It connects to each VPS over SSH using the user's existing SSH config, agent, known_hosts, and keys via the system `ssh` command for bootstrap tasks.
 
-For Docker operations, cploy uses the Docker Go SDK. Remote Docker hosts are addressed as `ssh://user@host`, using Docker's SSH connection helper. This keeps container lifecycle code typed and avoids parsing `docker` CLI output.
+For Docker operations, cadock uses the Docker Go SDK. Remote Docker hosts are addressed as `ssh://user@host`, using Docker's SSH connection helper. This keeps container lifecycle code typed and avoids parsing `docker` CLI output.
 
 ## Bootstrap boundary
 
-`cploy bootstrap vps` is allowed to run privileged setup:
+`cadock bootstrap vps` is allowed to run privileged setup:
 
 - install Docker
 - install Caddy
 - enable `caddy-api`
 - create deploy user
 - add deploy user to the docker group
-- create `/opt/cploy`
+- create `/opt/cadock`
 - configure narrow passwordless sudo for selected caddy-api systemctl commands
 
 Regular deploys should not require root.
 
 ## Why Docker labels
 
-Labels are cploy's durable state index. They avoid a central database and survive CLI crashes.
+Labels are cadock's durable state index. They avoid a central database and survive CLI crashes.
 
-cploy uses labels for:
+cadock uses labels for:
 
 - project ownership
 - target ownership
@@ -56,9 +56,9 @@ No arbitrary lifecycle hooks in v1.
 
 ## Remote execution model
 
-`cploy deploy <target>` runs against the VPS over SSH. It does not talk to the local Docker daemon unless the configured server points to localhost.
+`cadock deploy <target>` runs against the VPS over SSH. It does not talk to the local Docker daemon unless the configured server points to localhost.
 
-The SSH layer intentionally shells out to the native `ssh` binary instead of reimplementing OpenSSH in Go. This gives cploy support for:
+The SSH layer intentionally shells out to the native `ssh` binary instead of reimplementing OpenSSH in Go. This gives cadock support for:
 
 - `~/.ssh/config` host aliases
 - `Host services` style aliases in `deploy.yaml`
@@ -99,4 +99,4 @@ Deploy flow per routable service:
 8. Wait `drain_timeout`.
 9. Remove the previous slot container.
 
-Caddy Admin API remains bound to localhost on the VPS. cploy reaches it through SSH by executing `curl` on the server, not by exposing the API publicly.
+Caddy Admin API remains bound to localhost on the VPS. cadock reaches it through SSH by executing `curl` on the server, not by exposing the API publicly.

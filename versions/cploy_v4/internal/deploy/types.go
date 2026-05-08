@@ -40,7 +40,7 @@ type Server struct {
 	User       string `yaml:"user,omitempty" json:"user,omitempty" jsonschema:"description=SSH username. Defaults to current local user."`
 	SSHPort    int    `yaml:"ssh_port,omitempty" json:"ssh_port,omitempty" jsonschema:"default=22,description=SSH port."`
 	DockerHost string `yaml:"docker_host,omitempty" json:"docker_host,omitempty" jsonschema:"description=Docker API host. Defaults to unix:///var/run/docker.sock for local servers or ssh://user@host for remote servers."`
-	CaddyAdmin string `yaml:"caddy_admin,omitempty" json:"caddy_admin,omitempty" jsonschema:"default=http://localhost:2019,description=Caddy Admin API URL reachable from cploy."`
+	CaddyAdmin string `yaml:"caddy_admin,omitempty" json:"caddy_admin,omitempty" jsonschema:"default=http://localhost:2019,description=Caddy Admin API URL reachable from cadock."`
 	Workdir    string `yaml:"workdir,omitempty" json:"workdir,omitempty" jsonschema:"description=Remote project workdir. Defaults to /opt/<project>."`
 }
 

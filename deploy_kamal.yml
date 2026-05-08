@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../kamal.schema.json
+## yaml-language-server: $schema=../../kamal.schema.json
 
 service: einvoiceapi
 

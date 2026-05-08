@@ -2,8 +2,8 @@ package cmd
 
 import (
 	"fmt"
-	"github.com/leander/cploy/internal/deploy"
-	secretspkg "github.com/leander/cploy/internal/secrets"
+	"github.com/leander/cadock/internal/deploy"
+	secretspkg "github.com/leander/cadock/internal/secrets"
 	"github.com/spf13/cobra"
 	"os"
 )

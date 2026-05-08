@@ -1,4 +1,4 @@
-# cploy design notes
+# cadock design notes
 
 ## Non-goals
 
@@ -34,12 +34,12 @@ For each service/server pair:
 
 ## Caddy Admin API
 
-cploy uses Caddy JSON config and stable `@id` route IDs.
+cadock uses Caddy JSON config and stable `@id` route IDs.
 
 Route IDs use:
 
 ```text
-cploy-<project>-<target>-<service>
+cadock-<project>-<target>-<service>
 ```
 
 ## Secrets

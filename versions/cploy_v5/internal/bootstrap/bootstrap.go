@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/leander/cploy/internal/sshx"
+	"github.com/leander/cadock/internal/sshx"
 )
 
 func Local(project string) error {
@@ -108,14 +108,14 @@ if %t; then
   systemctl enable --now caddy-api
 fi
 
-mkdir -p /opt/cploy
-chown -R "$DEPLOY_USER:$DEPLOY_USER" /opt/cploy
-cat >/etc/sudoers.d/cploy-$DEPLOY_USER <<EOF2
+mkdir -p /opt/cadock
+chown -R "$DEPLOY_USER:$DEPLOY_USER" /opt/cadock
+cat >/etc/sudoers.d/cadock-$DEPLOY_USER <<EOF2
 $DEPLOY_USER ALL=(root) NOPASSWD: /bin/systemctl reload caddy-api, /bin/systemctl restart caddy-api, /bin/systemctl status caddy-api, /usr/bin/systemctl reload caddy-api, /usr/bin/systemctl restart caddy-api, /usr/bin/systemctl status caddy-api
 EOF2
-chmod 0440 /etc/sudoers.d/cploy-$DEPLOY_USER
+chmod 0440 /etc/sudoers.d/cadock-$DEPLOY_USER
 
-printf 'cploy VPS bootstrap complete. Deploy user: %%s\n' "$DEPLOY_USER"
+printf 'cadock VPS bootstrap complete. Deploy user: %%s\n' "$DEPLOY_USER"
 `, deployUser, installDocker, installCaddy)
 }
 

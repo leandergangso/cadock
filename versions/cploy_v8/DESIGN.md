@@ -1,8 +1,8 @@
-# cploy design notes
+# cadock design notes
 
 ## Remote-first execution
 
-`cploy` is a local CLI. Deploys run against VPS hosts over the native `ssh` binary, not against local Docker.
+`cadock` is a local CLI. Deploys run against VPS hosts over the native `ssh` binary, not against local Docker.
 
 This deliberately preserves OpenSSH behavior: `~/.ssh/config` aliases, ssh-agent, ProxyJump, hardware keys, known_hosts and user-specific SSH options all work without reimplementation.
 
@@ -10,7 +10,7 @@ Remote Docker and Caddy operations are centralized in `internal/remote`. The dep
 
 ## Bootstrap boundary
 
-`cploy bootstrap vps` is the only command expected to need elevated privileges. It should be run as a sudo-capable account and prepares the host for future passwordless deploys:
+`cadock bootstrap vps` is the only command expected to need elevated privileges. It should be run as a sudo-capable account and prepares the host for future passwordless deploys:
 
 - install Docker
 - install Caddy
@@ -18,19 +18,19 @@ Remote Docker and Caddy operations are centralized in `internal/remote`. The dep
 - load a minimal JSON Caddy config
 - create/configure the deploy user
 - add deploy user to the `docker` group
-- create `/opt/<project>` and `.cploy` state directory
+- create `/opt/<project>` and `.cadock` state directory
 - configure narrow passwordless sudo for selected Caddy service commands
 
 Regular deploys should run as the deploy user and should not require root.
 
 ## Caddy Admin API and `@id`
 
-Caddy is the only public proxy. The Admin API stays private on the VPS at `localhost:2019`; `cploy` calls it through SSH using remote `curl`.
+Caddy is the only public proxy. The Admin API stays private on the VPS at `localhost:2019`; `cadock` calls it through SSH using remote `curl`.
 
-cploy owns deterministic Caddy objects:
+cadock owns deterministic Caddy objects:
 
-- `cploy-<project>-<target>-<service>-route`
-- `cploy-<project>-<target>-<service>-proxy`
+- `cadock-<project>-<target>-<service>-route`
+- `cadock-<project>-<target>-<service>-proxy`
 
 First deploy inserts the route under `/config/apps/http/servers/srv0/routes`.
 Subsequent deploys patch `/id/<proxy-id>/upstreams` to switch traffic without reloading or rewriting the entire Caddy config.
@@ -64,21 +64,21 @@ State is split deliberately:
 - Docker labels are immutable ownership/index metadata.
 - A small remote JSON state file is mutable deployment state.
 
-Labels identify containers that cploy owns:
+Labels identify containers that cadock owns:
 
-- `cploy.managed`
-- `cploy.project`
-- `cploy.target`
-- `cploy.service`
-- `cploy.server`
-- `cploy.slot`
-- `cploy.generation`
-- `cploy.image`
+- `cadock.managed`
+- `cadock.project`
+- `cadock.target`
+- `cadock.service`
+- `cadock.server`
+- `cadock.slot`
+- `cadock.generation`
+- `cadock.image`
 
 The remote state file stores the current active container per target/service/server:
 
 ```text
-/opt/<project>/.cploy/state-<target>.json
+/opt/<project>/.cadock/state-<target>.json
 ```
 
 This avoids pretending Docker labels are mutable while still keeping the CLI stateless from the local machine's perspective.

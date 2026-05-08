@@ -3,7 +3,7 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/leander/cploy/internal/bootstrap"
+	"github.com/leander/cadock/internal/bootstrap"
 	"github.com/spf13/cobra"
 )
 

@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/leander/cploy/internal/sshx"
+	"github.com/leander/cadock/internal/sshx"
 )
 
 type Docker struct{ SSH sshx.Client }
@@ -86,7 +86,7 @@ func (d Docker) Start(ctx context.Context, s ContainerSpec) (string, error) {
 }
 
 func (d Docker) FindColor(ctx context.Context, labels map[string]string) (string, error) {
-	args := []string{"docker ps -a --format '{{.Label \"cploy.color\"}}'"}
+	args := []string{"docker ps -a --format '{{.Label \"cadock.color\"}}'"}
 	for k, v := range labels {
 		args = append(args, "--filter", sh("label="+k+"="+v))
 	}

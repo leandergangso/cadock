@@ -9,11 +9,11 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/leander/cploy/internal/deploy"
+	"github.com/leander/cadock/internal/deploy"
 )
 
 // Client intentionally shells out to the native ssh binary.
-// That gives cploy support for ~/.ssh/config host aliases, ProxyJump,
+// That gives cadock support for ~/.ssh/config host aliases, ProxyJump,
 // IdentityAgent, AddKeysToAgent, hardware keys, and the user's existing ssh-agent
 // without reimplementing OpenSSH behavior in Go.
 type Client struct {

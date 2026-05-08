@@ -6,12 +6,12 @@ import (
 	"os"
 	"time"
 
-	"github.com/leander/cploy/internal/caddy"
-	"github.com/leander/cploy/internal/deploy"
-	"github.com/leander/cploy/internal/remote"
-	"github.com/leander/cploy/internal/secrets"
-	"github.com/leander/cploy/internal/sshx"
-	"github.com/leander/cploy/internal/ui"
+	"github.com/leander/cadock/internal/caddy"
+	"github.com/leander/cadock/internal/deploy"
+	"github.com/leander/cadock/internal/remote"
+	"github.com/leander/cadock/internal/secrets"
+	"github.com/leander/cadock/internal/sshx"
+	"github.com/leander/cadock/internal/ui"
 )
 
 type Options struct {
@@ -133,9 +133,9 @@ func (e *Engine) deployService(ctx context.Context, file *deploy.File, target *d
 
 	generation := time.Now().UTC().Format("20060102150405")
 	newLabels := baseLabels(file.Name, targetName, svcName, serverName)
-	newLabels["cploy.slot"] = newColor
-	newLabels["cploy.generation"] = generation
-	newLabels["cploy.image"] = svc.Image
+	newLabels["cadock.slot"] = newColor
+	newLabels["cadock.generation"] = generation
+	newLabels["cadock.image"] = svc.Image
 
 	step = e.log.Step(fmt.Sprintf("%s/%s on %s: start %s slot", targetName, svcName, serverName, newColor))
 	out, err = docker.Start(ctx, remote.ContainerSpec{Name: name, Image: svc.Image, Command: svc.Command, Env: envMap, Labels: newLabels, ContainerPort: svc.Port, HostPort: hostPort, Volumes: svc.Volumes, HealthCmd: svc.Healthcheck.Command})
@@ -279,16 +279,16 @@ func inactive(c string) string {
 }
 
 func containerName(project, target, service, server, color string) string {
-	return fmt.Sprintf("cploy-%s-%s-%s-%s-%s", project, target, service, server, color)
+	return fmt.Sprintf("cadock-%s-%s-%s-%s-%s", project, target, service, server, color)
 }
 
 func baseLabels(project, target, service, server string) map[string]string {
 	return map[string]string{
-		"cploy.managed": "true",
-		"cploy.project": project,
-		"cploy.target":  target,
-		"cploy.service": service,
-		"cploy.server":  server,
+		"cadock.managed": "true",
+		"cadock.project": project,
+		"cadock.target":  target,
+		"cadock.service": service,
+		"cadock.server":  server,
 	}
 }
 
@@ -297,7 +297,7 @@ func remoteStatePath(project, target string, srv deploy.Server) string {
 	if workdir == "" {
 		workdir = "/opt/" + project
 	}
-	return workdir + "/.cploy/state-" + target + ".json"
+	return workdir + "/.cadock/state-" + target + ".json"
 }
 
 func resolveSecretRef(s string, v map[string]string) (string, error) {

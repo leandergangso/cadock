@@ -3,8 +3,8 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/leandergangso/cploy/internal/deploy"
-	"github.com/leandergangso/cploy/internal/ui"
+	"github.com/leandergangso/cadock/internal/deploy"
+	"github.com/leandergangso/cadock/internal/ui"
 )
 
 func resolveTarget(args []string, flagValue string) (string, *deploy.File, error) {

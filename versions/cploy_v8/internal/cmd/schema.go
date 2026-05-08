@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"fmt"
-	"github.com/leander/cploy/internal/schema"
+	"github.com/leander/cadock/internal/schema"
 	"github.com/spf13/cobra"
 )
 

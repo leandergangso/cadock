@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/invopop/jsonschema"
-	"github.com/leander/cploy/internal/deploy"
+	"github.com/leander/cadock/internal/deploy"
 )
 
 func Generate() ([]byte, error) {
@@ -13,8 +13,8 @@ func Generate() ([]byte, error) {
 		DoNotReference:            false,
 	}
 	s := reflector.Reflect(&deploy.File{})
-	s.ID = jsonschema.ID("https://cploy.dev/schemas/deploy.schema.json")
-	s.Title = "cploy deploy.yaml"
+	s.ID = jsonschema.ID("https://cadock.dev/schemas/deploy.schema.json")
+	s.Title = "cadock deploy.yaml"
 	s.Description = "Caddy-native Docker deployment configuration."
 	return json.MarshalIndent(s, "", "  ")
 }

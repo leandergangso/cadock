@@ -1,6 +1,6 @@
 # CLI structure
 
-cploy
+cadock
 ├── init [--name <name>] [--force] [-y|--yes]
 ├── bootstrap [--host <ssh-host>] [--group <server-group>] [--caddy <auto|true|false>] [-y|--yes]
 ├── deploy [service] [--tag <tag>] [--dirty] [--host <ssh-host>] [--group <server-group>] [--skip-healthcheck] [-y|--yes]
@@ -35,4 +35,4 @@ cploy
 │   └── cleanup [--host <ssh-host>] [--group <server-group>] [--containers] [--images] [--volumes] [-y|--yes]
 └── ? doctor [--host <ssh-host>] [--group <server-group>] [--local] [--remote] [--json]
 
-Global: cploy [-f|--file <path>] [-v|--verbose] [--no-color] <command>
+Global: cadock [-f|--file <path>] [-v|--verbose] [--no-color] <command>

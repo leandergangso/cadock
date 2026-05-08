@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/leander/cploy/internal/config"
-	"github.com/leander/cploy/internal/ui"
+	"github.com/leander/cadock/internal/config"
+	"github.com/leander/cadock/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -22,9 +22,9 @@ var cfg config.Config
 var log *ui.Logger
 
 var rootCmd = &cobra.Command{
-	Use:   "cploy",
+	Use:   "cadock",
 	Short: "Caddy-native Docker deployment CLI",
-	Long:  "cploy deploys container apps to VPS servers using Docker, Caddy Admin API and age-encrypted secrets.",
+	Long:  "cadock deploys container apps to VPS servers using Docker, Caddy Admin API and age-encrypted secrets.",
 }
 
 func Execute() {

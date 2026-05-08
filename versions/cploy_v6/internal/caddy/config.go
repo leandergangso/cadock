@@ -8,14 +8,14 @@ import (
 )
 
 func RouteID(project, target, service string) string {
-	return "cploy-" + slug(project) + "-" + slug(target) + "-" + slug(service) + "-route"
+	return "cadock-" + slug(project) + "-" + slug(target) + "-" + slug(service) + "-route"
 }
 
 func ProxyID(project, target, service string) string {
-	return "cploy-" + slug(project) + "-" + slug(target) + "-" + slug(service) + "-proxy"
+	return "cadock-" + slug(project) + "-" + slug(target) + "-" + slug(service) + "-proxy"
 }
 
-func ServerID() string { return "cploy-http-server" }
+func ServerID() string { return "cadock-http-server" }
 
 func BaseHTTPConfig(email string) map[string]any {
 	apps := map[string]any{

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/leander/cploy/internal/deploy"
+	"github.com/leander/cadock/internal/deploy"
 	"github.com/spf13/cobra"
 )
 
