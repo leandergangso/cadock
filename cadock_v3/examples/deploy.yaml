@@ -1,0 +1,51 @@
+name: myapp
+
+registry:
+  server: ghcr.io
+  username: leandergangso
+  password: REGISTRY_PASSWORD
+
+servers:
+  web:
+    hosts: [services]
+
+secrets:
+  file: .cadock/production.env.age
+  recipients: .cadock/production.recipients
+
+caddy:
+  email: leander@example.com
+
+services:
+  api:
+    image: leandergangso/my-api
+    build:
+      context: .
+      dockerfile: Dockerfile
+    hosts: [web]
+    port: 8080
+    env_file: .env.production
+    secrets:
+      - DATABASE_URL
+      - JWT_SECRET
+    caddy:
+      domains: [api.example.com]
+    healthcheck:
+      path: /healthz
+
+  worker:
+    image: leandergangso/my-worker
+    hosts: [web]
+    command: ["./worker"]
+    env_file: .env.production
+    secrets:
+      - DATABASE_URL
+
+accessories:
+  postgres:
+    image: postgres:18
+    hosts: [web]
+    ports:
+      - 127.0.0.1:5432:5432
+    volumes:
+      - postgres-data:/var/lib/postgresql/data

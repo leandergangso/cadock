@@ -1,0 +1,4 @@
+.cadock/*.env
+.cadock/*.env.age.tmp
+bin/
+dist/

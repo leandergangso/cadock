@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=.cadock/schema.json
+
+name: myapp
+
+registry:
+  server: ghcr.io
+  username: your-username
+  password: REGISTRY_PASSWORD
+
+servers:
+  web:
+    hosts: [services]
+
+secrets:
+  file: .cadock/production.env.age
+  recipients: .cadock/production.recipients
+
+services:
+  api:
+    image: your-username/myapp
+    build: .
+    hosts: [web]
+    port: 8080
+    env_file: .env.production
+    secrets:
+      - DATABASE_URL
+    caddy:
+      domains: [api.example.com]
+
+accessories: {}

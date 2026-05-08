@@ -1,0 +1,39 @@
+version: '3'
+
+tasks:
+  tidy:
+    desc: Download modules and update go.sum
+    cmds:
+      - go mod tidy
+
+  fmt:
+    desc: Format Go code
+    cmds:
+      - gofmt -w ./cmd ./internal
+
+  test:
+    desc: Run tests
+    cmds:
+      - go test ./...
+
+  lint:
+    desc: Run go vet
+    cmds:
+      - go vet ./...
+
+  check:
+    desc: Format, vet, and test
+    cmds:
+      - task: fmt
+      - task: lint
+      - task: test
+
+  build:
+    desc: Build cadock
+    cmds:
+      - go build -o bin/cadock ./cmd/cadock
+
+  schema:
+    desc: Generate deploy schema
+    cmds:
+      - go run ./cmd/cadock config schema --output .cadock/schema.json

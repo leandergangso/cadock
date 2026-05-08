@@ -1,0 +1,7 @@
+/bin/
+/dist/
+*.env
+.cadock/*.env
+.cadock/tmp/
+.cadock/state/
+.DS_Store

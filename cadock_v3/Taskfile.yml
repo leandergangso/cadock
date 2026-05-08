@@ -1,0 +1,28 @@
+version: '3'
+
+tasks:
+  fmt:
+    desc: Format Go files
+    cmds:
+      - gofmt -w ./cmd ./internal
+
+  tidy:
+    desc: Tidy Go modules
+    cmds:
+      - go mod tidy
+
+  test:
+    desc: Run tests
+    cmds:
+      - go test ./...
+
+  check:
+    desc: Format and test
+    cmds:
+      - task: fmt
+      - task: test
+
+  schema:
+    desc: Generate JSON Schema
+    cmds:
+      - go run ./cmd/cadock config schema --output .cadock/schema.json

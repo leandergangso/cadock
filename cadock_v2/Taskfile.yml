@@ -1,0 +1,19 @@
+version: '3'
+
+tasks:
+  fmt:
+    cmds:
+      - gofmt -w ./cmd ./internal
+
+  test:
+    cmds:
+      - go test ./...
+
+  check:
+    cmds:
+      - task: fmt
+      - task: test
+
+  schema:
+    cmds:
+      - go run ./cmd/cadock config schema --output .cadock/schema.json
