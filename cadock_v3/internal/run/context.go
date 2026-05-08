@@ -13,7 +13,6 @@ type OutputFunc func(line string)
 type Context struct {
 	Name        string
 	Stdin       []byte
-	Sensitive   bool
 	Env         map[string]string
 	Dir         string
 	Timeout     time.Duration
@@ -50,13 +49,6 @@ func WithName(name string) Option {
 func WithStdin(stdin []byte) Option {
 	return func(ctx *Context) {
 		ctx.Stdin = stdin
-	}
-}
-
-// WithSensitive marks the command as sensitive.
-func WithSensitive() Option {
-	return func(ctx *Context) {
-		ctx.Sensitive = true
 	}
 }
 

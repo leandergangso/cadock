@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -128,17 +127,4 @@ func exitCode(err error) int {
 	}
 
 	return 1
-}
-
-// CommandLabel returns a redacted debug label for a script.
-func CommandLabel(ctx Context, script string) string {
-	if ctx.Sensitive {
-		return "<redacted>"
-	}
-
-	if ctx.Name != "" {
-		return fmt.Sprintf("%s: %s", ctx.Name, script)
-	}
-
-	return script
 }
