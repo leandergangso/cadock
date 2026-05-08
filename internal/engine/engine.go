@@ -25,7 +25,7 @@ type Options struct {
 
 type Engine struct {
 	opts Options
-	log  *ui.Logger
+	log  *ui.Logger // NOTE: may remove
 }
 
 func New(opts Options) *Engine {

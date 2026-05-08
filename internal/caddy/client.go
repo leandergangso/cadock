@@ -30,15 +30,19 @@ func (c *Client) Raw(ctx context.Context, method, path string, in any, out any) 
 func (c *Client) Get(ctx context.Context, path string, out any) error {
 	return c.do(ctx, http.MethodGet, "/config/"+strings.TrimLeft(path, "/"), nil, out)
 }
+
 func (c *Client) Put(ctx context.Context, path string, in any) error {
 	return c.do(ctx, http.MethodPut, "/config/"+strings.TrimLeft(path, "/"), in, nil)
 }
+
 func (c *Client) Post(ctx context.Context, path string, in any) error {
 	return c.do(ctx, http.MethodPost, "/config/"+strings.TrimLeft(path, "/"), in, nil)
 }
+
 func (c *Client) Patch(ctx context.Context, path string, in any) error {
 	return c.do(ctx, http.MethodPatch, "/config/"+strings.TrimLeft(path, "/"), in, nil)
 }
+
 func (c *Client) Load(ctx context.Context, in any) error {
 	return c.do(ctx, http.MethodPost, "/load", in, nil)
 }
