@@ -9,7 +9,7 @@ import (
 
 var configCmd = &cobra.Command{Use: "config", Short: "Inspect deploy configuration"}
 var configPrintCmd = &cobra.Command{Use: "print [target]", Short: "Print normalized config as JSON", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-	f, err := deploy.Load(configPath)
+	f, err := deploy.Load(deployFile)
 	if err != nil {
 		return err
 	}

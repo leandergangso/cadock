@@ -18,7 +18,10 @@ var (
 	bootstrapEmail      string
 )
 
-var bootstrapCmd = &cobra.Command{Use: "bootstrap", Short: "Create local files or prepare a VPS"}
+var bootstrapCmd = &cobra.Command{
+	Use:   "bootstrap",
+	Short: "Create local files or prepare a VPS",
+}
 
 var bootstrapLocalCmd = &cobra.Command{
 	Use:   "local [project-name]",

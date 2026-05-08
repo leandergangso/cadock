@@ -34,7 +34,7 @@ var statusCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return manager.New(manager.Options{ConfigPath: configPath, Target: targetName, Service: serviceName, Server: serverName}).Status(context.Background())
+		return manager.New(manager.Options{ConfigPath: deployFile, Target: targetName, Service: serviceName, Server: serverName}).Status(context.Background())
 	},
 }
 
@@ -57,7 +57,7 @@ var logsCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return manager.New(manager.Options{ConfigPath: configPath, Target: targetName, Service: serviceName, Server: serverName, Tail: logsTail, Follow: logsFollow}).Logs(context.Background())
+		return manager.New(manager.Options{ConfigPath: deployFile, Target: targetName, Service: serviceName, Server: serverName, Tail: logsTail, Follow: logsFollow}).Logs(context.Background())
 	},
 }
 
@@ -80,7 +80,7 @@ var restartCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return manager.New(manager.Options{ConfigPath: configPath, Target: targetName, Service: serviceName, Server: serverName}).Restart(context.Background())
+		return manager.New(manager.Options{ConfigPath: deployFile, Target: targetName, Service: serviceName, Server: serverName}).Restart(context.Background())
 	},
 }
 

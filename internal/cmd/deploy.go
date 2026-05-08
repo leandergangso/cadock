@@ -24,7 +24,7 @@ var deployCmd = &cobra.Command{
 			return err
 		}
 		return engine.New(engine.Options{
-			ConfigPath:      configPath,
+			ConfigPath:      deployFile,
 			TargetName:      target,
 			AgeIdentityPath: cfg.AgeIdentityPath,
 			DryRun:          dryRun,

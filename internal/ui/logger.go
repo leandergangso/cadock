@@ -49,7 +49,21 @@ func NewLogger(verbose bool) *Logger {
 	return &Logger{verbose: verbose, log: l}
 }
 
-func (l *Logger) Verbose() bool { return l != nil && l.verbose }
+func (l *Logger) SetVerbose(verbose bool) {
+	if l == nil {
+		return
+	}
+	l.verbose = verbose
+	if verbose {
+		l.log.SetLevel(log.DebugLevel)
+	} else {
+		l.log.SetLevel(log.InfoLevel)
+	}
+}
+
+func (l *Logger) Verbose() bool {
+	return l != nil && l.verbose
+}
 
 func (l *Logger) Target(name string) {
 	fmt.Fprintf(os.Stderr, "\n%s %s\n", targetStyle.Render("target"), name)
@@ -57,7 +71,11 @@ func (l *Logger) Target(name string) {
 
 func (l *Logger) Step(name string) *Step {
 	fmt.Fprintf(os.Stderr, "%s %s\n", mutedStyle.Render("→"), stepStyle.Render(name))
-	return &Step{logger: l, name: name, started: time.Now()}
+	return &Step{
+		logger:  l,
+		name:    name,
+		started: time.Now(),
+	}
 }
 
 func (s *Step) Done() {
@@ -81,33 +99,33 @@ func (s *Step) Fail(err error) {
 	s.logger.Error(err.Error())
 }
 
-func (l *Logger) Info(msg string, args ...any) {
+func (l *Logger) Info(msg string, keyvals ...any) {
 	if l == nil {
 		return
 	}
-	l.log.Info(msg, args...)
+	l.log.Info(msg, keyvals...)
 }
 
-func (l *Logger) Debug(msg string, args ...any) {
+func (l *Logger) Debug(msg string, keyvals ...any) {
 	if l == nil || !l.verbose {
 		return
 	}
-	l.log.Debug(msg, args...)
+	l.log.Debug(msg, keyvals...)
 }
 
-func (l *Logger) Warn(msg string, args ...any) {
+func (l *Logger) Warn(msg string, keyvals ...any) {
 	if l == nil {
 		return
 	}
-	l.log.Warn(msg, args...)
+	l.log.Warn(msg, keyvals...)
 	l.record("warning", msg)
 }
 
-func (l *Logger) Error(msg string, args ...any) {
+func (l *Logger) Error(msg string, keyvals ...any) {
 	if l == nil {
 		return
 	}
-	l.log.Error(msg, args...)
+	l.log.Error(msg, keyvals...)
 	l.record("error", msg)
 }
 

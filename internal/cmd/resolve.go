@@ -8,7 +8,7 @@ import (
 )
 
 func resolveTarget(args []string, flagValue string) (string, *deploy.File, error) {
-	file, err := deploy.Load(configPath)
+	file, err := deploy.Load(deployFile)
 	if err != nil {
 		return "", nil, err
 	}
