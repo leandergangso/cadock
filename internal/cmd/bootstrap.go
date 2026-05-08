@@ -1,64 +1,40 @@
 package cmd
 
 import (
-	"context"
-	"fmt"
-
-	"github.com/leandergangso/cadock/internal/bootstrap"
+	"github.com/leandergangso/cadock/internal/engine"
+	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
 )
 
-var (
-	bootstrapHost       string
-	bootstrapUser       string
-	bootstrapPort       int
-	bootstrapIdentity   string
-	bootstrapDeployUser string
-	bootstrapPrint      bool
-	bootstrapEmail      string
-)
-
-var bootstrapCmd = &cobra.Command{
-	Use:   "bootstrap",
-	Short: "Create local files or prepare a VPS",
+// BootstrapFlags contains flags for the bootstrap command.
+type BootstrapFlags struct {
+	Host  string
+	Group string
+	Caddy string
 }
 
-var bootstrapLocalCmd = &cobra.Command{
-	Use:   "local [project-name]",
-	Short: "Create deploy.yaml and env examples",
-	Args:  cobra.MaximumNArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		project := "myproject"
-		if len(args) == 1 {
-			project = args[0]
-		}
-		return bootstrap.Local(project)
-	},
-}
+// newBootstrapCmd creates the VPS bootstrap command.
+func newBootstrapCmd(global *GlobalFlags) *cobra.Command {
+	flags := &BootstrapFlags{Caddy: "auto"}
 
-var bootstrapVPSCmd = &cobra.Command{
-	Use:   "vps --host <host>",
-	Short: "SSH into a VPS and install Docker, caddy-api, and a deploy user",
-	RunE: func(cmd *cobra.Command, args []string) error {
-		if bootstrapPrint {
-			fmt.Print(bootstrap.LegacyScript())
-			return nil
-		}
-		return bootstrap.VPS(context.Background(), bootstrap.VPSOptions{
-			Host: bootstrapHost, User: bootstrapUser, Port: bootstrapPort, IdentityFile: bootstrapIdentity, DeployUser: bootstrapDeployUser, Email: bootstrapEmail,
-			InstallDocker: true, InstallCaddy: true,
-		})
-	},
-}
+	command := &cobra.Command{
+		Use:   "bootstrap",
+		Short: "Prepare VPS hosts for Cadock deployments",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			reporter := ui.NewPlanReporter(
+				ui.WithOutput(cmd.OutOrStdout()),
+				ui.WithErrorOutput(cmd.ErrOrStderr()),
+				ui.WithVerbose(global.Verbose),
+				ui.WithNoColor(global.NoColor),
+			)
 
-func init() {
-	bootstrapVPSCmd.Flags().StringVar(&bootstrapHost, "host", "", "VPS hostname or IP")
-	bootstrapVPSCmd.Flags().StringVar(&bootstrapUser, "user", "root", "SSH user used for bootstrap; must have sudo/root access")
-	bootstrapVPSCmd.Flags().IntVar(&bootstrapPort, "port", 22, "SSH port")
-	bootstrapVPSCmd.Flags().StringVar(&bootstrapIdentity, "identity", "", "SSH private key path")
-	bootstrapVPSCmd.Flags().StringVar(&bootstrapDeployUser, "deploy-user", "deploy", "deploy user to create/configure")
-	bootstrapVPSCmd.Flags().StringVar(&bootstrapEmail, "email", "", "Email for Caddy ACME account in the default API config")
-	bootstrapVPSCmd.Flags().BoolVar(&bootstrapPrint, "print", false, "print the bootstrap script instead of running it")
-	bootstrapCmd.AddCommand(bootstrapLocalCmd, bootstrapVPSCmd)
-	rootCmd.AddCommand(bootstrapCmd)
+			return engine.Bootstrap(cmd.Context(), global.File, flags.Host, flags.Group, flags.Caddy, reporter)
+		},
+	}
+
+	command.Flags().StringVar(&flags.Host, "host", "", "limit to one SSH host")
+	command.Flags().StringVar(&flags.Group, "group", "", "limit to one server group")
+	command.Flags().StringVar(&flags.Caddy, "caddy", flags.Caddy, "install Caddy: auto, true, or false")
+
+	return command
 }

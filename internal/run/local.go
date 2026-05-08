@@ -1,0 +1,79 @@
+package run
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+)
+
+type Local struct{}
+
+// Run executes a script locally with bash by default.
+func (Local) Run(ctx context.Context, script string, opts ...Option) (Result, error) {
+	var result Result
+
+	cmdCtx := NewContext(opts...)
+
+	if cmdCtx.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, cmdCtx.Timeout)
+		defer cancel()
+	}
+
+	script = strings.TrimSpace(script)
+	if script == "" {
+		return result, fmt.Errorf("script is empty")
+	}
+	script = "set -euo pipefail\n" + script + "\n"
+
+	cmd := exec.CommandContext(ctx, "bash", "-s")
+	cmd.Stdin = strings.NewReader(script)
+
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return result, err
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return result, err
+	}
+
+	err = cmd.Start()
+	if err != nil {
+		return result, err
+	}
+
+	stdoutCh := make(chan streamResult, 1)
+	stderrCh := make(chan streamResult, 1)
+
+	go func() {
+		text, streamErr := streamReader(stdout, cmdCtx.StdOut)
+		stdoutCh <- streamResult{text: text, err: streamErr}
+	}()
+	go func() {
+		text, streamErr := streamReader(stderr, cmdCtx.ErrOut)
+		stderrCh <- streamResult{text: text, err: streamErr}
+	}()
+
+	waitErr := cmd.Wait()
+	stdoutResult := <-stdoutCh
+	stderrResult := <-stderrCh
+
+	result = Result{
+		Target:   "local",
+		Stdout:   stdoutResult.text,
+		Stderr:   stderrResult.text,
+		ExitCode: exitCode(waitErr),
+	}
+
+	err = errors.Join(stdoutResult.err, stderrResult.err)
+	if err != nil {
+		return result, err
+	}
+	if waitErr != nil {
+		return result, &ExitError{Result: result, Err: waitErr}
+	}
+	return result, nil
+}

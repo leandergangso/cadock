@@ -5,23 +5,26 @@ import (
 	"fmt"
 )
 
+// Plan is an ordered list of steps.
 type Plan struct {
-	Name     string
-	Steps    []Step
-	Metadata map[string]string
+	Name  string
+	Steps []StepDef
 }
 
-func New(name string, steps ...Step) Plan {
+// New creates a plan.
+func New(name string, steps ...StepDef) Plan {
 	return Plan{
 		Name:  name,
 		Steps: steps,
 	}
 }
 
-func (p *Plan) Add(steps ...Step) {
+// Add appends steps to the plan.
+func (p *Plan) Add(steps ...StepDef) {
 	p.Steps = append(p.Steps, steps...)
 }
 
+// Validate checks for basic plan shape errors.
 func (p Plan) Validate() error {
 	var errs []error
 
@@ -31,25 +34,20 @@ func (p Plan) Validate() error {
 
 	seen := map[string]bool{}
 
-	for i, step := range p.Steps {
-		if step == nil {
-			errs = append(errs, fmt.Errorf("step %d is nil", i))
-			continue
+	for index, step := range p.Steps {
+		if step.ID == "" {
+			errs = append(errs, fmt.Errorf("step %d has empty id", index))
 		}
 
-		if step.ID() == "" {
-			errs = append(errs, fmt.Errorf("step %d has empty id", i))
+		if step.Name == "" {
+			errs = append(errs, fmt.Errorf("step %q has empty name", step.ID))
 		}
 
-		if step.Name() == "" {
-			errs = append(errs, fmt.Errorf("step %q has empty name", step.ID()))
+		if seen[step.ID] {
+			errs = append(errs, fmt.Errorf("duplicate step id %q", step.ID))
 		}
 
-		if seen[step.ID()] {
-			errs = append(errs, fmt.Errorf("duplicate step id %q", step.ID()))
-		}
-
-		seen[step.ID()] = true
+		seen[step.ID] = true
 	}
 
 	return errors.Join(errs...)

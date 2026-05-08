@@ -1,7 +1,18 @@
 package main
 
-import "github.com/leandergangso/cadock/internal/cmd"
+import (
+	"os"
 
+	"github.com/leandergangso/cadock/internal/cmd"
+	"github.com/leandergangso/cadock/internal/ui"
+)
+
+// main creates and executes the root command.
 func main() {
-	cmd.Execute()
+	root := cmd.NewRootCmd()
+	err := root.Execute()
+	if err != nil {
+		ui.PrintError(err)
+		os.Exit(1)
+	}
 }

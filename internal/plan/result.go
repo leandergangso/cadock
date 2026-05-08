@@ -2,10 +2,10 @@ package plan
 
 import "time"
 
+// Status describes plan or step status.
 type Status string
 
 const (
-	StatusPending  Status = "pending"
 	StatusRunning  Status = "running"
 	StatusSuccess  Status = "success"
 	StatusWarning  Status = "warning"
@@ -14,25 +14,18 @@ const (
 	StatusCanceled Status = "canceled"
 )
 
-type ActionKind string
-
-const (
-	ActionRollback ActionKind = "rollback"
-	ActionCleanup  ActionKind = "cleanup"
-)
-
+// PlanResult describes the outcome of a plan.
 type PlanResult struct {
 	Name       string
 	Status     Status
 	StartedAt  time.Time
 	FinishedAt time.Time
 	Duration   time.Duration
-
-	Steps     []StepResult
-	Rollbacks []ActionResult
-	Cleanups  []ActionResult
+	Steps      []StepResult
+	Undos      []UndoResult
 }
 
+// StepResult describes the outcome of a step.
 type StepResult struct {
 	ID         string
 	Name       string
@@ -40,15 +33,14 @@ type StepResult struct {
 	StartedAt  time.Time
 	FinishedAt time.Time
 	Duration   time.Duration
-
 	SkipReason string
 	Error      string
 	Warnings   []string
 	OutputTail []string
 }
 
-type ActionResult struct {
-	Kind       ActionKind
+// UndoResult describes the outcome of an undo callback.
+type UndoResult struct {
 	StepID     string
 	StepName   string
 	Status     Status
@@ -58,10 +50,10 @@ type ActionResult struct {
 	Error      string
 }
 
-func newStepResult(step Step) StepResult {
+func newStepResult(step StepDef) StepResult {
 	return StepResult{
-		ID:        step.ID(),
-		Name:      step.Name(),
+		ID:        step.ID,
+		Name:      step.Name,
 		Status:    StatusRunning,
 		StartedAt: time.Now(),
 	}
@@ -73,18 +65,22 @@ func (r *StepResult) finish(status Status) {
 	r.Duration = r.FinishedAt.Sub(r.StartedAt)
 }
 
-func newActionResult(kind ActionKind, step Step) ActionResult {
-	return ActionResult{
-		Kind:      kind,
-		StepID:    step.ID(),
-		StepName:  step.Name(),
+func newUndoResult(step StepDef) UndoResult {
+	return UndoResult{
+		StepID:    step.ID,
+		StepName:  step.Name,
 		Status:    StatusRunning,
 		StartedAt: time.Now(),
 	}
 }
 
-func (r *ActionResult) finish(status Status) {
+func (r *UndoResult) finish(status Status) {
 	r.Status = status
 	r.FinishedAt = time.Now()
 	r.Duration = r.FinishedAt.Sub(r.StartedAt)
+}
+
+// HasWarnings reports whether the step produced warnings.
+func (r StepResult) HasWarnings() bool {
+	return len(r.Warnings) > 0
 }

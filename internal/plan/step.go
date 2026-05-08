@@ -3,157 +3,103 @@ package plan
 import (
 	"context"
 	"strings"
+	"time"
 )
 
-type Step interface {
-	ID() string
-	Name() string
-	Run(ctx context.Context, exec *Execution) error
+// Func is the executable function for a plan step.
+type Func func(ctx Context) error
+
+// ConditionFunc decides whether a step should run.
+type ConditionFunc func(ctx context.Context) (bool, string, error)
+
+// Step describes one unit of work in a plan.
+type StepDef struct {
+	ID        string
+	Name      string
+	Run       Func
+	Undo      Func
+	Condition ConditionFunc
+	Optional  bool
+	Timeout   time.Duration
 }
 
-type CleanupStep interface {
-	Cleanup(ctx context.Context, exec *Execution) error
-}
-
-type RollbackStep interface {
-	Rollback(ctx context.Context, exec *Execution) error
-}
-
-type ConditionalStep interface {
-	ShouldRun(ctx context.Context, exec *Execution) (bool, string, error)
-}
-
-type OptionalStep interface {
-	Optional() bool
-}
-
-type StepFunc func(ctx context.Context, exec *Execution) error
-
-type ConditionFunc func(ctx context.Context, exec *Execution) (bool, string, error)
-
-type FuncStep struct {
-	id        string
-	name      string
-	run       StepFunc
-	cleanup   StepFunc
-	rollback  StepFunc
-	condition ConditionFunc
-	optional  bool
-}
-
-type StepOption func(*FuncStep)
-
-func NewStep(id string, name string, run StepFunc, opts ...StepOption) *FuncStep {
+// Step creates one plan step.
+func Step(id string, name string, run Func, opts ...Option) StepDef {
 	if id == "" {
 		id = slug(name)
 	}
 
 	if run == nil {
-		run = func(context.Context, *Execution) error {
+		run = func(ctx Context) error {
 			return nil
 		}
 	}
 
-	step := &FuncStep{
-		id:   id,
-		name: name,
-		run:  run,
+	step := StepDef{
+		ID:   id,
+		Name: name,
+		Run:  run,
 	}
 
 	for _, opt := range opts {
-		opt(step)
+		opt(&step)
 	}
 
 	return step
 }
 
-func WithCleanup(fn StepFunc) StepOption {
-	return func(s *FuncStep) {
-		s.cleanup = fn
+// Option mutates a step.
+type Option func(*StepDef)
+
+// Undo registers work to run in reverse order if the plan fails.
+func Undo(fn Func) Option {
+	return func(step *StepDef) {
+		step.Undo = fn
 	}
 }
 
-func WithRollback(fn StepFunc) StepOption {
-	return func(s *FuncStep) {
-		s.rollback = fn
+// When registers a condition for running the step.
+func When(fn ConditionFunc) Option {
+	return func(step *StepDef) {
+		step.Condition = fn
 	}
 }
 
-func WithCondition(fn ConditionFunc) StepOption {
-	return func(s *FuncStep) {
-		s.condition = fn
+// Optional marks a step as non-fatal.
+func Optional() Option {
+	return func(step *StepDef) {
+		step.Optional = true
 	}
 }
 
-func WithOptional() StepOption {
-	return func(s *FuncStep) {
-		s.optional = true
+// Timeout sets a per-step timeout.
+func Timeout(duration time.Duration) Option {
+	return func(step *StepDef) {
+		step.Timeout = duration
 	}
 }
 
-func (s *FuncStep) ID() string {
-	return s.id
-}
+func slug(value string) string {
+	value = strings.TrimSpace(strings.ToLower(value))
 
-func (s *FuncStep) Name() string {
-	return s.name
-}
-
-func (s *FuncStep) Run(ctx context.Context, exec *Execution) error {
-	return s.run(ctx, exec)
-}
-
-func (s *FuncStep) Cleanup(ctx context.Context, exec *Execution) error {
-	if s.cleanup == nil {
-		return nil
-	}
-
-	return s.cleanup(ctx, exec)
-}
-
-func (s *FuncStep) Rollback(ctx context.Context, exec *Execution) error {
-	if s.rollback == nil {
-		return nil
-	}
-
-	return s.rollback(ctx, exec)
-}
-
-func (s *FuncStep) ShouldRun(ctx context.Context, exec *Execution) (bool, string, error) {
-	if s.condition == nil {
-		return true, "", nil
-	}
-
-	return s.condition(ctx, exec)
-}
-
-func (s *FuncStep) Optional() bool {
-	return s.optional
-}
-
-func slug(s string) string {
-	s = strings.TrimSpace(strings.ToLower(s))
-
-	var b strings.Builder
+	var builder strings.Builder
 	lastDash := false
 
-	for _, r := range s {
-		valid := r >= 'a' && r <= 'z' ||
-			r >= '0' && r <= '9'
-
+	for _, item := range value {
+		valid := item >= 'a' && item <= 'z' || item >= '0' && item <= '9'
 		if valid {
-			b.WriteRune(r)
+			builder.WriteRune(item)
 			lastDash = false
 			continue
 		}
 
 		if !lastDash {
-			b.WriteRune('-')
+			builder.WriteRune('-')
 			lastDash = true
 		}
 	}
 
-	out := strings.Trim(b.String(), "-")
+	out := strings.Trim(builder.String(), "-")
 	if out == "" {
 		return "step"
 	}

@@ -1,59 +1,38 @@
 package cmd
 
 import (
-	"os"
-
-	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
 )
 
-var logger *ui.Logger
-
-var rootCmd = &cobra.Command{
-	Use:           "cadock",
-	Short:         "Caddy-native Docker deployment CLI",
-	Long:          "cadock deploys container apps to VPS servers using Docker, Caddy Admin API and age-encrypted secrets.",
-	SilenceUsage:  true,
-	SilenceErrors: true,
+// GlobalFlags contains flags shared by all commands.
+type GlobalFlags struct {
+	File    string
+	Verbose bool
+	NoColor bool
+	Yes     bool
 }
 
-var (
-	deployFile string
-	verbose    bool
-	dryRun     bool
-	version    = "DEV"
-)
+// NewRootCmd creates the root Cadock command.
+func NewRootCmd() *cobra.Command {
+	flags := &GlobalFlags{}
 
-func init() {
-	rootCmd.PersistentFlags().StringVarP(&deployFile, "file", "f", "deploy.yaml", "Path to deploy.yaml")
-	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Show command output and debug details")
-	rootCmd.PersistentFlags().BoolVar(&dryRun, "dry-run", false, "Print intended actions without changing servers")
-	rootCmd.PersistentFlags().StringVar(&version, "version", "", "Current cadock version")
-}
-
-func Execute() {
-	logger = ui.NewLogger(verbose)
-
-	err := rootCmd.Execute()
-	if err != nil {
-		logger.Error(err.Error())
-		os.Exit(1)
+	command := &cobra.Command{
+		Use:           "cadock",
+		Short:         "Caddy-native Docker deployments for VPS servers",
+		SilenceUsage:  true,
+		SilenceErrors: true,
 	}
-}
 
-//func Execute() {
-//	logger = ui.NewLogger(verbose)
-//
-//	if configPath == "" {
-//		configPath = ".cadock/deploy.yaml"
-//	}
-//
-//	err := rootCmd.Execute()
-//	if err != nil {
-//		logger.Error(err.Error())
-//		//logger.Summary(os.Stderr)
-//		os.Exit(1)
-//	}
-//
-//	logger.Summary(os.Stderr)
-//}
+	command.PersistentFlags().StringVarP(&flags.File, "file", "f", "deploy.yaml", "deploy file")
+	command.PersistentFlags().BoolVarP(&flags.Verbose, "verbose", "v", false, "stream command output")
+	command.PersistentFlags().BoolVar(&flags.NoColor, "no-color", false, "disable styled output")
+	command.PersistentFlags().BoolVarP(&flags.Yes, "yes", "y", false, "skip confirmations where supported")
+
+	command.AddCommand(newInitCmd(flags))
+	command.AddCommand(newDeployCmd(flags))
+	command.AddCommand(newBootstrapCmd(flags))
+	command.AddCommand(newConfigCmd(flags))
+	command.AddCommand(newDemoCmd(flags))
+
+	return command
+}

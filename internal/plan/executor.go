@@ -7,63 +7,31 @@ import (
 	"time"
 )
 
+// Executor runs a plan.
 type Executor struct {
-	reporter        Reporter
-	rollbackOnError bool
-	cleanupOnError  bool
-	maxOutputLines  int
+	Reporter       Reporter
+	MaxOutputLines int
 }
 
-type ExecutorOption func(*Executor)
-
-func NewExecutor(opts ...ExecutorOption) *Executor {
-	e := &Executor{
-		reporter:        NoopReporter{},
-		rollbackOnError: true,
-		cleanupOnError:  true,
-		maxOutputLines:  50,
+// NewExecutor creates an executor.
+func NewExecutor(reporter Reporter) Executor {
+	if reporter == nil {
+		reporter = NoopReporter{}
 	}
 
-	for _, opt := range opts {
-		opt(e)
-	}
-
-	if e.reporter == nil {
-		e.reporter = NoopReporter{}
-	}
-
-	return e
-}
-
-func WithReporter(reporter Reporter) ExecutorOption {
-	return func(e *Executor) {
-		e.reporter = reporter
+	return Executor{
+		Reporter:       reporter,
+		MaxOutputLines: 80,
 	}
 }
 
-func WithRollbackOnError(enabled bool) ExecutorOption {
-	return func(e *Executor) {
-		e.rollbackOnError = enabled
-	}
-}
-
-func WithCleanupOnError(enabled bool) ExecutorOption {
-	return func(e *Executor) {
-		e.cleanupOnError = enabled
-	}
-}
-
-func WithMaxOutputLines(lines int) ExecutorOption {
-	return func(e *Executor) {
-		e.maxOutputLines = lines
-	}
-}
-
+// ExecutionError wraps a failed plan result.
 type ExecutionError struct {
 	Result PlanResult
 	Cause  error
 }
 
+// Error returns a human-readable plan failure.
 func (e *ExecutionError) Error() string {
 	if e.Cause == nil {
 		return fmt.Sprintf("plan %q failed", e.Result.Name)
@@ -72,295 +40,219 @@ func (e *ExecutionError) Error() string {
 	return fmt.Sprintf("plan %q failed: %v", e.Result.Name, e.Cause)
 }
 
+// Unwrap returns the underlying cause.
 func (e *ExecutionError) Unwrap() error {
 	return e.Cause
 }
 
-func (e *Executor) Execute(ctx context.Context, p Plan) (PlanResult, error) {
+// Execute runs every step in order and undoes completed work on failure.
+func (e Executor) Execute(ctx context.Context, p Plan) (PlanResult, error) {
 	result := PlanResult{
 		Name:      p.Name,
 		Status:    StatusRunning,
 		StartedAt: time.Now(),
 	}
 
-	if err := p.Validate(); err != nil {
+	err := p.Validate()
+	if err != nil {
 		result.Status = StatusFailed
 		result.FinishedAt = time.Now()
 		result.Duration = result.FinishedAt.Sub(result.StartedAt)
-		e.reporter.PlanFailure(ctx, result)
+		e.Reporter.PlanFailure(ctx, result)
 		return result, &ExecutionError{Result: result, Cause: err}
 	}
 
-	exec := newExecution(p.Name, e.reporter, e.maxOutputLines)
+	e.Reporter.PlanStart(ctx, p)
 
-	e.reporter.PlanStart(ctx, p)
-
-	var completed []Step
+	completed := []StepDef{}
 
 	for _, step := range p.Steps {
-		if err := ctx.Err(); err != nil {
-			failed := StepResult{
-				ID:        step.ID(),
-				Name:      step.Name(),
-				Status:    StatusCanceled,
-				StartedAt: time.Now(),
-				Error:     err.Error(),
-			}
+		err = ctx.Err()
+		if err != nil {
+			failed := newStepResult(step)
+			failed.Error = err.Error()
 			failed.finish(StatusCanceled)
-
 			result.Steps = append(result.Steps, failed)
 
-			e.handleFailure(ctx, exec, &result, completed, step, failed)
-
+			undoErr := e.undo(ctx, &result, completed, step, failed)
 			result.Status = StatusCanceled
 			result.FinishedAt = time.Now()
 			result.Duration = result.FinishedAt.Sub(result.StartedAt)
-			e.reporter.PlanFailure(ctx, result)
+			e.Reporter.PlanFailure(ctx, result)
 
-			return result, &ExecutionError{Result: result, Cause: err}
+			return result, &ExecutionError{Result: result, Cause: errors.Join(err, undoErr)}
 		}
 
-		shouldRun, reason, err := shouldRun(ctx, step, exec)
+		shouldRun, reason, err := e.shouldRun(ctx, step)
 		if err != nil {
 			failed := newStepResult(step)
 			failed.Error = err.Error()
 			failed.finish(StatusFailed)
-
 			result.Steps = append(result.Steps, failed)
-			e.reporter.StepFailure(ctx, failed)
+			e.Reporter.StepFailure(ctx, failed)
 
-			cause := e.handleFailure(ctx, exec, &result, completed, step, failed)
+			undoErr := e.undo(ctx, &result, completed, step, failed)
 			result.Status = StatusFailed
 			result.FinishedAt = time.Now()
 			result.Duration = result.FinishedAt.Sub(result.StartedAt)
-			e.reporter.PlanFailure(ctx, result)
+			e.Reporter.PlanFailure(ctx, result)
 
-			return result, &ExecutionError{Result: result, Cause: errors.Join(err, cause)}
+			return result, &ExecutionError{Result: result, Cause: errors.Join(err, undoErr)}
 		}
 
 		if !shouldRun {
-			skipped := StepResult{
-				ID:         step.ID(),
-				Name:       step.Name(),
-				Status:     StatusSkipped,
-				StartedAt:  time.Now(),
-				SkipReason: reason,
-			}
+			skipped := newStepResult(step)
+			skipped.SkipReason = reason
 			skipped.finish(StatusSkipped)
-
 			result.Steps = append(result.Steps, skipped)
-			e.reporter.StepSkipped(ctx, step, reason)
+			e.Reporter.StepSkipped(ctx, step, reason)
 			continue
 		}
 
-		stepResult := newStepResult(step)
-
-		exec.setCurrent(step, &stepResult)
-		e.reporter.StepStart(ctx, step)
-
-		err = step.Run(ctx, exec)
-
-		exec.clearCurrent()
+		stepResult, err := e.runStep(ctx, step)
+		result.Steps = append(result.Steps, stepResult)
 
 		if err != nil {
-			if isOptional(step) {
-				stepResult.Error = err.Error()
-				stepResult.Warnings = append(stepResult.Warnings, err.Error())
-				stepResult.finish(StatusWarning)
-
-				result.Steps = append(result.Steps, stepResult)
-
-				e.reporter.StepWarning(ctx, step, err.Error())
-				e.reporter.StepSuccess(ctx, stepResult)
-
+			if step.Optional {
+				e.Reporter.StepWarning(ctx, step, err.Error())
+				e.Reporter.StepSuccess(ctx, stepResult)
 				continue
 			}
 
-			stepResult.Error = err.Error()
-			stepResult.finish(StatusFailed)
+			e.Reporter.StepFailure(ctx, stepResult)
 
-			result.Steps = append(result.Steps, stepResult)
-			e.reporter.StepFailure(ctx, stepResult)
-
-			cause := e.handleFailure(ctx, exec, &result, completed, step, stepResult)
-
+			undoErr := e.undo(ctx, &result, completed, step, stepResult)
 			result.Status = StatusFailed
 			result.FinishedAt = time.Now()
 			result.Duration = result.FinishedAt.Sub(result.StartedAt)
+			e.Reporter.PlanFailure(ctx, result)
 
-			e.reporter.PlanFailure(ctx, result)
-
-			return result, &ExecutionError{
-				Result: result,
-				Cause:  errors.Join(err, cause),
-			}
+			return result, &ExecutionError{Result: result, Cause: errors.Join(err, undoErr)}
 		}
 
-		stepResult.finish(StatusSuccess)
-		result.Steps = append(result.Steps, stepResult)
 		completed = append(completed, step)
-
-		e.reporter.StepSuccess(ctx, stepResult)
+		e.Reporter.StepSuccess(ctx, stepResult)
 	}
 
 	result.Status = StatusSuccess
 	result.FinishedAt = time.Now()
 	result.Duration = result.FinishedAt.Sub(result.StartedAt)
-
-	e.reporter.PlanSuccess(ctx, result)
+	e.Reporter.PlanSuccess(ctx, result)
 
 	return result, nil
 }
 
-func (e *Executor) handleFailure(
-	ctx context.Context,
-	exec *Execution,
-	result *PlanResult,
-	completed []Step,
-	failedStep Step,
-	failedResult StepResult,
-) error {
-	var errs []error
-
-	if e.rollbackOnError {
-		if err := e.rollback(ctx, exec, result, completed, failedResult); err != nil {
-			errs = append(errs, err)
-		}
-	}
-
-	if e.cleanupOnError {
-		if err := e.cleanup(ctx, exec, result, completed, failedStep, failedResult); err != nil {
-			errs = append(errs, err)
-		}
-	}
-
-	return errors.Join(errs...)
-}
-
-func (e *Executor) rollback(
-	ctx context.Context,
-	exec *Execution,
-	result *PlanResult,
-	completed []Step,
-	failed StepResult,
-) error {
-	e.reporter.RollbackStart(ctx, failed)
-
-	var errs []error
-
-	for i := len(completed) - 1; i >= 0; i-- {
-		step := completed[i]
-
-		rollback, ok := step.(RollbackStep)
-		if !ok {
-			continue
-		}
-
-		action := newActionResult(ActionRollback, step)
-
-		exec.setCurrent(step, nil)
-		e.reporter.RollbackStepStart(ctx, step)
-
-		err := rollback.Rollback(ctx, exec)
-
-		exec.clearCurrent()
-
-		if err != nil {
-			action.Error = err.Error()
-			action.finish(StatusFailed)
-
-			result.Rollbacks = append(result.Rollbacks, action)
-			e.reporter.RollbackStepFailure(ctx, action)
-
-			errs = append(errs, fmt.Errorf("rollback %q: %w", step.Name(), err))
-			continue
-		}
-
-		action.finish(StatusSuccess)
-		result.Rollbacks = append(result.Rollbacks, action)
-		e.reporter.RollbackStepSuccess(ctx, action)
-	}
-
-	return errors.Join(errs...)
-}
-
-func (e *Executor) cleanup(
-	ctx context.Context,
-	exec *Execution,
-	result *PlanResult,
-	completed []Step,
-	failedStep Step,
-	failed StepResult,
-) error {
-	e.reporter.CleanupStart(ctx, failed)
-
-	var errs []error
-
-	// Cleanup the failed step first because it may have created partial resources.
-	if failedStep != nil {
-		if err := e.cleanupStep(ctx, exec, result, failedStep); err != nil {
-			errs = append(errs, err)
-		}
-	}
-
-	for i := len(completed) - 1; i >= 0; i-- {
-		step := completed[i]
-
-		if err := e.cleanupStep(ctx, exec, result, step); err != nil {
-			errs = append(errs, err)
-		}
-	}
-
-	return errors.Join(errs...)
-}
-
-func (e *Executor) cleanupStep(
-	ctx context.Context,
-	exec *Execution,
-	result *PlanResult,
-	step Step,
-) error {
-	cleanup, ok := step.(CleanupStep)
-	if !ok {
-		return nil
-	}
-
-	action := newActionResult(ActionCleanup, step)
-
-	exec.setCurrent(step, nil)
-	e.reporter.CleanupStepStart(ctx, step)
-
-	err := cleanup.Cleanup(ctx, exec)
-
-	exec.clearCurrent()
-
-	if err != nil {
-		action.Error = err.Error()
-		action.finish(StatusFailed)
-
-		result.Cleanups = append(result.Cleanups, action)
-		e.reporter.CleanupStepFailure(ctx, action)
-
-		return fmt.Errorf("cleanup %q: %w", step.Name(), err)
-	}
-
-	action.finish(StatusSuccess)
-	result.Cleanups = append(result.Cleanups, action)
-	e.reporter.CleanupStepSuccess(ctx, action)
-
-	return nil
-}
-
-func shouldRun(ctx context.Context, step Step, exec *Execution) (bool, string, error) {
-	conditional, ok := step.(ConditionalStep)
-	if !ok {
+func (e Executor) shouldRun(ctx context.Context, step StepDef) (bool, string, error) {
+	if step.Condition == nil {
 		return true, "", nil
 	}
 
-	return conditional.ShouldRun(ctx, exec)
+	return step.Condition(ctx)
 }
 
-func isOptional(step Step) bool {
-	optional, ok := step.(OptionalStep)
-	return ok && optional.Optional()
+func (e Executor) runStep(ctx context.Context, step StepDef) (StepResult, error) {
+	result := newStepResult(step)
+
+	stepCtx := ctx
+	if step.Timeout > 0 {
+		var cancel context.CancelFunc
+		stepCtx, cancel = context.WithTimeout(ctx, step.Timeout)
+		defer cancel()
+	}
+
+	planContext := Context{
+		Context: stepCtx,
+		output: func(line string) {
+			result.OutputTail = append(result.OutputTail, line)
+			if len(result.OutputTail) > e.MaxOutputLines {
+				result.OutputTail = result.OutputTail[len(result.OutputTail)-e.MaxOutputLines:]
+			}
+
+			e.Reporter.StepOutput(stepCtx, step, line)
+		},
+		warn: func(message string) {
+			result.Warnings = append(result.Warnings, message)
+			e.Reporter.StepWarning(stepCtx, step, message)
+		},
+	}
+
+	e.Reporter.StepStart(stepCtx, step)
+
+	err := step.Run(planContext)
+	if err != nil {
+		result.Error = err.Error()
+		if step.Optional {
+			result.Warnings = append(result.Warnings, err.Error())
+			result.finish(StatusWarning)
+			return result, err
+		}
+
+		result.finish(StatusFailed)
+		return result, err
+	}
+
+	if result.HasWarnings() {
+		result.finish(StatusWarning)
+		return result, nil
+	}
+
+	result.finish(StatusSuccess)
+	return result, nil
+}
+
+func (e Executor) undo(ctx context.Context, result *PlanResult, completed []StepDef, failedStep StepDef, failed StepResult) error {
+	e.Reporter.UndoStart(ctx, failed)
+
+	var errs []error
+
+	if failedStep.Undo != nil {
+		err := e.undoStep(ctx, result, failedStep)
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	for index := len(completed) - 1; index >= 0; index-- {
+		step := completed[index]
+		if step.Undo == nil {
+			continue
+		}
+
+		err := e.undoStep(ctx, result, step)
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+func (e Executor) undoStep(ctx context.Context, result *PlanResult, step StepDef) error {
+	undoResult := newUndoResult(step)
+	e.Reporter.UndoStepStart(ctx, step)
+
+	planContext := Context{
+		Context: ctx,
+		output: func(line string) {
+			e.Reporter.StepOutput(ctx, step, line)
+		},
+		warn: func(message string) {
+			e.Reporter.StepWarning(ctx, step, message)
+		},
+	}
+
+	err := step.Undo(planContext)
+	if err != nil {
+		undoResult.Error = err.Error()
+		undoResult.finish(StatusFailed)
+		result.Undos = append(result.Undos, undoResult)
+		e.Reporter.UndoStepFailure(ctx, undoResult)
+		return fmt.Errorf("undo %q: %w", step.Name, err)
+	}
+
+	undoResult.finish(StatusSuccess)
+	result.Undos = append(result.Undos, undoResult)
+	e.Reporter.UndoStepSuccess(ctx, undoResult)
+
+	return nil
 }
