@@ -1,0 +1,501 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cadock.dev/schema/deploy.schema.json/file",
+  "$ref": "#/$defs/File",
+  "$defs": {
+    "Accessory": {
+      "properties": {
+        "image": {
+          "type": "string",
+          "title": "Image",
+          "description": "Accessory image.",
+          "examples": [
+            "postgres:18"
+          ]
+        },
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Hosts",
+          "description": "Server groups this accessory should run on."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Command",
+          "description": "Optional Docker command override."
+        },
+        "ports": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Ports",
+          "description": "Docker-style host port mappings. Bind databases to private or loopback interfaces."
+        },
+        "env_file": {
+          "type": "string",
+          "title": "Env file",
+          "description": "Plain dotenv file with non-secret runtime env values."
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "title": "Inline env",
+          "description": "Small non-secret runtime env overrides."
+        },
+        "secrets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Secrets",
+          "description": "Secret keys to inject from the root secrets file."
+        },
+        "volumes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Volumes",
+          "description": "Docker volume mounts. Relative host paths are intentionally not supported."
+        },
+        "protected": {
+          "type": "boolean",
+          "title": "Protected",
+          "description": "Protect this accessory from accidental removal. Defaults to true.",
+          "default": true
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "image",
+        "hosts"
+      ]
+    },
+    "Build": {
+      "properties": {
+        "context": {
+          "type": "string",
+          "title": "Build context",
+          "description": "Build context directory.",
+          "default": ".",
+          "examples": [
+            "."
+          ]
+        },
+        "dockerfile": {
+          "type": "string",
+          "title": "Dockerfile",
+          "description": "Dockerfile path relative to build context.",
+          "default": "Dockerfile",
+          "examples": [
+            "Dockerfile"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "CaddyGlobal": {
+      "properties": {
+        "email": {
+          "type": "string",
+          "title": "ACME email",
+          "description": "Optional email for ACME account registration and certificate notices."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "CaddyService": {
+      "properties": {
+        "domains": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Domains",
+          "description": "Domains Caddy should route to this service."
+        },
+        "https_redirect": {
+          "type": "boolean",
+          "title": "HTTPS redirect",
+          "description": "Redirect HTTP to HTTPS. Defaults to true.",
+          "default": true
+        },
+        "trusted_proxies": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Trusted proxies",
+          "description": "Trusted proxy presets or CIDR ranges. Useful behind Cloudflare."
+        },
+        "response_timeout": {
+          "type": "string",
+          "title": "Response timeout",
+          "description": "Optional upstream response timeout.",
+          "examples": [
+            "10s"
+          ]
+        },
+        "on_demand_tls": {
+          "$ref": "#/$defs/OnDemandTLS",
+          "title": "On-demand TLS",
+          "description": "Advanced Caddy on-demand TLS settings for SaaS/custom domains."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "domains"
+      ]
+    },
+    "Deploy": {
+      "properties": {
+        "order": {
+          "type": "string",
+          "enum": [
+            "one_by_one",
+            "parallel"
+          ],
+          "title": "Deploy order",
+          "description": "How Cadock deploys across multiple hosts.",
+          "default": "one_by_one"
+        },
+        "timeout": {
+          "type": "string",
+          "title": "Deploy timeout",
+          "description": "Maximum time allowed for a deploy operation.",
+          "default": "120s",
+          "examples": [
+            "120s"
+          ]
+        },
+        "drain_timeout": {
+          "type": "string",
+          "title": "Drain timeout",
+          "description": "How long to wait after switching traffic before stopping the old container.",
+          "default": "30s",
+          "examples": [
+            "30s"
+          ]
+        },
+        "retain": {
+          "type": "integer",
+          "title": "Retained containers",
+          "description": "Number of old containers to keep for rollback.",
+          "default": 3
+        },
+        "rollback": {
+          "type": "boolean",
+          "title": "Rollback on failure",
+          "description": "Undo successful steps if a deploy fails.",
+          "default": true
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "File": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "title": "Project name",
+          "description": "Stable project identity used for Docker names Caddy IDs and labels."
+        },
+        "registry": {
+          "$ref": "#/$defs/Registry",
+          "title": "Registry",
+          "description": "Container registry used for build push and remote pulls."
+        },
+        "servers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Server"
+          },
+          "type": "object",
+          "title": "Servers",
+          "description": "SSH server groups. Host values may be plain hosts or ~/.ssh/config aliases."
+        },
+        "secrets": {
+          "$ref": "#/$defs/Secrets",
+          "title": "Secrets",
+          "description": "Age encrypted secrets configuration."
+        },
+        "caddy": {
+          "$ref": "#/$defs/CaddyGlobal",
+          "title": "Caddy",
+          "description": "Global Caddy settings."
+        },
+        "deploy": {
+          "$ref": "#/$defs/Deploy",
+          "title": "Deploy settings",
+          "description": "Optional deployment behavior defaults."
+        },
+        "services": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Service"
+          },
+          "type": "object",
+          "title": "Services",
+          "description": "Release-managed containers deployed on every deploy."
+        },
+        "accessories": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Accessory"
+          },
+          "type": "object",
+          "title": "Accessories",
+          "description": "Persistent support containers managed separately from normal deploys."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "registry",
+        "servers",
+        "services"
+      ]
+    },
+    "Healthcheck": {
+      "properties": {
+        "path": {
+          "type": "string",
+          "title": "HTTP path",
+          "description": "HTTP path checked before traffic is switched.",
+          "examples": [
+            "/healthz"
+          ]
+        },
+        "interval": {
+          "type": "string",
+          "title": "Interval",
+          "description": "Delay between healthcheck attempts.",
+          "default": "1s",
+          "examples": [
+            "1s"
+          ]
+        },
+        "timeout": {
+          "type": "string",
+          "title": "Timeout",
+          "description": "Timeout for each healthcheck request.",
+          "default": "5s",
+          "examples": [
+            "5s"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path"
+      ]
+    },
+    "OnDemandTLS": {
+      "properties": {
+        "ask": {
+          "type": "string",
+          "title": "Ask endpoint",
+          "description": "Endpoint Caddy calls to approve on-demand TLS certificate issuance."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "ask"
+      ]
+    },
+    "Registry": {
+      "properties": {
+        "server": {
+          "type": "string",
+          "title": "Registry server",
+          "description": "Registry hostname used to prefix images without an explicit registry.",
+          "examples": [
+            "ghcr.io"
+          ]
+        },
+        "username": {
+          "type": "string",
+          "title": "Registry username",
+          "description": "Username used for docker login."
+        },
+        "password": {
+          "type": "string",
+          "title": "Registry password key",
+          "description": "Secret key resolved from the age secrets file or local environment.",
+          "examples": [
+            "REGISTRY_PASSWORD"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "server",
+        "username",
+        "password"
+      ]
+    },
+    "Secrets": {
+      "properties": {
+        "file": {
+          "type": "string",
+          "title": "Secrets file",
+          "description": "Age-encrypted dotenv file used for registry and service secrets.",
+          "examples": [
+            ".cadock/production.env.age"
+          ]
+        },
+        "recipients": {
+          "type": "string",
+          "title": "Recipients file",
+          "description": "Age recipients file. If omitted Cadock can infer it from the secrets file path.",
+          "examples": [
+            ".cadock/production.recipients"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "file"
+      ]
+    },
+    "Server": {
+      "properties": {
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Hosts",
+          "description": "SSH hosts or ~/.ssh/config aliases."
+        },
+        "user": {
+          "type": "string",
+          "title": "SSH user",
+          "description": "Optional SSH user. Usually better configured in ~/.ssh/config."
+        },
+        "port": {
+          "type": "integer",
+          "title": "SSH port",
+          "description": "Optional SSH port. Defaults to OpenSSH config or 22.",
+          "default": 22
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "hosts"
+      ]
+    },
+    "Service": {
+      "properties": {
+        "image": {
+          "type": "string",
+          "title": "Image",
+          "description": "Image name. If no registry is present Cadock prefixes registry.server. If no tag is present Cadock uses --tag or the git SHA.",
+          "examples": [
+            "leandergangso/my-api"
+          ]
+        },
+        "build": {
+          "$ref": "#/$defs/Build",
+          "title": "Build",
+          "description": "Optional local Docker build settings. Deploy builds and pushes before remote rollout."
+        },
+        "entrypoint": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Entrypoint",
+          "description": "Optional Docker entrypoint override."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Command",
+          "description": "Optional Docker command override."
+        },
+        "replicas": {
+          "type": "integer",
+          "title": "Replicas",
+          "description": "Desired number of service containers spread across selected hosts.",
+          "default": 1
+        },
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Hosts",
+          "description": "Server groups this service should run on."
+        },
+        "port": {
+          "type": "integer",
+          "title": "Port",
+          "description": "Container port used by Caddy and healthchecks."
+        },
+        "env_file": {
+          "type": "string",
+          "title": "Env file",
+          "description": "Plain dotenv file with non-secret runtime env values."
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "title": "Inline env",
+          "description": "Small non-secret runtime env overrides."
+        },
+        "secrets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Secrets",
+          "description": "Secret keys to inject from the root secrets file."
+        },
+        "volumes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Volumes",
+          "description": "Docker volume mounts. Relative host paths are intentionally not supported."
+        },
+        "caddy": {
+          "$ref": "#/$defs/CaddyService",
+          "title": "Caddy",
+          "description": "Public Caddy routing for this service. Omit for private/background services."
+        },
+        "healthcheck": {
+          "$ref": "#/$defs/Healthcheck",
+          "title": "Healthcheck",
+          "description": "Optional readiness check used before switching traffic."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "image",
+        "hosts"
+      ]
+    }
+  }
+}

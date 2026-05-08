@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=./../.cadock/schema.json
+
 name: myapp
 
 registry:
@@ -19,9 +21,6 @@ caddy:
 services:
   api:
     image: leandergangso/my-api
-    build:
-      context: .
-      dockerfile: Dockerfile
     hosts: [web]
     port: 8080
     env_file: .env.production
