@@ -1,8 +1,0 @@
-/bin/
-/dist/
-*.env
-.env*
-!.env.example
-.deploy/*.env
-.deploy/*.key
-.deploy/*.txt

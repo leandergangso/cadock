@@ -1,9 +1,0 @@
-/bin/
-/dist/
-deploy.schema.json
-*.env
-.env*
-!.env.example
-.deploy/*.env
-.deploy/*.key
-.deploy/*.txt
