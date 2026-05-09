@@ -14,7 +14,7 @@ type GlobalFlags struct {
 
 // NewRootCmd creates the root Cadock command.
 func NewRootCmd() *cobra.Command {
-	flags := &GlobalFlags{}
+	var flags GlobalFlags
 
 	command := &cobra.Command{
 		Use:           "cadock",

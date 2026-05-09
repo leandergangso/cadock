@@ -1,1 +1,4 @@
 _backup
+
+.cadock/
+deploy.yaml

@@ -13,7 +13,7 @@ type DemoPlanFlags struct {
 }
 
 // newDemoCmd creates commands for demonstrating Cadock internals.
-func newDemoCmd(global *GlobalFlags) *cobra.Command {
+func newDemoCmd(global GlobalFlags) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "demo",
 		Short: "Run Cadock demos",
@@ -25,8 +25,8 @@ func newDemoCmd(global *GlobalFlags) *cobra.Command {
 }
 
 // newDemoPlanCmd creates a fake plan for inspecting output behavior.
-func newDemoPlanCmd(global *GlobalFlags) *cobra.Command {
-	flags := &DemoPlanFlags{}
+func newDemoPlanCmd(global GlobalFlags) *cobra.Command {
+	var flags DemoPlanFlags
 
 	command := &cobra.Command{
 		Use:   "plan",

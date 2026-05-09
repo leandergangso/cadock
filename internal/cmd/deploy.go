@@ -23,7 +23,7 @@ type DeployFlags struct {
 }
 
 // newDeployCmd creates the deploy command.
-func newDeployCmd(global *GlobalFlags) *cobra.Command {
+func newDeployCmd(global GlobalFlags) *cobra.Command {
 	var flags DeployFlags
 
 	command := &cobra.Command{

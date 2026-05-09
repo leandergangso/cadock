@@ -54,6 +54,7 @@ services:
     volumes:
       - redis-data:/data
     command: redis-server --appendonly yes
+    entrypoint: sjdkl
     networks:
       - app-network
 

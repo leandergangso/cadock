@@ -14,8 +14,8 @@ type BootstrapFlags struct {
 }
 
 // newBootstrapCmd creates the VPS bootstrap command.
-func newBootstrapCmd(global *GlobalFlags) *cobra.Command {
-	flags := &BootstrapFlags{Caddy: "auto"}
+func newBootstrapCmd(global GlobalFlags) *cobra.Command {
+	var flags BootstrapFlags
 
 	command := &cobra.Command{
 		Use:   "bootstrap",
@@ -34,7 +34,7 @@ func newBootstrapCmd(global *GlobalFlags) *cobra.Command {
 
 	command.Flags().StringVar(&flags.Host, "host", "", "limit to one SSH host")
 	command.Flags().StringVar(&flags.Group, "group", "", "limit to one server group")
-	command.Flags().StringVar(&flags.Caddy, "caddy", flags.Caddy, "install Caddy: auto, true, or false")
+	command.Flags().StringVar(&flags.Caddy, "caddy", "auto", "install Caddy: auto, true, or false")
 
 	return command
 }

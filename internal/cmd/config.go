@@ -12,7 +12,7 @@ type SchemaFlags struct {
 }
 
 // newConfigCmd creates the config command group.
-func newConfigCmd(global *GlobalFlags) *cobra.Command {
+func newConfigCmd(global GlobalFlags) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "config",
 		Short: "Validate, render, and generate schema for deploy.yaml",
@@ -25,8 +25,8 @@ func newConfigCmd(global *GlobalFlags) *cobra.Command {
 }
 
 // newConfigSchemaCmd creates the JSON Schema generation command.
-func newConfigSchemaCmd(_ *GlobalFlags) *cobra.Command {
-	flags := &SchemaFlags{Output: ".cadock/schema.json"}
+func newConfigSchemaCmd(_ GlobalFlags) *cobra.Command {
+	var flags SchemaFlags
 
 	command := &cobra.Command{
 		Use:   "schema",
@@ -36,18 +36,17 @@ func newConfigSchemaCmd(_ *GlobalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-
 			return ui.Success(cmd, "Generated JSON Schema: %s", flags.Output)
 		},
 	}
 
-	command.Flags().StringVar(&flags.Output, "output", flags.Output, "schema output path")
+	command.Flags().StringVar(&flags.Output, "output", ".cadock/schema.json", "schema output path")
 
 	return command
 }
 
 // newConfigValidateCmd creates the deploy file validation command.
-func newConfigValidateCmd(global *GlobalFlags) *cobra.Command {
+func newConfigValidateCmd(global GlobalFlags) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "validate",
 		Short: "Validate deploy.yaml",

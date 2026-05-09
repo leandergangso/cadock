@@ -38,6 +38,7 @@ type Secrets struct {
 // CaddyGlobal configures global Caddy settings.
 type CaddyGlobal struct {
 	Email string `json:"email,omitempty" jsonschema:"title=ACME email,description=Optional email for ACME account registration and certificate notices."`
+	//Admin string `json:"admin,omitempty" jsonschema:"title=ACME email,description=Optional email for ACME account registration and certificate notices.,default=http://127.0.0.1:2019"`
 }
 
 // Deploy contains optional deploy defaults.
@@ -74,6 +75,7 @@ type Build struct {
 
 // CaddyService configures public routing for a service.
 type CaddyService struct {
+	//Admin string `json:"admin,omitempty" jsonschema:"title=ACME email,description=Optional email for ACME account registration and certificate notices.,default=http://127.0.0.1:2019"`
 	Domains         []string     `json:"domains" jsonschema:"title=Domains,description=Domains Caddy should route to this service."`
 	HTTPSRedirect   *bool        `json:"https_redirect,omitempty" jsonschema:"title=HTTPS redirect,description=Redirect HTTP to HTTPS. Defaults to true.,default=true"`
 	TrustedProxies  []string     `json:"trusted_proxies,omitempty" jsonschema:"title=Trusted proxies,description=Trusted proxy presets or CIDR ranges. Useful behind Cloudflare."`
