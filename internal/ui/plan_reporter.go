@@ -150,27 +150,6 @@ func (r *PlanReporter) StepOutput(_ plan.StepSpec, line string) {
 	)
 }
 
-// StepWarning renders a warning and persists it for the summary.
-func (r *PlanReporter) StepWarning(step plan.StepSpec, warning string) {
-	r.stopSpinner()
-
-	message := warning
-	if step.Name != "" {
-		message = step.Name + ": " + warning
-	}
-	r.warnings = append(r.warnings, message)
-
-	if r.verbose {
-		fmt.Fprintf(
-			r.out,
-			"%s %s %s\n",
-			r.styles.Muted.Render("│"),
-			r.styles.Warning.Render("!"),
-			r.styles.WarningText.Render(warning),
-		)
-	}
-}
-
 // StepSkipped renders a skipped step.
 func (r *PlanReporter) StepSkipped(step plan.StepSpec, reason string) {
 	r.stopSpinner()
@@ -216,6 +195,27 @@ func (r *PlanReporter) StepSuccess(result plan.StepResult) {
 	)
 }
 
+// StepWarning renders a warning and persists it for the summary.
+func (r *PlanReporter) StepWarning(step plan.StepSpec, warning string) {
+	r.stopSpinner()
+
+	message := warning
+	if step.Name != "" {
+		message = step.Name + ": " + warning
+	}
+	r.warnings = append(r.warnings, message)
+
+	if r.verbose {
+		fmt.Fprintf(
+			r.out,
+			"%s %s %s\n",
+			r.styles.Muted.Render("│"),
+			r.styles.Warning.Render("!"),
+			r.styles.WarningText.Render(warning),
+		)
+	}
+}
+
 // StepFailure renders a failed step and its output tail.
 func (r *PlanReporter) StepFailure(result plan.StepResult) {
 	r.stopSpinner()
@@ -229,14 +229,15 @@ func (r *PlanReporter) StepFailure(result plan.StepResult) {
 
 	fmt.Fprintf(
 		r.out,
-		"%s %s\n",
+		"%s %s %s\n",
 		r.styles.Failure.Render("✗"),
+		result.Name,
 		r.styles.Muted.Render(formatDuration(result.Duration)),
 	)
 
 	fmt.Fprintf(r.out, "%s %s\n", r.styles.Failure.Render("error:"), message)
 
-	if len(result.OutputTail) > 0 {
+	if len(result.OutputTail) > 0 && !r.verbose {
 		r.printOutputTail(result.OutputTail)
 	}
 }

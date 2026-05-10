@@ -11,8 +11,8 @@ import (
 	"github.com/leandergangso/cadock/internal/system"
 )
 
-// Bootstrap prepares hosts for Cadock deployments.
-func Bootstrap(ctx context.Context, filePath string, hostLimit string, groupLimit string, caddyMode string, reporter plan.Reporter) error {
+// BootstrapDeploy prepares hosts for Cadock deployments.
+func BootstrapDeploy(ctx context.Context, filePath string, hostLimit string, groupLimit string, caddyMode string, reporter plan.Reporter) error {
 	var file deploy.File
 
 	p := plan.New("Bootstrap VPS hosts")
@@ -42,7 +42,7 @@ func Bootstrap(ctx context.Context, filePath string, hostLimit string, groupLimi
 				sshExec := run.SSH{Host: hostLimit}
 
 				ctx.Output("bootstrap docker on " + hostName)
-				err := system.BootstrapDocker(ctx.Context, sshExec, run.WithOutput(ctx.Output), run.WithErrorOutput(ctx.Output))
+				err := system.BootstrapDocker(ctx.Context(), sshExec, run.WithOutput(ctx.Output), run.WithErrorOutput(ctx.Output))
 				if err != nil {
 					return err
 				}
@@ -50,14 +50,13 @@ func Bootstrap(ctx context.Context, filePath string, hostLimit string, groupLimi
 				installCaddy := shouldInstallCaddy(file, groupName, caddyMode)
 				if installCaddy {
 					ctx.Output("bootstrap caddy on " + hostName)
-					err = system.BootstrapCaddy(ctx.Context, sshExec, run.WithOutput(ctx.Output), run.WithErrorOutput(ctx.Output))
+					err = system.BootstrapCaddy(ctx.Context(), sshExec, run.WithOutput(ctx.Output), run.WithErrorOutput(ctx.Output))
 					if err != nil {
 						return err
 					}
 				}
 			}
 		}
-
 		return nil
 	}))
 

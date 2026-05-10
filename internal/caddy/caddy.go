@@ -47,6 +47,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec, opts ...run.Opti
 		return err
 	}
 	url := c.AdminURL + "/id/" + spec.RouteID
+	// curl -sS --fail-with-body -X METHOD ...
 	script := fmt.Sprintf("curl -fsS -X PUT %s -H 'Content-Type: application/json' --data-binary @-", url)
 	script = run.PipePayload(body, script)
 	_, err = c.Run(ctx, script, opts...)

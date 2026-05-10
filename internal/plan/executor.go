@@ -159,7 +159,7 @@ func (e Executor) runStep(ctx context.Context, step StepSpec) (StepResult, error
 	}
 
 	planContext := Context{
-		Context: stepCtx,
+		ctx: stepCtx,
 		output: func(line string) {
 			result.OutputTail = append(result.OutputTail, line)
 			if len(result.OutputTail) > e.MaxOutputLines {
@@ -199,10 +199,8 @@ func (e Executor) runStep(ctx context.Context, step StepSpec) (StepResult, error
 
 func (e Executor) runRollbacks(ctx context.Context, planResult *PlanResult, completed []StepSpec, failedStep StepSpec, stepResult StepResult) error {
 	var errs []error
-
-	e.Reporter.RollbackStart(stepResult)
-
 	if failedStep.Rollback != nil {
+		e.Reporter.RollbackStart(stepResult)
 		err := e.runRollbackStep(ctx, planResult, failedStep)
 		if err != nil {
 			errs = append(errs, err)
@@ -234,7 +232,7 @@ func (e Executor) runRollbackStep(ctx context.Context, planResult *PlanResult, s
 	}
 
 	planContext := Context{
-		Context: stepCtx,
+		ctx: stepCtx,
 		output: func(line string) {
 			e.Reporter.StepOutput(step, line)
 		},

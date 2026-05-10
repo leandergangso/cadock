@@ -4,22 +4,17 @@ import "strings"
 
 // ResolveImage applies registry and tag defaults to an image name.
 func ResolveImage(registry Registry, image string, tag string) string {
-	resolved := image
-
-	if registry.Server != "" && !hasRegistryHost(resolved) {
-		resolved = strings.TrimSuffix(registry.Server, "/") + "/" + strings.TrimPrefix(resolved, "/")
+	if registry.Server != "" && !hasRegistryHost(image) {
+		image = strings.TrimSuffix(registry.Server, "/") + "/" + strings.TrimPrefix(image, "/")
 	}
-
 	if tag != "" {
-		resolved = stripTag(resolved) + ":" + tag
-		return resolved
+		image = stripTag(image) + ":" + tag
+		return image
 	}
-
-	if hasTag(resolved) {
-		return resolved
+	if hasTag(image) {
+		return image
 	}
-
-	return resolved + ":latest"
+	return image + ":latest"
 }
 
 func hasRegistryHost(image string) bool {
@@ -27,7 +22,6 @@ func hasRegistryHost(image string) bool {
 	if len(parts) < 2 {
 		return false
 	}
-
 	first := parts[0]
 	return strings.Contains(first, ".") || strings.Contains(first, ":") || first == "localhost"
 }
@@ -44,6 +38,5 @@ func stripTag(image string) string {
 	if lastColon > lastSlash {
 		return image[:lastColon]
 	}
-
 	return image
 }

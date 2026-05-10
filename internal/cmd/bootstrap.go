@@ -8,7 +8,7 @@ import (
 func newBootstrapCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "bootstrap",
-		Short: "Prepare VPS hosts for Cadock deployments",
+		Short: "Prepare hosts for Cadock deployments",
 	}
 
 	cmd.AddCommand(
@@ -28,34 +28,45 @@ func newBootstrapDeployCmd(global *globalFlags) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "deploy",
-		Short: "Prepare VPS hosts for Cadock deployments",
+		Short: "Prepare existing hosts for Cadock deployments",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			reporter := newPlanReporter(cmd, global)
-			return engine.Bootstrap(cmd.Context(), global.ConfigFile, flags.Host, flags.Group, flags.Caddy, reporter)
+			return engine.BootstrapDeploy(cmd.Context(), global.ConfigFile, flags.Host, flags.Group, flags.Caddy, reporter)
 		},
 	}
 
-	cmd.Flags().StringVar(&flags.Host, "host", "", "limit to one SSH host")
-	cmd.Flags().StringVar(&flags.Group, "group", "", "limit to one server group")
-	cmd.Flags().StringVar(&flags.Caddy, "caddy", "auto", "install Caddy: auto, true, or false")
+	//cmd.Flags().StringVar(&flags.Host, "host", "", "limit to one SSH host")
+	//cmd.Flags().StringVar(&flags.Group, "group", "", "limit to one server group")
+	//cmd.Flags().StringVar(&flags.Caddy, "caddy", "auto", "install Caddy: auto, true, or false")
 
 	return cmd
 }
 
-func newBootstrapHardenCmd(*globalFlags) *cobra.Command {
-	//var flags struct {
-	//	TODO string
-	//}
+func newBootstrapHardenCmd(global *globalFlags) *cobra.Command {
+	var flags struct {
+		Destination string
+		//optional
+		Firewall bool
+		Update   bool
+		SSHD     bool
+	}
 
 	cmd := &cobra.Command{
-		Use:   "harden",
-		Short: "Harden VPS hosts for Cadock deployments",
+		Use:   "vps",
+		Short: "Prepare a clean VPS for production use",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			//reporter := newPlanReporter(cmd, global)
-			//return engine.BootstrapHardenVPS(cmd.Context(), global.ConfigFile, flags.Host, flags.Group, flags.Caddy, reporter)
-			return nil
+			// TODO:
+			reporter := newPlanReporter(cmd, global)
+			return engine.BootstrapVPS(cmd.Context(), global.ConfigFile, reporter)
 		},
 	}
+
+	cmd.Flags().StringVar(&flags.Destination, "destination", "", "ssh destination, e.g. user@host")
+	cmd.MarkFlagRequired("destination")
+
+	cmd.Flags().BoolVar(&flags.Firewall, "firewall", true, "setup firewall with ufw")
+	cmd.Flags().BoolVar(&flags.Update, "update", true, "update system")
+	cmd.Flags().BoolVar(&flags.SSHD, "sshd", true, "configure ssh & sshd")
 
 	return cmd
 }

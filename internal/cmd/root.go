@@ -3,6 +3,7 @@ package cmd
 import (
 	"strings"
 
+	"github.com/leandergangso/cadock/internal/version"
 	"github.com/spf13/cobra"
 )
 
@@ -10,7 +11,6 @@ type globalFlags struct {
 	ConfigFile string
 	Verbose    bool
 	NoColor    bool
-	Yes        bool
 }
 
 // NewRootCmd creates the root Cadock command.
@@ -20,22 +20,19 @@ func NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "cadock",
 		Short:         "Caddy-native Docker deployments for VPS servers",
+		Version:       version.String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
 
-	//root.Flags().BoolVarP(nil, "version", "V", false, "Show current version")
-
-	root.PersistentFlags().StringVarP(&flags.ConfigFile, "config-file", "c", "deploy.yaml", "path to config file")
+	root.PersistentFlags().StringVarP(&flags.ConfigFile, "config", "c", "deploy.yaml", "path to config file")
 	root.PersistentFlags().BoolVarP(&flags.Verbose, "verbose", "v", false, "detailed logging")
 	root.PersistentFlags().BoolVar(&flags.NoColor, "no-color", false, "disable styled output")
 
-	addCommand(root, "Project",
+	addCommand(root, "Commands:",
 		newInitCmd(flags),
 		newConfigCmd(flags),
 		newSecretCmd(flags),
-	)
-	addCommand(root, "Operations",
 		newDeployCmd(flags),
 		newBootstrapCmd(flags),
 		//&cobra.Command{Use: "rollback", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
@@ -48,9 +45,9 @@ func NewRootCmd() *cobra.Command {
 		//&cobra.Command{Use: "logs", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "details", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 	)
-	groupID := addCommand(root, "CLI",
+	groupID := addCommand(root, "Utilities:",
 		newDemoCmd(flags), // DEL:
-		//&cobra.Command{Use: "version", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
+		newVersionCmd(flags),
 		//&cobra.Command{Use: "update", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "caddy", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "docker", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},

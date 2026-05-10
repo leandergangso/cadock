@@ -11,14 +11,14 @@ import (
 
 func newDeployCmd(global *globalFlags) *cobra.Command {
 	var flags struct {
-		Service         string
-		Tag             string
-		Dirty           bool
-		NoBuild         bool
-		NoPush          bool
-		Host            string
-		Group           string
-		SkipHealthcheck bool
+		Service string
+		//Tag             string
+		Dirty bool
+		//NoBuild         bool
+		//NoPush          bool
+		//Host            string
+		//Group           string
+		//SkipHealthcheck bool
 	}
 
 	cmd := &cobra.Command{
@@ -32,29 +32,22 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 			reporter := newPlanReporter(cmd, global)
 			return engine.Deploy(
 				cmd.Context(),
+				reporter,
 				global.ConfigFile,
 				flags.Service,
-				flags.Tag,
-				flags.Dirty,
-				flags.NoBuild,
-				flags.NoPush,
-				flags.Host,
-				flags.Group,
-				flags.SkipHealthcheck,
 				global.Verbose,
-				reporter,
 			)
 		},
 	}
 
 	cmd.Flags().StringVar(&flags.Service, "service", "", "service to deploy")
-	cmd.Flags().StringVar(&flags.Tag, "tag", "", "image tag override")
 	cmd.Flags().BoolVar(&flags.Dirty, "dirty", false, "allow deploying a dirty git working tree")
-	cmd.Flags().BoolVar(&flags.NoBuild, "no-build", false, "skip local image build")
-	cmd.Flags().BoolVar(&flags.NoPush, "no-push", false, "skip image push and deploy existing registry image")
-	cmd.Flags().StringVar(&flags.Host, "host", "", "limit to one SSH host")
-	cmd.Flags().StringVar(&flags.Group, "group", "", "limit to one server group")
-	cmd.Flags().BoolVar(&flags.SkipHealthcheck, "skip-healthcheck", false, "skip service healthchecks")
+	//cmd.Flags().StringVar(&flags.Tag, "tag", "", "image tag override")
+	//cmd.Flags().BoolVar(&flags.NoBuild, "no-build", false, "skip local image build")
+	//cmd.Flags().BoolVar(&flags.NoPush, "no-push", false, "skip image push and deploy existing registry image")
+	//cmd.Flags().StringVar(&flags.Host, "host", "", "limit to one SSH host")
+	//cmd.Flags().StringVar(&flags.Group, "group", "", "limit to one server group")
+	//cmd.Flags().BoolVar(&flags.SkipHealthcheck, "skip-healthcheck", false, "skip service healthchecks")
 
 	return cmd
 }

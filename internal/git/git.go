@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/leandergangso/cadock/internal/run"
@@ -34,16 +33,4 @@ func (g Git) IsDirty(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return strings.TrimSpace(result.Stdout) != "", nil
-}
-
-// RequireClean fails if the working tree is dirty.
-func (g Git) RequireClean(ctx context.Context) error {
-	dirty, err := g.IsDirty(ctx)
-	if err != nil {
-		return err
-	}
-	if dirty {
-		return errors.New("git working tree is dirty; use --dirty to allow this")
-	}
-	return nil
 }

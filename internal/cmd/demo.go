@@ -7,12 +7,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// DemoPlanFlags contains flags for the demo plan command.
-type DemoPlanFlags struct {
-	FailAt string
-	Warn   bool
-}
-
 // newDemoCmd creates commands for demonstrating Cadock internals.
 func newDemoCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
@@ -27,7 +21,10 @@ func newDemoCmd(global *globalFlags) *cobra.Command {
 
 // newDemoPlanCmd creates a fake plan for inspecting output behavior.
 func newDemoPlanCmd(global *globalFlags) *cobra.Command {
-	var flags DemoPlanFlags
+	var flags struct {
+		FailAt string
+		Warn   bool
+	}
 
 	cmd := &cobra.Command{
 		Use:   "plan",
