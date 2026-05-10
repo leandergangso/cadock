@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"github.com/leandergangso/cadock/internal/engine"
+	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -29,14 +30,12 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 			if len(args) == 1 {
 				flags.Service = args[0]
 			}
-			reporter := newPlanReporter(cmd, global)
-			return engine.Deploy(
-				cmd.Context(),
-				reporter,
-				global.ConfigFile,
-				flags.Service,
-				global.Verbose,
-			)
+			reporter := ui.NewReporter(cmd.ErrOrStderr(), ui.ReporterOptions{
+				Verbose: global.Verbose,
+				NoColor: global.NoColor,
+			})
+			defer reporter.Close()
+			return engine.Deploy(cmd.Context(), reporter, global.ConfigFile, flags.Dirty, flags.Service)
 		},
 	}
 

@@ -16,6 +16,30 @@ import (
 	"github.com/joho/godotenv"
 )
 
+// Get returns a secret value by key.
+//
+// It first looks in the encrypted Cadock secrets file, then falls back to the
+// local environment. The env fallback is useful for CI or one-off local usage.
+func Get(configFile string, key string) (string, error) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return "", errors.New("secret key is required")
+	}
+	values, err := loadSecrets(configFile)
+	if err != nil {
+		return "", err
+	}
+	value, ok := values[key]
+	if ok {
+		return value, nil
+	}
+	value, ok = os.LookupEnv(key)
+	if ok {
+		return value, nil
+	}
+	return "", fmt.Errorf("secret %q not found", key)
+}
+
 // ListKeys returns sorted secret keys from the encrypted secrets file.
 func ListKeys(configFile string) ([]string, error) {
 	values, err := loadSecrets(configFile)

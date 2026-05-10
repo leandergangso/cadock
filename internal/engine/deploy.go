@@ -4,106 +4,200 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/leandergangso/cadock/internal/caddy"
 	"github.com/leandergangso/cadock/internal/deploy"
 	"github.com/leandergangso/cadock/internal/docker"
 	"github.com/leandergangso/cadock/internal/git"
-	"github.com/leandergangso/cadock/internal/plan"
 	"github.com/leandergangso/cadock/internal/run"
+	"github.com/leandergangso/cadock/internal/secret"
+	"github.com/leandergangso/cadock/internal/ui"
 )
 
 func Deploy(
 	ctx context.Context,
-	reporter plan.Reporter,
-	filePath string,
+	reporter *ui.Reporter,
+	configFilePath string,
+	dirty bool,
 	serviceName string,
-	verbose bool,
 ) error {
 	var deployFile deploy.File
+
 	var localExec run.Local
 	localDocker := docker.New(localExec)
 	gitClient := git.New()
 
-	p := plan.New("Deploy")
-
-	p.Add(plan.Step("check-git", "Check GIT state", func(ctx plan.Context) error {
-		isDirty, err := gitClient.IsDirty(ctx.Context())
+	var step *ui.Step
+	if !dirty {
+		//step = reporter.Step("Check host state") // include git & deps like docker is instaled
+		step = reporter.Step("Check GIT state")
+		isDirty, err := gitClient.IsDirty(ctx)
 		if err != nil {
-			return err
+			return step.Failed(err)
 		}
 		if isDirty {
-			return fmt.Errorf("git is in a dirty state, stash or commit changes")
+			return step.Failed(fmt.Errorf("git is in a dirty state, stash or commit changes"))
 		}
-		return nil
-	}, plan.WithCondition(func(ctx context.Context) (bool, string, error) {
-		return false, "allow dirty", nil // FIX:
-	})))
+		step.Success()
+	}
 
-	p.Add(plan.Step("check-vps", "Check VPS state", func(ctx plan.Context) error {
-		// TODO: check if vps is bootstrapped, if not ask user to do so
-		// bootstrapPlan := BootstrapVPS(...)
-		return nil
-	}, plan.WithCondition(func(ctx context.Context) (bool, string, error) {
-		return false, "not implemented", nil
-	})))
+	//step = reporter.Step("Check VPS state")
+	// TODO: check if vps is bootstrapped, if not ask user to do so
+	// bootstrapPlan := BootstrapVPS(...)
+	//step.Success()
 
-	p.Add(plan.Step("load-config", "Load deploy.yaml", func(ctx plan.Context) error {
-		loaded, err := deploy.Load(filePath)
+	step = reporter.Step("Load deploy.yaml")
+	loaded, err := deploy.Load(configFilePath)
+	if err != nil {
+		return step.Failed(err)
+	}
+	deployFile = loaded
+	step.Info("loaded %s", configFilePath)
+	err = deployFile.Validate()
+	if err != nil {
+		return step.Failed(err)
+	}
+	step.Success()
+
+	step = reporter.Step("Registry login")
+	password, err := secret.Get(configFilePath, deployFile.Registry.Password)
+	if err != nil {
+		return step.Failed(err)
+	}
+	err = localDocker.Login(ctx, deployFile.Registry.Server, deployFile.Registry.Username, password, run.WithCombined(step.Output))
+	if err != nil {
+		return step.Failed(err)
+	}
+	step.Success()
+
+	step = reporter.Step("Build image(s)")
+	for name, service := range deployFile.Services {
+		if service.Build == nil {
+			step.Output("skip " + name + ": no build config")
+			continue
+		}
+		image := deploy.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
+		spec := docker.BuildSpec{
+			Image:      image,
+			Context:    service.Build.Context,
+			Dockerfile: service.Build.Dockerfile,
+		}
+		err := localDocker.Build(ctx, spec, run.WithCombined(step.Output))
 		if err != nil {
-			return err
+			return step.Failed(err)
 		}
-		deployFile = loaded
-		ctx.Output("loaded " + filePath)
-		return deployFile.Validate()
-	}))
+	}
+	step.Success()
 
-	p.Add(plan.Step("build-images", "Build images", func(ctx plan.Context) error {
-		for name, service := range deployFile.Services {
-			if service.Build == nil {
-				ctx.Output("skip " + name + ": no build config")
-				continue
+	step = reporter.Step("Push images")
+	for _, service := range deployFile.Services {
+		image := deploy.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
+		err := localDocker.Push(ctx, image, run.WithCombined(step.Output))
+		if err != nil {
+			return step.Failed(err)
+		}
+	}
+	step.Success()
+
+	step = reporter.Step("Deploy to hosts")
+	for name, service := range deployFile.Services {
+		for _, host := range service.Hosts {
+			step.Info("deploy to host: %s", host)
+			var remoteExec = run.SSH{
+				Host: host,
+				Port: service.Port,
 			}
-			image := deploy.ResolveImage(deployFile.Registry, service.Image, "") // FIX:
-			spec := docker.BuildSpec{
-				Image:      image,
-				Context:    service.Build.Context,
-				Dockerfile: service.Build.Dockerfile,
-			}
-			err := localDocker.Build(ctx.Context(), spec, run.WithOutput(ctx.Output), run.WithErrorOutput(ctx.Output))
+			remoteDocker := docker.New(remoteExec)
+			remoteCaddy := caddy.New(remoteExec)
+
+			image := deploy.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
+			err = remoteDocker.Pull(ctx, image, run.WithOutput(step.Output))
 			if err != nil {
-				return err
+				return step.Failed(err)
+			}
+			networkName := fmt.Sprintf("cadock-%s", name)
+			err = remoteDocker.EnsureNetwork(ctx, networkName, run.WithOutput(step.Output))
+			if err != nil {
+				return step.Failed(err)
+			}
+			// NOTE: secrets are currently being left out - add to ENV ?
+			err = remoteDocker.Create(ctx, docker.ContainerSpec{
+				Name:       name,
+				Image:      image,
+				Network:    networkName,
+				Port:       service.Port,
+				Entrypoint: service.Entrypoint,
+				Command:    service.Command,
+				Env:        service.Env, // FIX: resolve from envfile, env
+				// EnvFile: secretTmpFilePath,
+				Volumes:    service.Volumes,
+				Labels: map[string]string{
+					"cadock-managed": "true",
+					"cadock-port":    "...",
+					"cadock-...":     "...",
+				},
+			}, run.WithOutput(step.Output))
+			if err != nil {
+				return step.Failed(err)
+			}
+			// TODO: get ahold of the assigned-port used new container
+
+			// TODO:
+			// find ephemeral port - docker run -d -p 127.0.0.1::<port> <image:tag>
+			// setup network if not existing
+			// run image with env & secrets
+			// wait on container health
+			// switch trafic through caddy
+			// apply caddy service options (should revert on any errors)
+			// wait for graceperiod to ensure no errors
+			// drain old conatiner, gracefully
+			// stop old container (keep alive for easy rollback)
+			// remove containers more than 3 latest
+			err = remoteCaddy.Status(ctx, run.WithCombined(step.Output))
+			//err := deployServicePlaceholder(ctx, file, name, service, image, hostLimit, groupLimit, skipHealthcheck)
+			if err != nil {
+				return step.Failed(err)
 			}
 		}
-		return nil
-	}))
+	}
+	step.Success()
 
-	//deployPlan.Add(plan.Step("push-images", "Push images", func(ctx plan.Context) error {
-	//	for _, service := range selected {
-	//		image := deploy.ResolveImage(file.Registry, service.Image, resolvedTag)
-	//		err := localDocker.Push(ctx.Context, image, run.WithOutput(ctx.Output), run.WithErrorOutput(ctx.Output))
-	//		if err != nil {
-	//			return err
-	//		}
-	//	}
-	//	return nil
-	//}, plan.WithCondition(func(ctx context.Context) (bool, string, error) {
-	//	return !noPush, "--no-push", nil
-	//})))
-
-	//deployPlan.Add(plan.Step("deploy-remote", "Deploy on VPS hosts", func(ctx plan.Context) error {
-	//	if len(selected) == 0 {
-	//		return errors.New("no services selected")
-	//	}
-	//	for name, service := range selected {
-	//		image := deploy.ResolveImage(file.Registry, service.Image, resolvedTag)
-	//		err := deployServicePlaceholder(ctx, file, name, service, image, hostLimit, groupLimit, skipHealthcheck)
-	//		if err != nil {
-	//			return err
-	//		}
-	//	}
-	//	return nil
-	//}, plan.WithTimeout(30*time.Minute)))
-
-	executor := plan.NewExecutor(reporter)
-	_, err := executor.Execute(ctx, p)
-	return err
+	return nil
 }
+
+//func deployServicePlaceholder(ctx context.Context, file deploy.File, name string, service deploy.Service, image string, hostLimit string, groupLimit string, skipHealthcheck bool) error {
+//	for _, groupName := range service.Hosts {
+//		if groupLimit != "" && groupName != groupLimit {
+//			continue
+//		}
+//
+//		group := file.Servers[groupName]
+//		for _, hostName := range group.Hosts {
+//			if hostLimit != "" && hostName != hostLimit {
+//				continue
+//			}
+//
+//			//runner := run.SSH{Host: run.Host{Name: hostName, Host: hostName, User: group.User, Port: group.Port}}
+//			runner := run.SSH{
+//				Host: hostLimit,
+//				Port: group.Port,
+//			}
+//			remoteDocker := docker.New(runner)
+//
+//			ctx.Output("deploy " + name + " to " + hostName)
+//
+//			err := remoteDocker.Pull(ctx.Context, image, run.WithCombined(ctx.Output))
+//			if err != nil {
+//				return err
+//			}
+//
+//			if service.Caddy != nil {
+//				ctx.Output("caddy route would be updated for " + name)
+//			}
+//
+//			if service.Healthcheck != nil && !skipHealthcheck {
+//				ctx.Output("healthcheck " + service.Healthcheck.Path)
+//			}
+//		}
+//	}
+//	return nil
+//}

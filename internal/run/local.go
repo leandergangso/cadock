@@ -49,11 +49,11 @@ func (l Local) Run(ctx context.Context, script string, opts ...Option) (Result, 
 	stderrCh := make(chan streamResult, 1)
 
 	go func() {
-		text, streamErr := streamReader(stdout, cmdCtx.StdOut)
+		text, streamErr := streamReader(stdout, cmdCtx.Stdout)
 		stdoutCh <- streamResult{text: text, err: streamErr}
 	}()
 	go func() {
-		text, streamErr := streamReader(stderr, cmdCtx.ErrOut)
+		text, streamErr := streamReader(stderr, cmdCtx.Stderr)
 		stderrCh <- streamResult{text: text, err: streamErr}
 	}()
 
@@ -69,6 +69,9 @@ func (l Local) Run(ctx context.Context, script string, opts ...Option) (Result, 
 	}
 
 	if ctx.Err() != nil {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return result, fmt.Errorf("interrupted")
+		}
 		return result, ctx.Err()
 	}
 

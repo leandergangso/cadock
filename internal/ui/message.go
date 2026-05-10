@@ -31,5 +31,5 @@ func PrintError(err error) {
 	if err == nil {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "✗ %v\n", err)
+	fmt.Fprintf(os.Stderr, "error: %v\n", err)
 }

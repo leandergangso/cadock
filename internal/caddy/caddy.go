@@ -10,7 +10,7 @@ import (
 
 // Caddy wraps the local Caddy Admin API on a host.
 type Caddy struct {
-	run.Runner
+	runner run.Runner
 	AdminURL string
 }
 
@@ -25,7 +25,7 @@ type RouteSpec struct {
 // New creates a Caddy wrapper.
 func New(runner run.Runner) Caddy {
 	return Caddy{
-		Runner:   runner,
+		runner:   runner,
 		AdminURL: "http://127.0.0.1:2019",
 	}
 }
@@ -50,7 +50,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec, opts ...run.Opti
 	// curl -sS --fail-with-body -X METHOD ...
 	script := fmt.Sprintf("curl -fsS -X PUT %s -H 'Content-Type: application/json' --data-binary @-", url)
 	script = run.PipePayload(body, script)
-	_, err = c.Run(ctx, script, opts...)
+	_, err = c.runner.Run(ctx, script, opts...)
 	return err
 }
 
@@ -63,7 +63,7 @@ func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream strin
 	url := c.AdminURL + "/id/" + proxyID + "/upstreams"
 	script := fmt.Sprintf("curl -fsS -X PATCH %s -H 'Content-Type: application/json' --data-binary @-", url)
 	script = run.PipePayload(body, script)
-	_, err = c.Run(ctx, script, opts...)
+	_, err = c.runner.Run(ctx, script, opts...)
 	return err
 }
 
@@ -71,7 +71,7 @@ func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream strin
 func (c Caddy) Status(ctx context.Context, opts ...run.Option) error {
 	url := c.AdminURL + "/config/"
 	script := fmt.Sprintf("curl -fsS %s >/dev/null", url)
-	_, err := c.Run(ctx, script, opts...)
+	_, err := c.runner.Run(ctx, script, opts...)
 	return err
 }
 

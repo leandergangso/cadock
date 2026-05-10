@@ -46,7 +46,6 @@ func NewRootCmd() *cobra.Command {
 		//&cobra.Command{Use: "details", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 	)
 	groupID := addCommand(root, "Utilities:",
-		newDemoCmd(flags), // DEL:
 		newVersionCmd(flags),
 		//&cobra.Command{Use: "update", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "caddy", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},

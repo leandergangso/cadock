@@ -10,7 +10,7 @@ import (
 
 // Docker wraps Docker CLI commands over a runner.
 type Docker struct {
-	run.Runner
+	runner run.Runner
 }
 
 // BuildSpec describes a Docker build.
@@ -22,11 +22,11 @@ type BuildSpec struct {
 
 // ContainerSpec describes a Docker container create/run operation.
 type ContainerSpec struct {
-	Name       string
-	Image      string
-	Network    string
-	Port       int
-	HostPort   string
+	Name    string
+	Image   string
+	Network string
+	Port    int
+	//HostPort   string
 	Entrypoint []string
 	Command    []string
 	Env        map[string]string
@@ -49,22 +49,22 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec, opts ...run.Option) e
 	if dockerfile == "" {
 		dockerfile = "Dockerfile"
 	}
-	script := fmt.Sprintf("docker build -t %s -f %s %s", spec.Image, dockerfile, contextDir)
-	_, err := d.Run(ctx, script, opts...)
+	script := fmt.Sprintf("docker build --no-cache -t %s -f %s %s", spec.Image, dockerfile, contextDir)
+	_, err := d.runner.Run(ctx, script, opts...)
 	return err
 }
 
 // Push pushes an image to the configured registry.
 func (d Docker) Push(ctx context.Context, image string, opts ...run.Option) error {
 	script := "docker push " + image
-	_, err := d.Run(ctx, script, opts...)
+	_, err := d.runner.Run(ctx, script, opts...)
 	return err
 }
 
 // Pull pulls an image on a remote host.
 func (d Docker) Pull(ctx context.Context, image string, opts ...run.Option) error {
 	script := "docker pull " + image
-	_, err := d.Run(ctx, script, opts...)
+	_, err := d.runner.Run(ctx, script, opts...)
 	return err
 }
 
@@ -72,72 +72,79 @@ func (d Docker) Pull(ctx context.Context, image string, opts ...run.Option) erro
 func (d Docker) Login(ctx context.Context, server string, username string, password string, opts ...run.Option) error {
 	script := fmt.Sprintf("docker login %s -u %s --password-stdin", server, username)
 	script = run.PipePayload([]byte(password+"\n"), script)
-	_, err := d.Run(ctx, script, opts...)
+	_, err := d.runner.Run(ctx, script, opts...)
 	return err
 }
 
 // EnsureNetwork creates a Docker network if it does not already exist.
 func (d Docker) EnsureNetwork(ctx context.Context, name string, opts ...run.Option) error {
 	script := fmt.Sprintf("docker network inspect %s >/dev/null 2>&1 || docker network create %s", name, name)
-	_, err := d.Run(ctx, script, opts...)
+	_, err := d.runner.Run(ctx, script, opts...)
 	return err
 }
 
 // Create creates a container.
 func (d Docker) Create(ctx context.Context, spec ContainerSpec, opts ...run.Option) error {
-	parts := []string{"docker create", "--name", spec.Name, "--restart", "unless-stopped"}
+	// NOTE: example usage with secrets as files instead of env
+	// docker create --mount type=bind,source=/run/cadock/secrets/myapp-api-abc123,target=/run/secrets,readonly ...
+	// chmod 0700 directories
+	// chmod 0400 secret files
+	// readonly bind mount
+	// cleanup when container is removed
+
+	args := []string{"docker", "create", "--daemon", "--name", spec.Name, "--restart", "unless-stopped"}
 
 	if spec.Network != "" {
-		parts = append(parts, "--network", spec.Network)
+		args = append(args, "--network", spec.Network)
 	}
-
-	if spec.Port > 0 && spec.HostPort != "" {
-		mapping := fmt.Sprintf("127.0.0.1:%s:%d", spec.HostPort, spec.Port)
-		parts = append(parts, "-p", mapping)
+	//if spec.Port > 0 && spec.HostPort != "" {
+	//	mapping := fmt.Sprintf("127.0.0.1:%s:%d", spec.HostPort, spec.Port)
+	//	parts = append(parts, "-p", mapping)
+	//}
+	if spec.Port > 0 {
+		mapping := fmt.Sprintf("127.0.0.1::%d", spec.Port)
+		args = append(args, "-p", mapping)
 	}
 
 	for key, value := range spec.Env {
-		parts = append(parts, "-e", key+"="+value)
+		args = append(args, "-e", key+"="+value)
 	}
-
 	for key, value := range spec.Labels {
-		parts = append(parts, "--label", key+"="+value)
+		args = append(args, "--label", key+"="+value)
 	}
-
 	for _, volume := range spec.Volumes {
-		parts = append(parts, "-v", volume)
+		args = append(args, "-v", volume)
 	}
-
 	for _, entry := range spec.Entrypoint {
-		parts = append(parts, "--entrypoint", entry)
+		args = append(args, "--entrypoint", entry)
 	}
 
-	parts = append(parts, spec.Image)
-	parts = append(parts, spec.Command...)
+	args = append(args, spec.Image)
+	args = append(args, spec.Command...)
 
-	script := strings.Join(parts, " ")
-	_, err := d.Run(ctx, script, opts...)
+	script := strings.Join(args, " ")
+	_, err := d.runner.Run(ctx, script, opts...)
 	return err
 }
 
 // Start starts a container.
 func (d Docker) Start(ctx context.Context, name string, opts ...run.Option) error {
 	script := "docker start " + name
-	_, err := d.Run(ctx, script, opts...)
+	_, err := d.runner.Run(ctx, script, opts...)
 	return err
 }
 
 // Stop stops a container.
 func (d Docker) Stop(ctx context.Context, name string, opts ...run.Option) error {
 	script := "docker stop " + name
-	_, err := d.Run(ctx, script, opts...)
+	_, err := d.runner.Run(ctx, script, opts...)
 	return err
 }
 
 // Remove removes a container.
 func (d Docker) Remove(ctx context.Context, name string, opts ...run.Option) error {
 	script := "docker rm -f " + name + " >/dev/null 2>&1 || true"
-	_, err := d.Run(ctx, script, opts...)
+	_, err := d.runner.Run(ctx, script, opts...)
 	return err
 }
 
@@ -153,6 +160,6 @@ func (d Docker) Logs(ctx context.Context, name string, tail int, follow bool, op
 	}
 
 	args = append(args, name)
-	_, err := d.Run(ctx, strings.Join(args, " "), opts...)
+	_, err := d.runner.Run(ctx, strings.Join(args, " "), opts...)
 	return err
 }

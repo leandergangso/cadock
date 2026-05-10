@@ -30,8 +30,7 @@ func newBootstrapDeployCmd(global *globalFlags) *cobra.Command {
 		Use:   "deploy",
 		Short: "Prepare existing hosts for Cadock deployments",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			reporter := newPlanReporter(cmd, global)
-			return engine.BootstrapDeploy(cmd.Context(), global.ConfigFile, flags.Host, flags.Group, flags.Caddy, reporter)
+			return engine.BootstrapDeploy(cmd.Context(), global.ConfigFile, flags.Host, flags.Group, flags.Caddy)
 		},
 	}
 
@@ -56,8 +55,7 @@ func newBootstrapHardenCmd(global *globalFlags) *cobra.Command {
 		Short: "Prepare a clean VPS for production use",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// TODO:
-			reporter := newPlanReporter(cmd, global)
-			return engine.BootstrapVPS(cmd.Context(), global.ConfigFile, reporter)
+			return engine.BootstrapVPS(cmd.Context(), global.ConfigFile)
 		},
 	}
 
