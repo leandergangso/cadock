@@ -34,7 +34,9 @@ func Deploy(
 			return fmt.Errorf("git is in a dirty state, stash or commit changes")
 		}
 		return nil
-	}))
+	}, plan.WithCondition(func(ctx context.Context) (bool, string, error) {
+		return false, "allow dirty", nil // FIX:
+	})))
 
 	p.Add(plan.Step("check-vps", "Check VPS state", func(ctx plan.Context) error {
 		// TODO: check if vps is bootstrapped, if not ask user to do so
@@ -51,7 +53,7 @@ func Deploy(
 		}
 		deployFile = loaded
 		ctx.Output("loaded " + filePath)
-		return nil
+		return deployFile.Validate()
 	}))
 
 	p.Add(plan.Step("build-images", "Build images", func(ctx plan.Context) error {

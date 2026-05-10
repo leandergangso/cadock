@@ -70,7 +70,6 @@ func (ssh SSH) Run(ctx context.Context, script string, opts ...Option) (Result, 
 		text, streamErr := streamReader(stdout, cmdCtx.StdOut)
 		stdoutCh <- streamResult{text: text, err: streamErr}
 	}()
-
 	go func() {
 		text, streamErr := streamReader(stderr, cmdCtx.ErrOut)
 		stderrCh <- streamResult{text: text, err: streamErr}
@@ -85,6 +84,10 @@ func (ssh SSH) Run(ctx context.Context, script string, opts ...Option) (Result, 
 		Stdout:   stdoutResult.text,
 		Stderr:   stderrResult.text,
 		ExitCode: exitCode(waitErr),
+	}
+
+	if ctx.Err() != nil {
+		return result, ctx.Err()
 	}
 
 	err = errors.Join(stdoutResult.err, stderrResult.err)

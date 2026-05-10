@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
@@ -382,12 +383,12 @@ func (r *PlanReporter) printOutputTail(lines []string) {
 	fmt.Fprintln(r.out)
 	fmt.Fprintln(r.out, "last output:")
 
-	for _, line := range lines {
+	for _, msg := range lines {
 		fmt.Fprintf(
 			r.out,
 			"%s %s\n",
 			r.styles.Muted.Render("│"),
-			r.styles.Output.Render(line),
+			r.styles.Output.Render(msg),
 		)
 	}
 }
@@ -396,12 +397,12 @@ func (r *PlanReporter) printWarnings() {
 	fmt.Fprintln(r.out)
 	fmt.Fprintln(r.out, r.styles.Warning.Render("warnings:"))
 
-	for _, warning := range r.warnings {
+	for _, msg := range r.warnings {
 		fmt.Fprintf(
 			r.out,
 			"  %s %s\n",
 			r.styles.Warning.Render("!"),
-			warning,
+			msg,
 		)
 	}
 }
@@ -410,12 +411,13 @@ func (r *PlanReporter) printErrors() {
 	fmt.Fprintln(r.out)
 	fmt.Fprintln(r.out, r.styles.Failure.Render("errors:"))
 
-	for _, item := range r.errors {
+	for _, msg := range r.errors {
+		msg = strings.ReplaceAll(msg, "\n", ", ")
 		fmt.Fprintf(
 			r.out,
 			"  %s %s\n",
 			r.styles.Failure.Render("✗"),
-			item,
+			msg,
 		)
 	}
 }

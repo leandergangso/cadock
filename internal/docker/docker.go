@@ -45,12 +45,10 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec, opts ...run.Option) e
 	if contextDir == "" {
 		contextDir = "."
 	}
-
 	dockerfile := spec.Dockerfile
 	if dockerfile == "" {
 		dockerfile = "Dockerfile"
 	}
-
 	script := fmt.Sprintf("docker build -t %s -f %s %s", spec.Image, dockerfile, contextDir)
 	_, err := d.Run(ctx, script, opts...)
 	return err
