@@ -7,6 +7,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func Line(cmd *cobra.Command, message string, args ...any) {
+	fmt.Fprintf(cmd.OutOrStdout(), message+"\n", args...)
+}
+
 func Success(cmd *cobra.Command, message string, args ...any) {
 	fmt.Fprintf(cmd.OutOrStdout(), "✓ "+message+"\n", args...)
 }

@@ -61,7 +61,6 @@ func EnsureIdentityAt(path string) (IdentityInfo, error) {
 			Created:   false,
 		}, nil
 	}
-
 	if !errors.Is(err, os.ErrNotExist) {
 		return IdentityInfo{}, err
 	}
@@ -71,16 +70,12 @@ func EnsureIdentityAt(path string) (IdentityInfo, error) {
 		return IdentityInfo{}, err
 	}
 
-	dir := filepath.Dir(path)
-
-	err = os.MkdirAll(dir, 0o700)
+	err = os.MkdirAll(filepath.Dir(path), 0o700)
 	if err != nil {
 		return IdentityInfo{}, err
 	}
 
-	content = []byte(identity.String() + "\n")
-
-	err = os.WriteFile(path, content, 0o600)
+	err = os.WriteFile(path, []byte(identity.String()+"\n"), 0o600)
 	if err != nil {
 		return IdentityInfo{}, err
 	}

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"filippo.io/age"
 )
 
 // RecipientsFileResult describes the created or existing recipients file.
@@ -51,7 +53,6 @@ func EnsureRecipientsFile(path string, force bool) (RecipientsFileResult, error)
 	}
 
 	content := recipientsFileContent(identity)
-
 	err = os.WriteFile(path, content, 0o644)
 	if err != nil {
 		return RecipientsFileResult{}, err
@@ -60,6 +61,21 @@ func EnsureRecipientsFile(path string, force bool) (RecipientsFileResult, error)
 	result.Created = true
 
 	return result, nil
+}
+
+func readRecipients(path string) ([]age.Recipient, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	recipients, err := age.ParseRecipients(file)
+	if err != nil {
+		return nil, err
+	}
+
+	return recipients, nil
 }
 
 func recipientsFileContent(identity IdentityInfo) []byte {
