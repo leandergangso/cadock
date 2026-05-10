@@ -97,7 +97,7 @@ func (r *Reporter) Step(name string) *Step {
 		doneCh: make(chan struct{}),
 	}
 	r.currentStep = step
-	if !r.interactive {
+	if r.interactive {
 		fmt.Fprint(r.out, ansiHideCursor)
 		go step.run()
 		return step
