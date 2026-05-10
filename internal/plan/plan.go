@@ -8,11 +8,14 @@ import (
 // Plan is an ordered list of steps.
 type Plan struct {
 	Name  string
-	Steps []StepDef
+	Steps []StepSpec
 }
 
 // New creates a plan.
-func New(name string, steps ...StepDef) Plan {
+func New(name string, steps ...StepSpec) Plan {
+	if name == "" {
+		panic("plan name is required")
+	}
 	return Plan{
 		Name:  name,
 		Steps: steps,
@@ -20,7 +23,7 @@ func New(name string, steps ...StepDef) Plan {
 }
 
 // Add appends steps to the plan.
-func (p *Plan) Add(steps ...StepDef) {
+func (p *Plan) Add(steps ...StepSpec) {
 	p.Steps = append(p.Steps, steps...)
 }
 
@@ -33,20 +36,19 @@ func (p Plan) Validate() error {
 	}
 
 	seen := map[string]bool{}
-
 	for index, step := range p.Steps {
 		if step.ID == "" {
 			errs = append(errs, fmt.Errorf("step %d has empty id", index))
 		}
-
 		if step.Name == "" {
 			errs = append(errs, fmt.Errorf("step %q has empty name", step.ID))
 		}
-
+		if step.Run == nil {
+			errs = append(errs, fmt.Errorf("step %q run is nil", step.ID))
+		}
 		if seen[step.ID] {
 			errs = append(errs, fmt.Errorf("duplicate step id %q", step.ID))
 		}
-
 		seen[step.ID] = true
 	}
 

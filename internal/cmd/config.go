@@ -6,29 +6,28 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// SchemaFlags contains flags for config schema.
-type SchemaFlags struct {
+type schemaFlags struct {
 	Output string
 }
 
-// newConfigCmd creates the config command group.
-func newConfigCmd(global GlobalFlags) *cobra.Command {
-	command := &cobra.Command{
+func newConfigCmd(global *globalFlags) *cobra.Command {
+	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Validate, render, and generate schema for deploy.yaml",
 	}
 
-	command.AddCommand(newConfigSchemaCmd(global))
-	command.AddCommand(newConfigValidateCmd(global))
+	cmd.AddCommand(
+		newConfigSchemaCmd(global),
+		newConfigValidateCmd(global),
+	)
 
-	return command
+	return cmd
 }
 
-// newConfigSchemaCmd creates the JSON Schema generation command.
-func newConfigSchemaCmd(_ GlobalFlags) *cobra.Command {
-	var flags SchemaFlags
+func newConfigSchemaCmd(_ *globalFlags) *cobra.Command {
+	var flags schemaFlags
 
-	command := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "schema",
 		Short: "Generate JSON Schema for deploy.yaml",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -36,29 +35,29 @@ func newConfigSchemaCmd(_ GlobalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return ui.Success(cmd, "Generated JSON Schema: %s", flags.Output)
+			ui.Success(cmd, "Generated JSON Schema: %s", flags.Output)
+			return nil
 		},
 	}
 
-	command.Flags().StringVar(&flags.Output, "output", ".cadock/schema.json", "schema output path")
+	cmd.Flags().StringVar(&flags.Output, "output", ".cadock/schema.json", "schema output path")
 
-	return command
+	return cmd
 }
 
-// newConfigValidateCmd creates the deploy file validation command.
-func newConfigValidateCmd(global GlobalFlags) *cobra.Command {
-	command := &cobra.Command{
+func newConfigValidateCmd(global *globalFlags) *cobra.Command {
+	cmd := &cobra.Command{
 		Use:   "validate",
 		Short: "Validate deploy.yaml",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			_, err := deploy.Load(global.File)
+			_, err := deploy.Load(global.ConfigFile)
 			if err != nil {
 				return err
 			}
-
-			return ui.Success(cmd, "Deploy file is valid: %s", global.File)
+			ui.Success(cmd, "Deploy file is valid: %s", global.ConfigFile)
+			return nil
 		},
 	}
 
-	return command
+	return cmd
 }

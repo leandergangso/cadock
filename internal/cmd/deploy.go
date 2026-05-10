@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"github.com/leandergangso/cadock/internal/engine"
-	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -10,23 +9,19 @@ import (
 // use scoped vars instead of struct for flags.
 // have DeployOptions struct or something in engine for easier arugment handling
 
-// DeployFlags contains flags for the deploy command.
-type DeployFlags struct {
-	Service         string
-	Tag             string
-	Dirty           bool
-	NoBuild         bool
-	NoPush          bool
-	Host            string
-	Group           string
-	SkipHealthcheck bool
-}
+func newDeployCmd(global *globalFlags) *cobra.Command {
+	var flags struct {
+		Service         string
+		Tag             string
+		Dirty           bool
+		NoBuild         bool
+		NoPush          bool
+		Host            string
+		Group           string
+		SkipHealthcheck bool
+	}
 
-// newDeployCmd creates the deploy command.
-func newDeployCmd(global GlobalFlags) *cobra.Command {
-	var flags DeployFlags
-
-	command := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "deploy [service]",
 		Short: "Build, push, and deploy services",
 		Args:  cobra.MaximumNArgs(1),
@@ -34,17 +29,10 @@ func newDeployCmd(global GlobalFlags) *cobra.Command {
 			if len(args) == 1 {
 				flags.Service = args[0]
 			}
-
-			reporter := ui.NewPlanReporter(
-				ui.WithOutput(cmd.OutOrStdout()),
-				ui.WithErrorOutput(cmd.ErrOrStderr()),
-				ui.WithVerbose(global.Verbose),
-				ui.WithNoColor(global.NoColor),
-			)
-
+			reporter := newPlanReporter(cmd, global)
 			return engine.Deploy(
 				cmd.Context(),
-				global.File,
+				global.ConfigFile,
 				flags.Service,
 				flags.Tag,
 				flags.Dirty,
@@ -59,14 +47,14 @@ func newDeployCmd(global GlobalFlags) *cobra.Command {
 		},
 	}
 
-	command.Flags().StringVar(&flags.Service, "service", "", "service to deploy")
-	command.Flags().StringVar(&flags.Tag, "tag", "", "image tag override")
-	command.Flags().BoolVar(&flags.Dirty, "dirty", false, "allow deploying a dirty git working tree")
-	command.Flags().BoolVar(&flags.NoBuild, "no-build", false, "skip local image build")
-	command.Flags().BoolVar(&flags.NoPush, "no-push", false, "skip image push and deploy existing registry image")
-	command.Flags().StringVar(&flags.Host, "host", "", "limit to one SSH host")
-	command.Flags().StringVar(&flags.Group, "group", "", "limit to one server group")
-	command.Flags().BoolVar(&flags.SkipHealthcheck, "skip-healthcheck", false, "skip service healthchecks")
+	cmd.Flags().StringVar(&flags.Service, "service", "", "service to deploy")
+	cmd.Flags().StringVar(&flags.Tag, "tag", "", "image tag override")
+	cmd.Flags().BoolVar(&flags.Dirty, "dirty", false, "allow deploying a dirty git working tree")
+	cmd.Flags().BoolVar(&flags.NoBuild, "no-build", false, "skip local image build")
+	cmd.Flags().BoolVar(&flags.NoPush, "no-push", false, "skip image push and deploy existing registry image")
+	cmd.Flags().StringVar(&flags.Host, "host", "", "limit to one SSH host")
+	cmd.Flags().StringVar(&flags.Group, "group", "", "limit to one server group")
+	cmd.Flags().BoolVar(&flags.SkipHealthcheck, "skip-healthcheck", false, "skip service healthchecks")
 
-	return command
+	return cmd
 }

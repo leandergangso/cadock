@@ -1,8 +1,9 @@
 package cmd
 
+// DEL: this is just a dev demo
+
 import (
 	"github.com/leandergangso/cadock/internal/engine"
-	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -13,38 +14,32 @@ type DemoPlanFlags struct {
 }
 
 // newDemoCmd creates commands for demonstrating Cadock internals.
-func newDemoCmd(global GlobalFlags) *cobra.Command {
-	command := &cobra.Command{
+func newDemoCmd(global *globalFlags) *cobra.Command {
+	cmd := &cobra.Command{
 		Use:   "demo",
 		Short: "Run Cadock demos",
 	}
 
-	command.AddCommand(newDemoPlanCmd(global))
+	cmd.AddCommand(newDemoPlanCmd(global))
 
-	return command
+	return cmd
 }
 
 // newDemoPlanCmd creates a fake plan for inspecting output behavior.
-func newDemoPlanCmd(global GlobalFlags) *cobra.Command {
+func newDemoPlanCmd(global *globalFlags) *cobra.Command {
 	var flags DemoPlanFlags
 
-	command := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "plan",
 		Short: "Run a demo deployment plan",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			reporter := ui.NewPlanReporter(
-				ui.WithOutput(cmd.OutOrStdout()),
-				ui.WithErrorOutput(cmd.ErrOrStderr()),
-				ui.WithVerbose(global.Verbose),
-				ui.WithNoColor(global.NoColor),
-			)
-
+			reporter := newPlanReporter(cmd, global)
 			return engine.DemoPlan(cmd.Context(), flags.FailAt, flags.Warn, reporter)
 		},
 	}
 
-	command.Flags().StringVar(&flags.FailAt, "fail-at", "", "step id to fail")
-	command.Flags().BoolVar(&flags.Warn, "warn", false, "emit a warning during the plan")
+	cmd.Flags().StringVar(&flags.FailAt, "fail-at", "", "step id to fail")
+	cmd.Flags().BoolVar(&flags.Warn, "warn", false, "emit a warning during the plan")
 
-	return command
+	return cmd
 }

@@ -30,27 +30,34 @@ func DemoPlan(ctx context.Context, failAt string, warn bool, reporter plan.Repor
 		id := item.id
 		name := item.name
 
-		p.Add(plan.Step(id, name, func(ctx plan.Context) error {
-			ctx.Output("running " + id)
-			time.Sleep(200 * time.Millisecond)
+		p.Add(plan.Step(id, name,
+			func(ctx plan.Context) error {
+				ctx.Output("running " + id)
+				time.Sleep(time.Millisecond * 500)
 
-			if warn && id == "healthcheck" {
-				ctx.Warn("healthcheck took longer than expected")
-			}
+				if warn && id == "healthcheck" {
+					ctx.Warn("healthcheck took longer than expected")
+				}
 
-			if failAt == id {
-				ctx.Output("simulated failure output line 1")
-				ctx.Output("simulated failure output line 2")
-				return errors.New("simulated failure")
-			}
+				if failAt == id {
+					ctx.Output("simulated failure output line 1")
+					ctx.Output("simulated failure output line 2")
+					return errors.New("simulated failure")
+				}
 
-			return nil
-		}, plan.Undo(func(ctx plan.Context) error {
-			ctx.Output("undo " + id)
-			time.Sleep(100 * time.Millisecond)
-			return nil
-		})))
+				return nil
+			},
+			plan.WithRollback(func(ctx plan.Context) error {
+				ctx.Output("undo " + id)
+				time.Sleep(100 * time.Millisecond)
+				return nil
+			}),
+		))
 	}
+
+	p.Add(plan.Step("skip", "Skip me", func(ctx plan.Context) error { return nil }, plan.WithCondition(func(ctx context.Context) (bool, string, error) {
+		return false, "not needed", nil
+	})))
 
 	executor := plan.NewExecutor(reporter)
 	_, err := executor.Execute(ctx, p)

@@ -11,17 +11,15 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// InitFlags contains flags for the init command.
-type InitFlags struct {
+type initFlags struct {
 	Name  string
 	Force bool
 }
 
-// newInitCmd creates a starter deploy.yaml and .cadock directory.
-func newInitCmd(GlobalFlags) *cobra.Command {
-	var flags InitFlags
+func newInitCmd(*globalFlags) *cobra.Command {
+	var flags initFlags
 
-	command := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Create deploy.yaml and .cadock files",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -29,13 +27,13 @@ func newInitCmd(GlobalFlags) *cobra.Command {
 		},
 	}
 
-	command.Flags().StringVar(&flags.Name, "name", "myapp", "project name")
-	command.Flags().BoolVar(&flags.Force, "force", false, "overwrite existing files")
+	cmd.Flags().StringVar(&flags.Name, "name", "myapp", "project name")
+	cmd.Flags().BoolVar(&flags.Force, "force", false, "overwrite existing files")
 
-	return command
+	return cmd
 }
 
-func runInit(cmd *cobra.Command, flags InitFlags) error {
+func runInit(cmd *cobra.Command, flags initFlags) error {
 	err := os.MkdirAll(".cadock", 0o755)
 	if err != nil {
 		return err
@@ -44,7 +42,7 @@ func runInit(cmd *cobra.Command, flags InitFlags) error {
 	deployPath := "deploy.yaml"
 	_, err = os.Stat(deployPath)
 	if err == nil && !flags.Force {
-		return errors.New("deploy.yaml already exists; use --force to overwrite")
+		return errors.New("files already exists; use --force to overwrite")
 	}
 
 	content := []byte(`# yaml-language-server: $schema=.cadock/schema.json
@@ -98,19 +96,15 @@ JWT_SECRET=
 	}
 
 	recipientsPath := filepath.Join(".cadock", "recipients.txt")
-	_, err = os.Stat(recipientsPath)
-	if err != nil || flags.Force {
-		// TODO: perhaps also generate an initial age key ?
-		// key, err := secret.GenerateKey()
-		// if err != nil {
-		//     return err
-		// }
-		// get user config space, create cadock dir and save age key there
-		content = []byte(`# Add age recipients here`)
-		err = os.WriteFile(recipientsPath, content, 0o644)
-		if err != nil {
-			return err
-		}
+	result, err := secret.EnsureRecipientsFile(recipientsPath, flags.Force)
+	if err != nil {
+		return err
+	}
+	if result.Identity.Created {
+		ui.Success(cmd, "Created local age identity: %s", result.Identity.Path)
+	}
+	if result.Created {
+		ui.Success(cmd, "Created age recipients file: %s", recipientsPath)
 	}
 
 	schemaPath := filepath.Join(".cadock", "schema.json")
@@ -142,5 +136,6 @@ JWT_SECRET=
 		}
 	}
 
-	return ui.Success(cmd, "Created deploy.yaml and .cadock/")
+	ui.Success(cmd, "Created deploy.yaml and .cadock/")
+	return nil
 }

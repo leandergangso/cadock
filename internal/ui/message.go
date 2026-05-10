@@ -7,34 +7,25 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Success prints a successful command outcome to stdout.
-func Success(cmd *cobra.Command, message string, args ...any) error {
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "✓ "+message+"\n", args...)
-	return err
+func Success(cmd *cobra.Command, message string, args ...any) {
+	fmt.Fprintf(cmd.OutOrStdout(), "✓ "+message+"\n", args...)
 }
 
-// Info prints neutral command information to stdout.
-func Info(cmd *cobra.Command, message string, args ...any) error {
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "→ "+message+"\n", args...)
-	return err
+func Info(cmd *cobra.Command, message string, args ...any) {
+	fmt.Fprintf(cmd.OutOrStdout(), "→ "+message+"\n", args...)
 }
 
-// Warn prints a warning to stderr.
-func Warn(cmd *cobra.Command, message string, args ...any) error {
-	_, err := fmt.Fprintf(cmd.ErrOrStderr(), "! "+message+"\n", args...)
-	return err
+func Warn(cmd *cobra.Command, message string, args ...any) {
+	fmt.Fprintf(cmd.ErrOrStderr(), "! "+message+"\n", args...)
 }
 
-// Error prints a user-facing error to stderr.
-func Error(cmd *cobra.Command, message string, args ...any) error {
-	_, err := fmt.Fprintf(cmd.ErrOrStderr(), "✗ "+message+"\n", args...)
-	return err
+func Error(cmd *cobra.Command, message string, args ...any) {
+	fmt.Fprintf(cmd.ErrOrStderr(), "✗ "+message+"\n", args...)
 }
 
-// PrintError prints a returned error at the command boundary.
 func PrintError(err error) {
 	if err == nil {
 		return
 	}
-	_, _ = fmt.Fprintf(os.Stdout, "✗ %v\n", err)
+	fmt.Fprintf(os.Stderr, "✗ %v\n", err)
 }

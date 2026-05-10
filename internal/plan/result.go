@@ -22,7 +22,7 @@ type PlanResult struct {
 	FinishedAt time.Time
 	Duration   time.Duration
 	Steps      []StepResult
-	Undos      []UndoResult
+	Rollbacks  []RollbackResult
 }
 
 // StepResult describes the outcome of a step.
@@ -39,8 +39,8 @@ type StepResult struct {
 	OutputTail []string
 }
 
-// UndoResult describes the outcome of an undo callback.
-type UndoResult struct {
+// RollbackResult describes the outcome of an undo callback.
+type RollbackResult struct {
 	StepID     string
 	StepName   string
 	Status     Status
@@ -50,7 +50,7 @@ type UndoResult struct {
 	Error      string
 }
 
-func newStepResult(step StepDef) StepResult {
+func newStepResult(step StepSpec) StepResult {
 	return StepResult{
 		ID:        step.ID,
 		Name:      step.Name,
@@ -65,8 +65,8 @@ func (r *StepResult) finish(status Status) {
 	r.Duration = r.FinishedAt.Sub(r.StartedAt)
 }
 
-func newUndoResult(step StepDef) UndoResult {
-	return UndoResult{
+func newRollbackResult(step StepSpec) RollbackResult {
+	return RollbackResult{
 		StepID:    step.ID,
 		StepName:  step.Name,
 		Status:    StatusRunning,
@@ -74,7 +74,7 @@ func newUndoResult(step StepDef) UndoResult {
 	}
 }
 
-func (r *UndoResult) finish(status Status) {
+func (r *RollbackResult) finish(status Status) {
 	r.Status = status
 	r.FinishedAt = time.Now()
 	r.Duration = r.FinishedAt.Sub(r.StartedAt)

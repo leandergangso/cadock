@@ -37,29 +37,34 @@ func Deploy(
 	localDocker := docker.New(localExec)
 	gitClient := git.New()
 
-	p := plan.New("Deploy")
+	deployPlan := plan.New("Deploy")
 
-	p.Add(plan.Step("read-deploy", "Read deploy.yaml", func(ctx plan.Context) error {
+	deployPlan.Add(plan.Step("check-vps", "Check VPS health", func(ctx plan.Context) error {
+		// TODO: check if vps is bootstrapped, if not ask user to do so
+		// bootstrapPlan := plan.New("Bootstrap VPS")
+		// bootstrapPlan := BootstrapVPS(...)
+		return nil
+	}))
+
+	deployPlan.Add(plan.Step("read-deploy", "Read deploy.yaml", func(ctx plan.Context) error {
 		loaded, err := deploy.Load(filePath)
 		if err != nil {
 			return err
 		}
-
 		file = loaded
 		ctx.Output("loaded " + filePath)
 		return nil
 	}))
 
-	p.Add(plan.Step("check-git", "Check git state", func(ctx plan.Context) error {
+	deployPlan.Add(plan.Step("check-git", "Check git state", func(ctx plan.Context) error {
 		if dirty {
 			ctx.Warn("deploying dirty working tree")
 			return nil
 		}
-
 		return gitClient.RequireClean(ctx.Context)
 	}))
 
-	p.Add(plan.Step("resolve-tag", "Resolve image tag", func(ctx plan.Context) error {
+	deployPlan.Add(plan.Step("resolve-tag", "Resolve image tag", func(ctx plan.Context) error {
 		if tag != "" {
 			resolvedTag = tag
 			ctx.Output("using explicit tag " + resolvedTag)
@@ -76,7 +81,7 @@ func Deploy(
 		return nil
 	}))
 
-	p.Add(plan.Step("select-services", "Select services", func(ctx plan.Context) error {
+	deployPlan.Add(plan.Step("select-services", "Select services", func(ctx plan.Context) error {
 		selected = map[string]deploy.Service{}
 
 		if serviceName != "" {
@@ -94,7 +99,7 @@ func Deploy(
 		return nil
 	}))
 
-	p.Add(plan.Step("build-images", "Build images", func(ctx plan.Context) error {
+	deployPlan.Add(plan.Step("build-images", "Build images", func(ctx plan.Context) error {
 		for name, service := range selected {
 			if service.Build == nil {
 				ctx.Output("skip " + name + ": no build config")
@@ -115,11 +120,11 @@ func Deploy(
 		}
 
 		return nil
-	}, plan.When(func(ctx context.Context) (bool, string, error) {
+	}, plan.WithCondition(func(ctx context.Context) (bool, string, error) {
 		return !noBuild, "--no-build", nil
 	})))
 
-	p.Add(plan.Step("push-images", "Push images", func(ctx plan.Context) error {
+	deployPlan.Add(plan.Step("push-images", "Push images", func(ctx plan.Context) error {
 		for _, service := range selected {
 			image := deploy.ResolveImage(file.Registry, service.Image, resolvedTag)
 			err := localDocker.Push(ctx.Context, image, run.WithOutput(ctx.Output), run.WithErrorOutput(ctx.Output))
@@ -129,11 +134,11 @@ func Deploy(
 		}
 
 		return nil
-	}, plan.When(func(ctx context.Context) (bool, string, error) {
+	}, plan.WithCondition(func(ctx context.Context) (bool, string, error) {
 		return !noPush, "--no-push", nil
 	})))
 
-	p.Add(plan.Step("deploy-remote", "Deploy on VPS hosts", func(ctx plan.Context) error {
+	deployPlan.Add(plan.Step("deploy-remote", "Deploy on VPS hosts", func(ctx plan.Context) error {
 		if len(selected) == 0 {
 			return errors.New("no services selected")
 		}
@@ -147,10 +152,10 @@ func Deploy(
 		}
 
 		return nil
-	}, plan.Timeout(30*time.Minute)))
+	}, plan.WithTimeout(30*time.Minute)))
 
 	executor := plan.NewExecutor(reporter)
-	_, err := executor.Execute(ctx, p)
+	_, err := executor.Execute(ctx, deployPlan)
 	return err
 }
 
