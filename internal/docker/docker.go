@@ -22,14 +22,14 @@ type BuildSpec struct {
 
 // ContainerSpec describes a Docker container create/run operation.
 type ContainerSpec struct {
-	Name    string
-	Image   string
-	Network string
-	Port    int
-	//HostPort   string
+	Name       string
+	Image      string
+	Network    string
+	Port       int
 	Entrypoint []string
 	Command    []string
 	Env        map[string]string
+	EnvFile    string
 	Volumes    []string
 	Labels     map[string]string
 }
@@ -92,30 +92,30 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec, opts ...run.Opti
 	// readonly bind mount
 	// cleanup when container is removed
 
-	args := []string{"docker", "create", "--daemon", "--name", spec.Name, "--restart", "unless-stopped"}
+	args := []string{"docker create", "--name", spec.Name, "--restart", "unless-stopped"}
 
 	if spec.Network != "" {
 		args = append(args, "--network", spec.Network)
 	}
-	//if spec.Port > 0 && spec.HostPort != "" {
-	//	mapping := fmt.Sprintf("127.0.0.1:%s:%d", spec.HostPort, spec.Port)
-	//	parts = append(parts, "-p", mapping)
-	//}
 	if spec.Port > 0 {
 		mapping := fmt.Sprintf("127.0.0.1::%d", spec.Port)
 		args = append(args, "-p", mapping)
 	}
+	if spec.EnvFile != "" {
+		args = append(args, "--env-file", spec.EnvFile)
+	}
 
 	for key, value := range spec.Env {
-		args = append(args, "-e", key+"="+value)
+		args = append(args, "--env", key+"="+value)
 	}
 	for key, value := range spec.Labels {
 		args = append(args, "--label", key+"="+value)
 	}
 	for _, volume := range spec.Volumes {
-		args = append(args, "-v", volume)
+		args = append(args, "--volume", volume)
 	}
 	for _, entry := range spec.Entrypoint {
+		// FIX: is this right?
 		args = append(args, "--entrypoint", entry)
 	}
 

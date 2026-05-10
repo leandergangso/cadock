@@ -63,7 +63,7 @@ func Deploy(
 	if err != nil {
 		return step.Failed(err)
 	}
-	err = localDocker.Login(ctx, deployFile.Registry.Server, deployFile.Registry.Username, password, run.WithCombined(step.Output))
+	err = localDocker.Login(ctx, deployFile.Registry.Server, deployFile.Registry.Username, password, run.WithOutput(step.Output))
 	if err != nil {
 		return step.Failed(err)
 	}
@@ -81,7 +81,7 @@ func Deploy(
 			Context:    service.Build.Context,
 			Dockerfile: service.Build.Dockerfile,
 		}
-		err := localDocker.Build(ctx, spec, run.WithCombined(step.Output))
+		err := localDocker.Build(ctx, spec, run.WithOutput(step.Output))
 		if err != nil {
 			return step.Failed(err)
 		}
@@ -91,7 +91,7 @@ func Deploy(
 	step = reporter.Step("Push images")
 	for _, service := range deployFile.Services {
 		image := deploy.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
-		err := localDocker.Push(ctx, image, run.WithCombined(step.Output))
+		err := localDocker.Push(ctx, image, run.WithOutput(step.Output))
 		if err != nil {
 			return step.Failed(err)
 		}
@@ -129,7 +129,7 @@ func Deploy(
 				Command:    service.Command,
 				Env:        service.Env, // FIX: resolve from envfile, env
 				// EnvFile: secretTmpFilePath,
-				Volumes:    service.Volumes,
+				Volumes: service.Volumes,
 				Labels: map[string]string{
 					"cadock-managed": "true",
 					"cadock-port":    "...",
@@ -139,6 +139,11 @@ func Deploy(
 			if err != nil {
 				return step.Failed(err)
 			}
+			err = remoteDocker.Start(ctx, name, run.WithOutput(step.Output))
+			if err != nil {
+				return step.Failed(err)
+			}
+			// containerPort, err := remoteDocker.InspectPort(ctx, name, run.WithCombined)
 			// TODO: get ahold of the assigned-port used new container
 
 			// TODO:
@@ -152,7 +157,7 @@ func Deploy(
 			// drain old conatiner, gracefully
 			// stop old container (keep alive for easy rollback)
 			// remove containers more than 3 latest
-			err = remoteCaddy.Status(ctx, run.WithCombined(step.Output))
+			err = remoteCaddy.Status(ctx, run.WithOutput(step.Output))
 			//err := deployServicePlaceholder(ctx, file, name, service, image, hostLimit, groupLimit, skipHealthcheck)
 			if err != nil {
 				return step.Failed(err)

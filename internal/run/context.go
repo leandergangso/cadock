@@ -28,21 +28,21 @@ func WithTimeout(timeout time.Duration) Option {
 	}
 }
 
-func WithCombined(output StdFunc) Option {
-	return func(ctx *Context) {
-		ctx.Stdout = output
-		ctx.Stderr = output
-	}
-}
-
 func WithOutput(output StdFunc) Option {
 	return func(ctx *Context) {
 		ctx.Stdout = output
-	}
-}
-
-func WithErrorOutput(output StdFunc) Option {
-	return func(ctx *Context) {
 		ctx.Stderr = output
 	}
 }
+
+//func WithOutput(output StdFunc) Option {
+//	return func(ctx *Context) {
+//		ctx.Stdout = output
+//	}
+//}
+//
+//func WithErrorOutput(output StdFunc) Option {
+//	return func(ctx *Context) {
+//		ctx.Stderr = output
+//	}
+//}

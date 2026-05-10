@@ -10,7 +10,7 @@ import (
 
 // Caddy wraps the local Caddy Admin API on a host.
 type Caddy struct {
-	runner run.Runner
+	runner   run.Runner
 	AdminURL string
 }
 
