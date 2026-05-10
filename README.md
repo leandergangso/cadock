@@ -1,5 +1,11 @@
 # cadock
 
+## Notice
+
+branching off to save reporter and plan logic, but i find it too burdensome to deal with atm.
+
+---
+
 Caddy-native Docker deployment CLI for small VPS setups.
 
 cadock is intentionally narrow:
