@@ -38,7 +38,6 @@ func Deploy(
 
 	p.Add(plan.Step("check-vps", "Check VPS state", func(ctx plan.Context) error {
 		// TODO: check if vps is bootstrapped, if not ask user to do so
-		// bootstrapPlan := plan.New("Bootstrap VPS")
 		// bootstrapPlan := BootstrapVPS(...)
 		return nil
 	}, plan.WithCondition(func(ctx context.Context) (bool, string, error) {
