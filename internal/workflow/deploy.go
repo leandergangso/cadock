@@ -1,4 +1,4 @@
-package engine
+package workflow
 
 import (
 	"context"
@@ -13,12 +13,16 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
+type DeployOptions struct {
+	ConfigPath string
+	Dirty bool
+	ServiceName string
+}
+
 func Deploy(
 	ctx context.Context,
 	reporter *ui.Reporter,
-	configFilePath string,
-	dirty bool,
-	serviceName string,
+	opts DeployOptions,
 ) error {
 	var deployFile deploy.File
 
@@ -27,7 +31,7 @@ func Deploy(
 	gitClient := git.New()
 
 	var step *ui.Step
-	if !dirty {
+	if !opts.Dirty {
 		//step = reporter.Step("Check host state") // include git & deps like docker is instaled
 		step = reporter.Step("Check GIT state")
 		isDirty, err := gitClient.IsDirty(ctx)
@@ -46,12 +50,12 @@ func Deploy(
 	//step.Success()
 
 	step = reporter.Step("Load deploy.yaml")
-	loaded, err := deploy.Load(configFilePath)
+	loaded, err := deploy.Load(opts.ConfigPath)
 	if err != nil {
 		return step.Failed(err)
 	}
 	deployFile = loaded
-	step.Info("loaded %s", configFilePath)
+	step.Info("loaded %s", opts.ConfigPath)
 	err = deployFile.Validate()
 	if err != nil {
 		return step.Failed(err)
@@ -59,7 +63,7 @@ func Deploy(
 	step.Success()
 
 	step = reporter.Step("Registry login")
-	password, err := secret.Get(configFilePath, deployFile.Registry.Password)
+	password, err := secret.Get(opts.ConfigPath, deployFile.Registry.Password)
 	if err != nil {
 		return step.Failed(err)
 	}
