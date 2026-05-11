@@ -143,7 +143,14 @@ func Deploy(
 			if err != nil {
 				return step.Failed(err)
 			}
-			// containerPort, err := remoteDocker.InspectPort(ctx, name, run.WithCombined)
+			containerPorts, err := remoteDocker.ContainerHostPorts(ctx, name)
+			if err != nil {
+				return step.Failed(err)
+			}
+			if len(containerPorts) < 1 {
+				// NOTE: should perhaps stop and remove container
+				return step.Failed(fmt.Errorf("failed to get container port"))
+			}
 			// TODO: get ahold of the assigned-port used new container
 
 			// TODO:

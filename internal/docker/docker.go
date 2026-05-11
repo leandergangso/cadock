@@ -83,6 +83,16 @@ func (d Docker) EnsureNetwork(ctx context.Context, name string, opts ...run.Opti
 	return err
 }
 
+func (d Docker) ContainerHostPorts(ctx context.Context, name string) ([]string, error) {
+	script := fmt.Sprintf(
+		`docker container inspect %s --format '{{range $port, $bindings := .NetworkSettings.Ports}}{{range $bindings}}{{println .HostPort}}{{end}}{{end}}'`,
+		name,
+	)
+	res, err := d.runner.Run(ctx, script)
+	stdout := strings.TrimSpace(res.Stdout)
+	return strings.Split(stdout, "\n"), err
+}
+
 // Create creates a container.
 func (d Docker) Create(ctx context.Context, spec ContainerSpec, opts ...run.Option) error {
 	// NOTE: example usage with secrets as files instead of env
