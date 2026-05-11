@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"github.com/leandergangso/cadock/internal/deploy"
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -31,7 +31,7 @@ func newConfigSchemaCmd(_ *globalFlags) *cobra.Command {
 		Use:   "schema",
 		Short: "Generate JSON Schema for deploy.yaml",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			err := deploy.WriteJSONSchema(flags.Output)
+			err := config.WriteJSONSchema(flags.Output)
 			if err != nil {
 				return err
 			}
@@ -50,7 +50,7 @@ func newConfigValidateCmd(global *globalFlags) *cobra.Command {
 		Use:   "validate",
 		Short: "Validate deploy.yaml",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			_, err := deploy.Load(global.ConfigPath)
+			_, err := config.Load(global.ConfigPath)
 			if err != nil {
 				return err
 			}

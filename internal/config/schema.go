@@ -1,4 +1,4 @@
-package deploy
+package config
 
 // File is the root deploy.yaml schema.
 //

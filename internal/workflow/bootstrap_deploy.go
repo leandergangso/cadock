@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/leandergangso/cadock/internal/deploy"
+	"github.com/leandergangso/cadock/internal/config"
 )
 
 // BootstrapDeploy prepares hosts for Cadock deployments.
@@ -64,7 +64,7 @@ func BootstrapDeploy(ctx context.Context, filePath string, hostLimit string, gro
 	return nil
 }
 
-func shouldInstallCaddy(file deploy.File, groupName string, mode string) bool {
+func shouldInstallCaddy(file config.File, groupName string, mode string) bool {
 	if mode == "true" {
 		return true
 	}

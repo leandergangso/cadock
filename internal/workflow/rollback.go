@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/leandergangso/cadock/internal/caddy"
-	"github.com/leandergangso/cadock/internal/deploy"
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/docker"
 	"github.com/leandergangso/cadock/internal/run"
 	"github.com/leandergangso/cadock/internal/secret"
@@ -17,11 +17,11 @@ func Rollback(
 	configFilePath string,
 	serviceName string,
 ) error {
-	var deployFile deploy.File
+	var deployFile config.File
 
 	var step *ui.Step
 	step = reporter.Step("Load deploy.yaml")
-	loaded, err := deploy.Load(configFilePath)
+	loaded, err := config.Load(configFilePath)
 	if err != nil {
 		return step.Failed(err)
 	}

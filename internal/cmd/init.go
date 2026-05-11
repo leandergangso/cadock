@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/leandergangso/cadock/internal/deploy"
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
@@ -108,7 +108,7 @@ services:
 	schemaPath := filepath.Join(".cadock", "schema.json")
 	_, err = os.Stat(schemaPath)
 	if err != nil || flags.Force {
-		err = deploy.WriteJSONSchema(schemaPath)
+		err = config.WriteJSONSchema(schemaPath)
 		if err != nil {
 			return err
 		}

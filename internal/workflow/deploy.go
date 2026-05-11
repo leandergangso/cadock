@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/leandergangso/cadock/internal/caddy"
-	"github.com/leandergangso/cadock/internal/deploy"
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/docker"
 	"github.com/leandergangso/cadock/internal/git"
 	"github.com/leandergangso/cadock/internal/run"
@@ -24,7 +24,7 @@ func Deploy(
 	reporter *ui.Reporter,
 	opts DeployOptions,
 ) error {
-	var deployFile deploy.File
+	var deployFile config.File
 
 	var localExec run.Local
 	localDocker := docker.New(localExec)
@@ -50,7 +50,7 @@ func Deploy(
 	//step.Success()
 
 	step = reporter.Step("Load deploy.yaml")
-	loaded, err := deploy.Load(opts.ConfigPath)
+	loaded, err := config.Load(opts.ConfigPath)
 	if err != nil {
 		return step.Failed(err)
 	}
@@ -79,7 +79,7 @@ func Deploy(
 			step.Output("skip " + name + ": no build config")
 			continue
 		}
-		image := deploy.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
+		image := config.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
 		spec := docker.BuildSpec{
 			Image:      image,
 			Context:    service.Build.Context,
@@ -94,7 +94,7 @@ func Deploy(
 
 	step = reporter.Step("Push images")
 	for _, service := range deployFile.Services {
-		image := deploy.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
+		image := config.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
 		err := localDocker.Push(ctx, image, run.WithOutput(step.Output))
 		if err != nil {
 			return step.Failed(err)
@@ -113,7 +113,7 @@ func Deploy(
 			remoteDocker := docker.New(remoteExec)
 			remoteCaddy := caddy.New(remoteExec)
 
-			image := deploy.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
+			image := config.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
 			err = remoteDocker.Pull(ctx, image, run.WithOutput(step.Output))
 			if err != nil {
 				return step.Failed(err)

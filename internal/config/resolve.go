@@ -1,4 +1,4 @@
-package deploy
+package config
 
 import "strings"
 

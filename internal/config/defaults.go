@@ -1,4 +1,4 @@
-package deploy
+package config
 
 // ApplyDefaults fills boring defaults without hiding important behavior.
 func (file *File) ApplyDefaults() {
