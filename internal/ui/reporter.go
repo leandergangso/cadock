@@ -81,10 +81,11 @@ func (r *Reporter) Close() {
 }
 
 // Step starts a user-visible operation.
-func (r *Reporter) Step(name string) *Step {
+func (r *Reporter) Step(format string, args ...any) *Step {
 	if r.currentStep != nil {
 		r.currentStep.stop()
 	}
+	name := fmt.Sprintf(format, args...)
 	step := &Step{
 		reporter: r,
 		name:     name,

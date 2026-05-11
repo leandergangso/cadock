@@ -4,15 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 
-	"filippo.io/age"
 	"github.com/joho/godotenv"
 )
 
@@ -69,6 +66,20 @@ func Set(configFile string, key string, value string) error {
 	}
 
 	values[key] = value
+
+	return saveSecrets(configFile, values)
+}
+
+func Remove(configFile string, key string) error {
+	if !isEnvKey(key) {
+		return fmt.Errorf("invalid secret key %q", key)
+	}
+
+	values, err := loadSecrets(configFile)
+	if err != nil {
+		return err
+	}
+	delete(values, key)
 
 	return saveSecrets(configFile, values)
 }
@@ -164,7 +175,6 @@ func loadSecrets(configFile string) (map[string]string, error) {
 
 func saveSecrets(configFile string, values map[string]string) error {
 	content := renderDotenv(values)
-
 	return saveSecretContent(configFile, content)
 }
 
@@ -175,11 +185,11 @@ func loadSecretContent(configFile string) ([]byte, error) {
 	}
 
 	_, err = os.Stat(paths.SecretsFile)
-	if errors.Is(err, os.ErrNotExist) {
-		return []byte{}, nil
-	}
-
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			//return []byte("# deploy secrets\nREGISTRY_PASSWORD=mysecret\n\n# application secrets\nSECRET=mysecret"), nil
+			return []byte{}, nil
+		}
 		return nil, err
 	}
 
@@ -207,57 +217,7 @@ func saveSecretContent(configFile string, content []byte) error {
 		return err
 	}
 
-	return encryptFile(paths.SecretsFile, content, recipients)
-}
-
-func encryptFile(path string, content []byte, recipients []age.Recipient) error {
-	if path == "" {
-		return errors.New("secrets file path is required")
-	}
-
-	if len(recipients) == 0 {
-		return errors.New("at least one age recipient is required")
-	}
-
-	err := os.MkdirAll(filepath.Dir(path), 0o755)
-	if err != nil {
-		return err
-	}
-
-	tempFile, err := os.CreateTemp(filepath.Dir(path), ".secrets-*.age")
-	if err != nil {
-		return err
-	}
-
-	tempPath := tempFile.Name()
-
-	defer os.Remove(tempPath)
-
-	writer, err := age.Encrypt(tempFile, recipients...)
-	if err != nil {
-		tempFile.Close()
-		return err
-	}
-
-	_, err = io.Copy(writer, bytes.NewReader(content))
-	if err != nil {
-		writer.Close()
-		tempFile.Close()
-		return err
-	}
-
-	err = writer.Close()
-	if err != nil {
-		tempFile.Close()
-		return err
-	}
-
-	err = tempFile.Close()
-	if err != nil {
-		return err
-	}
-
-	return os.Rename(tempPath, path)
+	return EncryptFile(paths.SecretsFile, content, recipients)
 }
 
 func renderDotenv(values map[string]string) []byte {

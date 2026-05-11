@@ -8,7 +8,7 @@ import (
 )
 
 type globalFlags struct {
-	ConfigFile string
+	ConfigPath string
 	Verbose    bool
 	NoColor    bool
 }
@@ -25,16 +25,18 @@ func NewRootCmd() *cobra.Command {
 		SilenceErrors: true,
 	}
 
-	root.PersistentFlags().StringVarP(&flags.ConfigFile, "config", "c", "deploy.yaml", "path to config file")
+	root.PersistentFlags().StringVarP(&flags.ConfigPath, "config", "c", "deploy.yaml", "path to config file")
 	root.PersistentFlags().BoolVarP(&flags.Verbose, "verbose", "v", false, "detailed logging")
 	root.PersistentFlags().BoolVar(&flags.NoColor, "no-color", false, "disable styled output")
 
-	addCommand(root, "Commands:",
+	addGroupCommand(root, "Commands:",
 		newInitCmd(flags),
 		newConfigCmd(flags),
 		newSecretCmd(flags),
-		newDeployCmd(flags),
+		newRecipientCmd(flags),
 		newBootstrapCmd(flags),
+		newDeployCmd(flags),
+		newRollbackCmd(flags),
 		//&cobra.Command{Use: "rollback", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "status", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "accessory", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
@@ -45,7 +47,7 @@ func NewRootCmd() *cobra.Command {
 		//&cobra.Command{Use: "logs", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "details", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 	)
-	groupID := addCommand(root, "Utilities:",
+	groupID := addGroupCommand(root, "Utilities:",
 		newVersionCmd(flags),
 		//&cobra.Command{Use: "update", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "caddy", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
@@ -58,7 +60,7 @@ func NewRootCmd() *cobra.Command {
 	return root
 }
 
-func addCommand(root *cobra.Command, groupTitle string, cmds ...*cobra.Command) string {
+func addGroupCommand(root *cobra.Command, groupTitle string, cmds ...*cobra.Command) string {
 	groupID := strings.TrimSpace(groupTitle)
 	groupID = strings.ToLower(groupID)
 	groupID = strings.ReplaceAll(groupID, " ", "_")

@@ -14,8 +14,8 @@ import (
 )
 
 type DeployOptions struct {
-	ConfigPath string
-	Dirty bool
+	ConfigPath  string
+	Dirty       bool
 	ServiceName string
 }
 

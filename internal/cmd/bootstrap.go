@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"github.com/leandergangso/cadock/internal/engine"
+	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
 )
 
@@ -30,7 +30,7 @@ func newBootstrapDeployCmd(global *globalFlags) *cobra.Command {
 		Use:   "deploy",
 		Short: "Prepare existing hosts for Cadock deployments",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return engine.BootstrapDeploy(cmd.Context(), global.ConfigFile, flags.Host, flags.Group, flags.Caddy)
+			return workflow.BootstrapDeploy(cmd.Context(), global.ConfigPath, flags.Host, flags.Group, flags.Caddy)
 		},
 	}
 
@@ -55,7 +55,7 @@ func newBootstrapHardenCmd(global *globalFlags) *cobra.Command {
 		Short: "Prepare a clean VPS for production use",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// TODO:
-			return engine.BootstrapVPS(cmd.Context(), global.ConfigFile)
+			return workflow.BootstrapVPS(cmd.Context(), global.ConfigPath)
 		},
 	}
 

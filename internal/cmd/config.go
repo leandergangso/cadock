@@ -50,11 +50,11 @@ func newConfigValidateCmd(global *globalFlags) *cobra.Command {
 		Use:   "validate",
 		Short: "Validate deploy.yaml",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			_, err := deploy.Load(global.ConfigFile)
+			_, err := deploy.Load(global.ConfigPath)
 			if err != nil {
 				return err
 			}
-			ui.Success(cmd, "Deploy file is valid: %s", global.ConfigFile)
+			ui.Success(cmd, "Deploy file is valid: %s", global.ConfigPath)
 			return nil
 		},
 	}

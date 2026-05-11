@@ -90,7 +90,7 @@ type OnDemandTLS struct {
 
 // Healthcheck configures readiness checks.
 type Healthcheck struct {
-	Path     string `json:"path" jsonschema:"title=HTTP path,description=HTTP path checked before traffic is switched.,example=/healthz"`
+	Path     string `json:"path" jsonschema:"title=HTTP path,description=HTTP path checked before traffic is switched.,example=/up"`
 	Interval string `json:"interval,omitempty" jsonschema:"title=Interval,description=Delay between healthcheck attempts.,default=1s,example=1s"`
 	Timeout  string `json:"timeout,omitempty" jsonschema:"title=Timeout,description=Timeout for each healthcheck request.,default=5s,example=5s"`
 }

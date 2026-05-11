@@ -16,14 +16,14 @@ type initFlags struct {
 	Force bool
 }
 
-func newInitCmd(*globalFlags) *cobra.Command {
-	var flags initFlags
+func newInitCmd(global *globalFlags) *cobra.Command {
+	flags := new(initFlags)
 
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Create deploy.yaml and .cadock files",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runInit(cmd, flags)
+			return runInit(cmd, global, flags)
 		},
 	}
 
@@ -33,7 +33,7 @@ func newInitCmd(*globalFlags) *cobra.Command {
 	return cmd
 }
 
-func runInit(cmd *cobra.Command, flags initFlags) error {
+func runInit(cmd *cobra.Command, global *globalFlags, flags *initFlags) error {
 	err := os.MkdirAll(".cadock", 0o755)
 	if err != nil {
 		return err
@@ -51,12 +51,12 @@ name: ` + flags.Name + `
 
 registry:
   server: ghcr.io
-  username: your-user
+  username: your-username
   password: REGISTRY_PASSWORD
 
 servers:
-  web:
-    hosts: [services]
+  api:
+    hosts: [server-ip, ssh-alias]
 
 secrets:
   file: .cadock/secrets.env.age
@@ -68,8 +68,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    hosts: [web]
+    hosts: [api]
     port: 8080
+    healthcheck:
+      path: /up
     caddy:
       domains: [api.example.com]
 `)
@@ -77,23 +79,7 @@ services:
 	if err != nil {
 		return err
 	}
-
-	secretPath := filepath.Join(".cadock", "secrets.env")
-	_, err = os.Stat(secretPath)
-	if err != nil || flags.Force {
-		content = []byte(`# Used by registry.password in deploy.yaml
-REGISTRY_PASSWORD=
-
-# Add application secrets here
-DATABASE_URL=
-SECRET_KEY=
-JWT_SECRET=
-`)
-		err = os.WriteFile(secretPath, content, 0o644)
-		if err != nil {
-			return err
-		}
-	}
+	ui.Success(cmd, "Created deploy.yaml config file")
 
 	recipientsPath := filepath.Join(".cadock", "recipients.txt")
 	result, err := secret.EnsureRecipientsFile(recipientsPath, flags.Force)
@@ -105,6 +91,18 @@ JWT_SECRET=
 	}
 	if result.Created {
 		ui.Success(cmd, "Created age recipients file: %s", recipientsPath)
+	}
+
+	secretPath := filepath.Join(".cadock", "secrets.env.age")
+	_, err = os.Stat(secretPath)
+	if err != nil || flags.Force {
+		// FIX: set defalut value for init secret file
+		// content := []byte("# deploy secrets\nREGISTRY_PASSWORD=mysecret\n\n# app secrets\nSECRET=mysecret")
+		err = secret.Rekey(global.ConfigPath)
+		if err != nil {
+			return err
+		}
+		ui.Success(cmd, "Created encrypted secret file: %s (edit with: 'cadock secret edit')", secretPath)
 	}
 
 	schemaPath := filepath.Join(".cadock", "schema.json")
@@ -136,6 +134,6 @@ JWT_SECRET=
 		}
 	}
 
-	ui.Success(cmd, "Created deploy.yaml and .cadock/")
+	ui.Info(cmd, "Your project is ready!")
 	return nil
 }
