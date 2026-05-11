@@ -10,7 +10,7 @@ tasks:
   build:
     desc: Build cadock
     cmds:
-      - CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o=./bin/cadock ./cmd/cadock
+      - CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o=./bin/cadock ./cmd/cli
 
   release:
     desc: Relase new version
@@ -20,12 +20,12 @@ tasks:
   dev:
     desc: Run cadock
     cmds:
-      - go run ./cmd/cadock {{.CLI_ARGS}}
+      - go run ./cmd/cli {{.CLI_ARGS}}
 
   schema:
     desc: Generate JSON Schema
     cmds:
-      - go run ./cmd/cadock config schema
+      - go run ./cmd/cli config schema
 
   test:
     desc: Run tests

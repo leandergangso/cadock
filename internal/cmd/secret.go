@@ -10,7 +10,7 @@ import (
 func newSecretCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "secret",
-		Short: "Manage encrypted deploy secrets",
+		Short: "Manage encrypted secrets",
 	}
 
 	cmd.AddCommand(
@@ -59,17 +59,14 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 			}
 			key := args[0]
 			val := args[1]
-
 			err := secret.Set(global.ConfigPath, key, val)
 			if err != nil {
 				return err
 			}
-
 			ui.Success(cmd, "Saved secret: %s", key)
 			return nil
 		},
 	}
-
 	return cmd
 }
 
@@ -88,12 +85,10 @@ func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-
 			ui.Success(cmd, "Removed secret: %s", key)
 			return nil
 		},
 	}
-
 	return cmd
 }
 
