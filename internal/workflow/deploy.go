@@ -73,12 +73,13 @@ func Deploy(
 	}
 	step.Success()
 
-	step = reporter.Step("Build image(s)")
+	step = reporter.Step("Build images")
 	for name, service := range deployFile.Services {
-		if service.Build == nil {
-			step.Output("skip " + name + ": no build config")
-			continue
-		}
+		//if service.Build == nil {
+		//	step.Info("skip " + name + ": no build config")
+		//	continue
+		//}
+		step.Info("build: %s", name)
 		image := config.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
 		spec := docker.BuildSpec{
 			Image:      image,

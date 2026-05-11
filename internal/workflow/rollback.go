@@ -38,7 +38,7 @@ func Rollback(
 	for _, host := range service.Hosts {
 		var remoteExec = run.SSH{
 			Host: host,
-			Port: service.Port,
+			Port: service.Ports[0].Target,
 		}
 		remoteDocker := docker.New(remoteExec)
 		remoteCaddy := caddy.New(remoteExec)

@@ -44,17 +44,27 @@ func (f File) Validate() error {
 			if len(service.Ports) == 0 {
 				errs = append(errs, fmt.Errorf("services.%s.ports is required when caddy is configured", serviceName))
 			}
+			var portPublic = false
+			for _, port := range service.Ports {
+				if port.Public && portPublic {
+					errs = append(errs, fmt.Errorf("services.%s.ports only one port can be public", serviceName))
+					break
+				}
+				if port.Public {
+					portPublic = true
+				}
+			}
 		}
 		if service.Healthcheck != nil && service.Healthcheck.Path == "" {
 			errs = append(errs, fmt.Errorf("services.%s.healthcheck.path is required when healthcheck is configured", serviceName))
 		}
 		for i, volume := range service.Volumes {
 			if volume.Target == "" {
-				errs = append(errs, fmt.Errorf("accessories.%s.volumes.%d.target is required when volume is configured", i, serviceName))
+				errs = append(errs, fmt.Errorf("accessories.%s.volumes.%d.target is required when volume is configured", serviceName, i))
 				continue
 			}
 			if !path.IsAbs(volume.Target) {
-				errs = append(errs, fmt.Errorf("services.%s.volumes.%d.target is not an absolute path", i, serviceName))
+				errs = append(errs, fmt.Errorf("services.%s.volumes.%d.target is not an absolute path", serviceName, i))
 			}
 		}
 	}
@@ -74,11 +84,11 @@ func (f File) Validate() error {
 		}
 		for i, volume := range accessory.Volumes {
 			if volume.Target == "" {
-				errs = append(errs, fmt.Errorf("accessories.%s.volumes.%d.target is required when volume is configured", i, accessoryName))
+				errs = append(errs, fmt.Errorf("accessories.%s.volumes.%d.target is required when volume is configured", accessoryName, i))
 				continue
 			}
 			if !path.IsAbs(volume.Target) {
-				errs = append(errs, fmt.Errorf("accessories.%s.volumes.%d.target is not an absolute path", i, accessoryName))
+				errs = append(errs, fmt.Errorf("accessories.%s.volumes.%d.target is not an absolute path", accessoryName, i))
 			}
 		}
 	}

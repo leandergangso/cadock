@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/run"
 )
 
@@ -30,7 +31,7 @@ type ContainerSpec struct {
 	Command    []string
 	Env        map[string]string
 	EnvFile    string
-	Volumes    []string
+	Volumes    []config.Volume
 	Labels     map[string]string
 }
 
