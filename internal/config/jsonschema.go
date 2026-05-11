@@ -8,23 +8,20 @@ import (
 	"github.com/invopop/jsonschema"
 )
 
-// JSONSchema returns the generated JSON Schema for deploy.yaml.
 func JSONSchema() ([]byte, error) {
 	reflector := jsonschema.Reflector{
-		BaseSchemaID: jsonschema.ID("https://cadock.dev/schema/deploy.schema.json"),
+		//BaseSchemaID: jsonschema.ID("https://cadock.dev/schema/deploy.schema.json"),
+		Anonymous: true,
 	}
-
 	schema := reflector.Reflect(&File{})
 	return json.MarshalIndent(schema, "", "  ")
 }
 
-// WriteJSONSchema writes the deploy.yaml JSON Schema to disk.
 func WriteJSONSchema(path string) error {
 	content, err := JSONSchema()
 	if err != nil {
 		return err
 	}
-
 	dir := filepath.Dir(path)
 	if dir != "." {
 		err = os.MkdirAll(dir, 0o755)
@@ -32,6 +29,5 @@ func WriteJSONSchema(path string) error {
 			return err
 		}
 	}
-
 	return os.WriteFile(path, append(content, '\n'), 0o644)
 }

@@ -5,14 +5,14 @@ package config
 // It describes one complete deployment environment. Cadock intentionally avoids
 // merging multiple deploy files or target inheritance in v1.
 type File struct {
-	Name        string               `json:"name" jsonschema:"title=Project name,description=Stable project identity used for Docker names Caddy IDs and labels."`
-	Registry    Registry             `json:"registry" jsonschema:"title=Registry,description=Container registry used for build push and remote pulls."`
-	Servers     map[string]Server    `json:"servers" jsonschema:"title=Servers,description=SSH server groups. Host values may be plain hosts or ~/.ssh/config aliases."`
-	Secrets     *Secrets             `json:"secrets,omitempty" jsonschema:"title=Secrets,description=Age encrypted secrets configuration."`
-	Caddy       *CaddyGlobal         `json:"caddy,omitempty" jsonschema:"title=Caddy,description=Global Caddy settings."`
-	Deploy      *Deploy              `json:"deploy,omitempty" jsonschema:"title=Deploy settings,description=Optional deployment behavior defaults."`
-	Services    map[string]Service   `json:"services" jsonschema:"title=Services,description=Release-managed containers deployed on every deploy."`
-	Accessories map[string]Accessory `json:"accessories,omitempty" jsonschema:"title=Accessories,description=Persistent support containers managed separately from normal deploys."`
+	Name        string                `json:"name" jsonschema:"title=Project name,description=Stable project identity used for Docker names Caddy IDs and labels."`
+	Registry    Registry              `json:"registry" jsonschema:"title=Registry,description=Container registry used for build push and remote pulls."`
+	Servers     map[string]*Server    `json:"servers" jsonschema:"title=Servers,description=SSH server groups. Host values may be plain hosts or ~/.ssh/config aliases."`
+	Secrets     *Secrets              `json:"secrets,omitempty" jsonschema:"title=Secrets,description=Age encrypted secrets configuration."`
+	Caddy       *CaddyGlobal          `json:"caddy,omitempty" jsonschema:"title=Caddy,description=Global Caddy settings."`
+	Deploy      *Deploy               `json:"deploy,omitempty" jsonschema:"title=Deploy settings,description=Optional deployment behavior defaults."`
+	Services    map[string]*Service   `json:"services" jsonschema:"title=Services,description=Release-managed containers deployed on every deploy."`
+	Accessories map[string]*Accessory `json:"accessories,omitempty" jsonschema:"title=Accessories,description=Persistent support containers managed separately from normal deploys."`
 }
 
 // Registry configures image registry auth.
@@ -43,7 +43,7 @@ type CaddyGlobal struct {
 
 // Deploy contains optional deploy defaults.
 type Deploy struct {
-	Order        string `json:"order,omitempty" jsonschema:"title=Deploy order,description=How Cadock deploys across multiple hosts.,enum=one_by_one,enum=parallel,default=one_by_one"`
+	//Order        string `json:"order,omitempty" jsonschema:"title=Deploy order,description=How Cadock deploys across multiple hosts.,enum=one_by_one,enum=parallel,default=one_by_one"`
 	Timeout      string `json:"timeout,omitempty" jsonschema:"title=Deploy timeout,description=Maximum time allowed for a deploy operation.,default=120s,example=120s"`
 	DrainTimeout string `json:"drain_timeout,omitempty" jsonschema:"title=Drain timeout,description=How long to wait after switching traffic before stopping the old container.,default=30s,example=30s"`
 	Retain       int    `json:"retain,omitempty" jsonschema:"title=Retained containers,description=Number of old containers to keep for rollback.,default=3"`
@@ -53,18 +53,24 @@ type Deploy struct {
 // Service is a release-managed container.
 type Service struct {
 	Image       string            `json:"image" jsonschema:"title=Image,description=Image name. If no registry is present Cadock prefixes registry.server. If no tag is present Cadock uses --tag or the git SHA.,example=leandergangso/my-api"`
-	Build       *Build            `json:"build,omitempty" jsonschema:"title=Build,description=Optional local Docker build settings. Deploy builds and pushes before remote rollout."`
+	Build       Build             `json:"build" jsonschema:"title=Build,description=Optional local Docker build settings. Deploy builds and pushes before remote rollout."`
 	Entrypoint  []string          `json:"entrypoint,omitempty" jsonschema:"title=Entrypoint,description=Optional Docker entrypoint override."`
 	Command     []string          `json:"command,omitempty" jsonschema:"title=Command,description=Optional Docker command override."`
 	Replicas    int               `json:"replicas,omitempty" jsonschema:"title=Replicas,description=Desired number of service containers spread across selected hosts.,default=1"`
 	Hosts       []string          `json:"hosts" jsonschema:"title=Hosts,description=Server groups this service should run on."`
-	Port        int               `json:"port,omitempty" jsonschema:"title=Port,description=Container port used by Caddy and healthchecks."`
+	Ports       []*Port           `json:"ports,omitempty" jsonschema:"title=Ports,description=Container ports used by Caddy and healthchecks."`
 	EnvFile     string            `json:"env_file,omitempty" jsonschema:"title=Env file,description=Plain dotenv file with non-secret runtime env values."`
 	Env         map[string]string `json:"env,omitempty" jsonschema:"title=Inline env,description=Small non-secret runtime env overrides."`
 	Secrets     []string          `json:"secrets,omitempty" jsonschema:"title=Secrets,description=Secret keys to inject from the root secrets file."`
-	Volumes     []string          `json:"volumes,omitempty" jsonschema:"title=Volumes,description=Docker volume mounts. Relative host paths are intentionally not supported."`
+	Volumes     []*Volume         `json:"volumes,omitempty" jsonschema:"title=Volumes,description=Docker volume mounts. Relative host paths are intentionally not supported."`
 	Caddy       *CaddyService     `json:"caddy,omitempty" jsonschema:"title=Caddy,description=Public Caddy routing for this service. Omit for private/background services."`
 	Healthcheck *Healthcheck      `json:"healthcheck,omitempty" jsonschema:"title=Healthcheck,description=Optional readiness check used before switching traffic."`
+}
+
+type Port struct {
+	//Name string  `json:"target,omitempty" jsonschema:"title=Target,description=Target port in container."`
+	Target int  `json:"target,omitempty" jsonschema:"title=Target,description=Target port in container."`
+	Public bool `json:"public,omitempty" jsonschema:"title=Public,description=Whether to expose through Caddy or not."`
 }
 
 // Build configures local Docker build.
@@ -97,13 +103,18 @@ type Healthcheck struct {
 
 // Accessory is a persistent support container.
 type Accessory struct {
-	Image     string            `json:"image" jsonschema:"title=Image,description=Accessory image.,example=postgres:18"`
-	Hosts     []string          `json:"hosts" jsonschema:"title=Hosts,description=Server groups this accessory should run on."`
-	Command   []string          `json:"command,omitempty" jsonschema:"title=Command,description=Optional Docker command override."`
-	Ports     []string          `json:"ports,omitempty" jsonschema:"title=Ports,description=Docker-style host port mappings. Bind databases to private or loopback interfaces."`
-	EnvFile   string            `json:"env_file,omitempty" jsonschema:"title=Env file,description=Plain dotenv file with non-secret runtime env values."`
-	Env       map[string]string `json:"env,omitempty" jsonschema:"title=Inline env,description=Small non-secret runtime env overrides."`
-	Secrets   []string          `json:"secrets,omitempty" jsonschema:"title=Secrets,description=Secret keys to inject from the root secrets file."`
-	Volumes   []string          `json:"volumes,omitempty" jsonschema:"title=Volumes,description=Docker volume mounts. Relative host paths are intentionally not supported."`
-	Protected *bool             `json:"protected,omitempty" jsonschema:"title=Protected,description=Protect this accessory from accidental removal. Defaults to true.,default=true"`
+	Image   string            `json:"image" jsonschema:"title=Image,description=Accessory image.,example=postgres:18"`
+	Hosts   []string          `json:"hosts" jsonschema:"title=Hosts,description=Server groups this accessory should run on."`
+	Command []string          `json:"command,omitempty" jsonschema:"title=Command,description=Optional Docker command override."`
+	Ports   []string          `json:"ports,omitempty" jsonschema:"title=Ports,description=Docker-style host port mappings. Bind databases to private or loopback interfaces."`
+	EnvFile string            `json:"env_file,omitempty" jsonschema:"title=Env file,description=Plain dotenv file with non-secret runtime env values."`
+	Env     map[string]string `json:"env,omitempty" jsonschema:"title=Inline env,description=Small non-secret runtime env overrides."`
+	Secrets []string          `json:"secrets,omitempty" jsonschema:"title=Secrets,description=Secret keys to inject from the root secrets file."`
+	Volumes []*Volume         `json:"volumes,omitempty" jsonschema:"title=Volumes,description=Docker volume mounts. Relative host paths are intentionally not supported."`
+}
+
+type Volume struct {
+	Target string `json:"target,omitempty" jsonschema:"title=Target,description=Target path in container to mount."`
+	Name   string `json:"name,omitempty" jsonschema:"title=Name,description=Name to use for volume, if comitted a generated name will be used."`
+	//Backup bool/string   `json:"backup,omitempty" jsonschema:"title=Backup,description=Whether to backup volume to given backup provider."`
 }

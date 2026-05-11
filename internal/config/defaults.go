@@ -1,71 +1,55 @@
 package config
 
-// ApplyDefaults fills boring defaults without hiding important behavior.
-func (file *File) ApplyDefaults() {
-	if file.Deploy == nil {
-		file.Deploy = &Deploy{}
+func (f *File) ApplyDefaults() {
+	if f.Deploy == nil {
+		f.Deploy = &Deploy{}
 	}
+	f.Deploy.ApplyDefaults()
 
-	if file.Deploy.Order == "" {
-		file.Deploy.Order = "one_by_one"
+	for _, s := range f.Services {
+		s.ApplyDefaults()
 	}
+}
 
-	if file.Deploy.Timeout == "" {
-		file.Deploy.Timeout = "120s"
+func (d *Deploy) ApplyDefaults() {
+	//if d.Order == "" {
+	//	d.Order = "one_by_one"
+	//}
+	if d.Timeout == "" {
+		d.Timeout = "120s"
 	}
-
-	if file.Deploy.DrainTimeout == "" {
-		file.Deploy.DrainTimeout = "30s"
+	if d.DrainTimeout == "" {
+		d.DrainTimeout = "30s"
 	}
-
-	if file.Deploy.Retain == 0 {
-		file.Deploy.Retain = 3
+	if d.Retain == 0 {
+		d.Retain = 3
 	}
-
-	if file.Deploy.Rollback == nil {
+	if d.Rollback == nil {
 		value := true
-		file.Deploy.Rollback = &value
+		d.Rollback = &value
 	}
+}
 
-	for name, service := range file.Services {
-		if service.Replicas == 0 {
-			service.Replicas = 1
-		}
-
-		if service.Healthcheck != nil {
-			if service.Healthcheck.Interval == "" {
-				service.Healthcheck.Interval = "1s"
-			}
-
-			if service.Healthcheck.Timeout == "" {
-				service.Healthcheck.Timeout = "5s"
-			}
-		}
-
-		if service.Build != nil {
-			if service.Build.Context == "" && service.Build.Dockerfile != "" {
-				service.Build.Context = "."
-			}
-
-			if service.Build.Context != "" && service.Build.Dockerfile == "" {
-				service.Build.Dockerfile = "Dockerfile"
-			}
-		}
-
-		if service.Caddy != nil && service.Caddy.HTTPSRedirect == nil {
-			value := true
-			service.Caddy.HTTPSRedirect = &value
-		}
-
-		file.Services[name] = service
+func (s *Service) ApplyDefaults() {
+	if s.Replicas == 0 {
+		s.Replicas = 1
 	}
-
-	for name, accessory := range file.Accessories {
-		if accessory.Protected == nil {
-			value := true
-			accessory.Protected = &value
+	if s.Healthcheck != nil {
+		if s.Healthcheck.Interval == "" {
+			s.Healthcheck.Interval = "1s"
 		}
-
-		file.Accessories[name] = accessory
+		if s.Healthcheck.Timeout == "" {
+			s.Healthcheck.Timeout = "5s"
+		}
+	}
+	if s.Build.Context == "" && s.Build.Dockerfile != "" {
+		s.Build.Context = "."
+	}
+	if s.Build.Context != "" && s.Build.Dockerfile == "" {
+		s.Build.Dockerfile = "Dockerfile"
+	}
+	if s.Caddy != nil && s.Caddy.HTTPSRedirect == nil {
+		value := true
+		s.Caddy.HTTPSRedirect = &value
 	}
 }

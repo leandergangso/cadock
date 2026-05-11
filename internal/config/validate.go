@@ -3,115 +3,85 @@ package config
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
-	"strings"
+	"path"
 )
 
-// Validate checks semantic deploy file rules that JSON Schema cannot express well.
-func (file File) Validate() error {
+func (f File) Validate() error {
 	var errs []error
 
-	if file.Name == "" {
+	if f.Name == "" {
 		errs = append(errs, errors.New("name is required"))
 	}
-
-	if len(file.Servers) == 0 {
+	if len(f.Servers) == 0 {
 		errs = append(errs, errors.New("servers is required"))
 	}
-
-	if len(file.Services) == 0 {
+	if len(f.Services) == 0 {
 		errs = append(errs, errors.New("services is required"))
 	}
 
-	for serverName, server := range file.Servers {
+	for serverName, server := range f.Servers {
 		if len(server.Hosts) == 0 {
 			errs = append(errs, fmt.Errorf("servers.%s.hosts is required", serverName))
 		}
 	}
-
-	for serviceName, service := range file.Services {
+	for serviceName, service := range f.Services {
 		if service.Image == "" {
 			errs = append(errs, fmt.Errorf("services.%s.image is required", serviceName))
 		}
-
 		if len(service.Hosts) == 0 {
 			errs = append(errs, fmt.Errorf("services.%s.hosts is required", serviceName))
 		}
-
 		for _, group := range service.Hosts {
-			_, ok := file.Servers[group]
+			_, ok := f.Servers[group]
 			if !ok {
 				errs = append(errs, fmt.Errorf("services.%s.hosts references unknown server group %q", serviceName, group))
 			}
 		}
-
 		if service.Caddy != nil {
 			if len(service.Caddy.Domains) == 0 {
 				errs = append(errs, fmt.Errorf("services.%s.caddy.domains is required when caddy is configured", serviceName))
 			}
-
-			if service.Port == 0 {
-				errs = append(errs, fmt.Errorf("services.%s.port is required when caddy is configured", serviceName))
+			if len(service.Ports) == 0 {
+				errs = append(errs, fmt.Errorf("services.%s.ports is required when caddy is configured", serviceName))
 			}
 		}
-
 		if service.Healthcheck != nil && service.Healthcheck.Path == "" {
 			errs = append(errs, fmt.Errorf("services.%s.healthcheck.path is required when healthcheck is configured", serviceName))
 		}
-
-		for _, volume := range service.Volumes {
-			err := validateVolume(volume)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("services.%s.volumes: %w", serviceName, err))
+		for i, volume := range service.Volumes {
+			if volume.Target == "" {
+				errs = append(errs, fmt.Errorf("accessories.%s.volumes.%d.target is required when volume is configured", i, serviceName))
+				continue
+			}
+			if !path.IsAbs(volume.Target) {
+				errs = append(errs, fmt.Errorf("services.%s.volumes.%d.target is not an absolute path", i, serviceName))
 			}
 		}
 	}
 
-	for accessoryName, accessory := range file.Accessories {
+	for accessoryName, accessory := range f.Accessories {
 		if accessory.Image == "" {
 			errs = append(errs, fmt.Errorf("accessories.%s.image is required", accessoryName))
 		}
-
 		if len(accessory.Hosts) == 0 {
 			errs = append(errs, fmt.Errorf("accessories.%s.hosts is required", accessoryName))
 		}
-
 		for _, group := range accessory.Hosts {
-			_, ok := file.Servers[group]
+			_, ok := f.Servers[group]
 			if !ok {
 				errs = append(errs, fmt.Errorf("accessories.%s.hosts references unknown server group %q", accessoryName, group))
 			}
 		}
-
-		for _, volume := range accessory.Volumes {
-			err := validateVolume(volume)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("accessories.%s.volumes: %w", accessoryName, err))
+		for i, volume := range accessory.Volumes {
+			if volume.Target == "" {
+				errs = append(errs, fmt.Errorf("accessories.%s.volumes.%d.target is required when volume is configured", i, accessoryName))
+				continue
+			}
+			if !path.IsAbs(volume.Target) {
+				errs = append(errs, fmt.Errorf("accessories.%s.volumes.%d.target is not an absolute path", i, accessoryName))
 			}
 		}
 	}
 
 	return errors.Join(errs...)
-}
-
-func validateVolume(volume string) error {
-	parts := strings.Split(volume, ":")
-	if len(parts) < 2 {
-		return fmt.Errorf("invalid volume %q", volume)
-	}
-
-	source := parts[0]
-	if source == "" {
-		return fmt.Errorf("invalid volume %q", volume)
-	}
-
-	if strings.HasPrefix(source, ".") || strings.HasPrefix(source, "./") || strings.HasPrefix(source, "../") {
-		return fmt.Errorf("relative host paths are not supported: %q", source)
-	}
-
-	if strings.Contains(source, "/") && !filepath.IsAbs(source) {
-		return fmt.Errorf("host paths must be absolute: %q", source)
-	}
-
-	return nil
 }
