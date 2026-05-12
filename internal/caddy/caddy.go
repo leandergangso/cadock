@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/leandergangso/cadock/internal/run"
-	"modernc.org/opt"
 )
 
 // Caddy wraps the local Caddy Admin API on a host.
@@ -48,10 +47,10 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec, opts ...run.Opti
 		return err
 	}
 	url := c.AdminURL + "/id/" + spec.RouteID
-	// curl -sS --fail-with-body -X METHOD ...
+	// NOTE: curl -sS --fail-with-body -X METHOD ...
 	script := fmt.Sprintf("curl -fsS -X PUT %s -H 'Content-Type: application/json' --data-binary @-", url)
 	script = run.PipePayload(body, script)
-	_, err = c.runner.Run(ctx, script, opts...)
+	_, err = c.runner.Run(ctx, "caddy ensure route", script, opts...)
 	return err
 }
 
@@ -64,7 +63,7 @@ func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream strin
 	url := c.AdminURL + "/id/" + proxyID + "/upstreams"
 	script := fmt.Sprintf("curl -fsS -X PATCH %s -H 'Content-Type: application/json' --data-binary @-", url)
 	script = run.PipePayload(body, script)
-	_, err = c.runner.Run(ctx, script, opts...)
+	_, err = c.runner.Run(ctx, "caddy patch upstream", script, opts...)
 	return err
 }
 
@@ -72,7 +71,7 @@ func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream strin
 func (c Caddy) Status(ctx context.Context, opts ...run.Option) error {
 	url := c.AdminURL + "/config/"
 	script := fmt.Sprintf("curl -fsS %s >/dev/null", url)
-	_, err := c.runner.Run(ctx, script, opts...)
+	_, err := c.runner.Run(ctx, "caddy status", script, opts...)
 	return err
 }
 
@@ -142,6 +141,6 @@ caddy version >/dev/null
 curl -fsS http://127.0.0.1:2019/config/ >/dev/null
 `
 
-	_, err := c.runner.Run(ctx, script, opts...)
+	_, err := c.runner.Run(ctx, "caddy ensure installed", script, opts...)
 	return err
 }

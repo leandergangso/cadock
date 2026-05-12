@@ -3,53 +3,53 @@ package workflow
 import (
 	"context"
 	"fmt"
+	"slices"
 
+	"github.com/leandergangso/cadock/internal/caddy"
 	"github.com/leandergangso/cadock/internal/config"
+	"github.com/leandergangso/cadock/internal/docker"
 	"github.com/leandergangso/cadock/internal/run"
 	"github.com/leandergangso/cadock/internal/system"
-	"github.com/leandergangso/cadock/internal/ui"
 )
 
 func (w workflow) BootstrapDeploy(ctx context.Context, configPath string) error {
 	var err error
-	var configFile config.File
-	var step *ui.Step
 
-	//localExec := run.Local{}
-	//localSys := system.New(localExec)
+	localExec := run.Local{}
+	localSys := system.New(localExec)
 
 	w.reporter.Start("Bootstrapping VPS for deployment")
 	w.reporter.Section("Locally")
 
-	step = w.reporter.Step("Load config file")
-	configFile, err = config.Load(configPath)
+	step := w.reporter.Step("Load config file")
+	configFile, err := config.Load(configPath)
 	if err != nil {
 		return step.Failed(err)
 	}
 	step.Info("config file loaded: %s", configPath)
 	step.Success()
 
-	_ = configFile
-
-	// ensure ssh on client
-	step = w.reporter.Step("Check client dependencies")
-	//err = localSys.Require(ctx, []string{"ssh"}, run.WithOutput(step.Output))
-	//if err != nil {
-	//	return step.Failed(err)
-	//}
+	step = w.reporter.Step("Check SSH client")
+	err = localSys.Require(ctx, []string{"ssh"}, run.WithOutput(step.Output))
+	if err != nil {
+		return step.Failed(err)
+	}
 	step.Success()
 
-	for name, server := range configFile.Servers {
+	for _, server := range configFile.Servers {
 		for _, host := range server.Hosts {
-			w.reporter.Section("Bootstrap %s on %s", name, host)
+			w.reporter.Section("Bootstrap server %q", host)
 
-			sshExec := run.SSH{Host: host}
+			sshExec := run.SSH{
+				Host: host,
+				User: server.User,
+				Port: server.Port,
+			}
 			sshSys := system.New(sshExec)
-			//sshDocker := docker.New(sshExec)
-			//sshCaddy := caddy.New(sshExec)
+			sshCaddy := caddy.New(sshExec)
+			sshDocker := docker.New(sshExec)
 
 			step = w.reporter.Step("Check system requirements")
-
 			isRoot, err := sshSys.IsRoot(ctx)
 			if err != nil {
 				return step.Failed(err)
@@ -67,7 +67,7 @@ func (w workflow) BootstrapDeploy(ctx context.Context, configPath string) error 
 			if err != nil {
 				return step.Failed(err)
 			}
-			if distroID != "debian" || distroID != "ubuntu" {
+			if !slices.Contains([]string{"debian", "ubuntu"}, distroID) {
 				return step.Failed(fmt.Errorf("%s is used, but only Debian and Ubuntu is supported", distroID))
 			}
 
@@ -76,7 +76,7 @@ func (w workflow) BootstrapDeploy(ctx context.Context, configPath string) error 
 				return step.Failed(err)
 			}
 			if initSys != "systemd" {
-				return step.Failed(fmt.Errorf("systemd is required, but not used"))
+				return step.Failed(fmt.Errorf("systemd is required, but using: %s", initSys))
 			}
 
 			ok, err := sshSys.CanSudoWithoutPassword(ctx)
@@ -98,18 +98,18 @@ Fix one of these:
 			}
 			step.Success()
 
-			step = w.reporter.Step("Ensure Docker on remote")
-			//err = sshDocker.EnsureInstalled(ctx, run.WithOutput(step.Output))
-			//if err != nil {
-			//	return step.Failed(err)
-			//}
+			step = w.reporter.Step("Ensure Caddy on remote")
+			err = sshCaddy.EnsureInstalled(ctx, run.WithOutput(step.Output))
+			if err != nil {
+				return step.Failed(err)
+			}
 			step.Success()
 
-			step = w.reporter.Step("Ensure Caddy on remote")
-			//err = sshCaddy.EnsureInstalled(ctx, run.WithOutput(step.Output))
-			//if err != nil {
-			//	return step.Failed(err)
-			//}
+			step = w.reporter.Step("Ensure Docker on remote")
+			err = sshDocker.EnsureInstalled(ctx, run.WithOutput(step.Output))
+			if err != nil {
+				return step.Failed(err)
+			}
 			step.Success()
 		}
 	}

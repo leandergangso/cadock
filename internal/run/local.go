@@ -11,7 +11,7 @@ import (
 type Local struct{}
 
 // Run executes a script locally with bash by default.
-func (l Local) Run(ctx context.Context, script string, opts ...Option) (Result, error) {
+func (l Local) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
 	var result Result
 
 	cmdCtx := newContext(opts...)
@@ -61,10 +61,6 @@ func (l Local) Run(ctx context.Context, script string, opts ...Option) (Result, 
 	stdoutResult := <-stdoutCh
 	stderrResult := <-stderrCh
 
-	label := cmdCtx.Label
-	if label == "" {
-		label = "unkown"
-	}
 	result = Result{
 		Target:   "local",
 		Label:    label,

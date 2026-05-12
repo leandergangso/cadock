@@ -45,7 +45,6 @@ func (s *Step) Output(line string) {
 
 func (s *Step) Info(format string, args ...any) {
 	s.Output(fmt.Sprintf(format, args...))
-	time.Sleep(time.Second)
 }
 
 func (s *Step) Warn(format string, args ...any) {
@@ -54,7 +53,7 @@ func (s *Step) Warn(format string, args ...any) {
 	s.warnings = append(s.warnings, message)
 	s.mu.Unlock()
 	s.Output(s.reporter.styles.Warning.Render("warn:") + " " + message)
-	time.Sleep(time.Second * 2)
+	time.Sleep(time.Second)
 }
 
 func (s *Step) Success() {
@@ -92,13 +91,12 @@ func (s *Step) Failed(err error) error {
 	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.styles.Failure.Render(iconFailure), s.name, s.reporter.styles.Muted.Render(formatDuration(duration)))
 	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.styles.Failure.Render("  error:"), err)
 	if !s.reporter.verbose && len(s.logs) > 0 {
-		fmt.Fprintln(s.reporter.out)
 		fmt.Fprintln(s.reporter.out, s.reporter.styles.Output.Bold(true).Render("last output:"))
 		for _, line := range s.logs {
 			fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.styles.Muted.Render(iconLog), s.reporter.styles.Output.Render(line))
 		}
+		fmt.Fprintln(s.reporter.out)
 	}
-	fmt.Fprintln(s.reporter.out)
 	return &ReporterError{
 		Err:  err,
 		Code: 1,

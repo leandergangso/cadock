@@ -47,7 +47,7 @@ func NewReporter(out io.Writer, opts ReporterOptions) *Reporter {
 	}
 	logLines := opts.LogLines
 	if logLines <= 0 {
-		logLines = 8
+		logLines = 9
 	}
 	colors := newReporterColor(opts.NoColor)
 	styles := newReporterStyles(colors)

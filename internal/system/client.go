@@ -24,7 +24,7 @@ func (s System) Require(ctx context.Context, commands []string, opts ...run.Opti
 		}
 
 		script := fmt.Sprintf("command -v %s >/dev/null", command)
-		_, err := s.runner.Run(ctx, script)
+		_, err := s.runner.Run(ctx, "system require", script)
 		if err != nil {
 			missing = append(missing, command)
 		}

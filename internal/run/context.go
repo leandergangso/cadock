@@ -9,7 +9,6 @@ type Option func(*commandCtx)
 
 type commandCtx struct {
 	Timeout time.Duration
-	Label   string
 	Stdout  OutputFn
 	Stderr  OutputFn
 }
@@ -20,12 +19,6 @@ func newContext(opts ...Option) commandCtx {
 		opt(&ctx)
 	}
 	return ctx
-}
-
-func WithLabel(label string) Option {
-	return func(ctx *commandCtx) {
-		ctx.Label = label
-	}
 }
 
 func WithTimeout(timeout time.Duration) Option {

@@ -11,15 +11,19 @@ import (
 
 type SSH struct {
 	Host string
+	User string
 	Port int
 }
 
-// Run executes a script on the SSH host.
-func (ssh SSH) Run(ctx context.Context, script string, opts ...Option) (Result, error) {
+func (ssh SSH) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
 	var result Result
 
-	if ssh.Host == "" {
+	host := ssh.Host
+	if host == "" {
 		return result, fmt.Errorf("missing host")
+	}
+	if ssh.User != "" {
+		host = ssh.User + "@" + ssh.Host
 	}
 	if ssh.Port == 0 {
 		ssh.Port = 22
@@ -44,7 +48,7 @@ func (ssh SSH) Run(ctx context.Context, script string, opts ...Option) (Result, 
 		"-o", "BatchMode=yes",
 		"-o", "ConnectTimeout=10",
 		"-p", strconv.Itoa(ssh.Port),
-		ssh.Host,
+		host,
 		"bash", "-s",
 	)
 	cmd.Stdin = strings.NewReader(script)
@@ -79,10 +83,6 @@ func (ssh SSH) Run(ctx context.Context, script string, opts ...Option) (Result, 
 	stdoutResult := <-stdoutCh
 	stderrResult := <-stderrCh
 
-	label := cmdCtx.Label
-	if label == "" {
-		label = "unkown"
-	}
 	result = Result{
 		Target:   ssh.Host,
 		Label:    label,

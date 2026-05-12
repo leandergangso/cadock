@@ -22,7 +22,7 @@ fi
 
 docker version >/dev/null
 `
-	_, err := runner.Run(ctx, script, opts...)
+	_, err := runner.Run(ctx, "bootstrap docker", script, opts...)
 	return err
 }
 
@@ -47,6 +47,6 @@ sudo systemctl disable --now caddy >/dev/null 2>&1 || true
 sudo systemctl enable --now caddy-api
 curl -fsS http://127.0.0.1:2019/config/ >/dev/null
 `
-	_, err := runner.Run(ctx, script, opts...)
+	_, err := runner.Run(ctx, "bootstrap caddy", script, opts...)
 	return err
 }

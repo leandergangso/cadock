@@ -26,6 +26,13 @@ type ExitError struct {
 
 // Error returns a human-readable command failure message.
 func (e *ExitError) Error() string {
+	if e.Result.ExitCode == 255 {
+		msg := e.Result.Stderr
+		if msg == "" {
+			msg = e.Err.Error()
+		}
+		return msg
+	}
 	if e.Result.Target != "" {
 		return fmt.Sprintf("command %q failed on %s with exit code %d", e.Result.Label, e.Result.Target, e.Result.ExitCode)
 	}

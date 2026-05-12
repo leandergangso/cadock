@@ -3,12 +3,11 @@ package system
 import (
 	"context"
 	"strconv"
-
-	"github.com/leandergangso/cadock/internal/run"
+	"strings"
 )
 
 func (s System) CanSudoWithoutPassword(ctx context.Context) (bool, error) {
-	res, err := s.runner.Run(ctx, `sudo -n /usr/bin/docker ps >/dev/null`)
+	res, err := s.runner.Run(ctx, "system sudo without password", `sudo -n true ps >/dev/null`)
 	if err != nil {
 		return false, err
 	}
@@ -16,11 +15,11 @@ func (s System) CanSudoWithoutPassword(ctx context.Context) (bool, error) {
 }
 
 func (s System) Whoami(ctx context.Context) (string, error) {
-	res, err := s.runner.Run(ctx, "whoami")
+	res, err := s.runner.Run(ctx, "system whoami", "whoami")
 	if err != nil {
 		return "", err
 	}
-	return res.Stdout, nil
+	return strings.TrimSpace(res.Stdout), nil
 }
 
 func (s System) IsRoot(ctx context.Context) (bool, error) {
@@ -30,11 +29,11 @@ if [ "$(id -u)" -eq 0 ]; then
 fi
 echo "false"
 `
-	res, err := s.runner.Run(ctx, script)
+	res, err := s.runner.Run(ctx, "system is root", script)
 	if err != nil {
 		return false, err
 	}
-	return res.Stdout == "true", nil
+	return strings.TrimSpace(res.Stdout) == "true", nil
 }
 
 func (s System) DistroID(ctx context.Context) (string, error) {
@@ -46,27 +45,28 @@ else
 	echo "Unknown distro"
 fi
 `
-	res, err := s.runner.Run(ctx, script, run.WithLabel("distry ID"))
+	res, err := s.runner.Run(ctx, "system distro ID", script)
 	if err != nil {
 		return "", err
 	}
-	return res.Stdout, nil
+	return strings.TrimSpace(res.Stdout), nil
 }
 
 func (s System) InitSystem(ctx context.Context) (string, error) {
-	res, err := s.runner.Run(ctx, `ps -p 1 -o comm=`)
+	res, err := s.runner.Run(ctx, "system init system", `ps -p 1 -o comm=`)
 	if err != nil {
 		return "", err
 	}
-	return res.Stdout, nil
+	return strings.TrimSpace(res.Stdout), nil
 }
 
 func (s System) DiskUsagePercentage(ctx context.Context) (int, error) {
-	res, err := s.runner.Run(ctx, `df -h / | awk 'NR==2 {print $5}'`)
+	res, err := s.runner.Run(ctx, "system disk usage", `df -h / | awk 'NR==2 {print $5}'`)
 	if err != nil {
 		return 0, err
 	}
-	usage, err := strconv.Atoi(res.Stdout[:len(res.Stdout)-1])
+	out := strings.TrimSpace(res.Stdout)
+	usage, err := strconv.Atoi(out[:len(out)-1])
 	if err != nil {
 		return 0, err
 	}
@@ -74,11 +74,12 @@ func (s System) DiskUsagePercentage(ctx context.Context) (int, error) {
 }
 
 func (s System) MemUsagePercentage(ctx context.Context) (int, error) {
-	res, err := s.runner.Run(ctx, `free | awk '/Mem:/ {printf "%.0f%%\n", ($2-$7)/$2 * 100}'`)
+	res, err := s.runner.Run(ctx, "system mem usage", `free | awk '/Mem:/ {printf "%.0f%%\n", ($2-$7)/$2 * 100}'`)
 	if err != nil {
 		return 0, err
 	}
-	usage, err := strconv.Atoi(res.Stdout[:len(res.Stdout)-1])
+	out := strings.TrimSpace(res.Stdout)
+	usage, err := strconv.Atoi(out[:len(out)-1])
 	if err != nil {
 		return 0, err
 	}

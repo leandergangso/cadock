@@ -114,8 +114,8 @@ func Deploy(
 	step.Success()
 
 	for serviceName, service := range deployFile.Services {
-		for hostName, host := range service.Hosts {
-			step = reporter.Step("[%s] Deploying %s", hostName, serviceName)
+		for _, host := range service.Hosts {
+			step = reporter.Step("[%s] Deploying %s", host, serviceName)
 			var remoteExec = run.SSH{
 				Host: host,
 				Port: service.Ports[0].Target, // FIX:
