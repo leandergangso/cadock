@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+IMAGE="${IMAGE:-images:debian/12}"
+VM="${VM:-vps-$(date +%s)}"
+CPU="${CPU:-2}"
+MEMORY="${MEMORY:-4GiB}"
+DISK="${DISK:-40GiB}"
+
+start_vm() {
+    [[ -f ~/.ssh/id_ed25519.pub ]] || ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519
+
+    PUBKEY="$(cat ~/.ssh/id_ed25519.pub)"
+    CLOUD="$(mktemp)"
+
+    cat >"$CLOUD" <<EOF
+#cloud-config
+disable_root: false
+ssh_pwauth: false
+
+write_files:
+  - path: /root/.ssh/authorized_keys
+    owner: root:root
+    permissions: '0600'
+    content: |
+      $PUBKEY
+  - path: /etc/ssh/sshd_config.d/99-root.conf
+    owner: root:root
+    permissions: '0644'
+    content: |
+      PermitRootLogin prohibit-password
+      PasswordAuthentication no
+      PubkeyAuthentication yes
+
+package_update: true
+packages:
+  - openssh-server
+  - curl
+  - git
+  - vim
+  - ca-certificates
+
+runcmd:
+  - chmod 700 /root/.ssh
+  - systemctl enable --now ssh || systemctl enable --now sshd
+EOF
+
+    incus launch "$IMAGE" "$VM" \
+        --vm \
+        --ephemeral \
+        -c limits.cpu="$CPU" \
+        -c limits.memory="$MEMORY" \
+        -d root,size="$DISK" \
+        -c cloud-init.user-data="$(cat "$CLOUD")"
+
+    rm -f "$CLOUD"
+
+    for _ in {1..60}; do
+        IP="$(incus list "$VM" -c 4 --format csv | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | head -n1 || true)"
+        [[ -n "${IP:-}" ]] && break
+        sleep 2
+    done
+
+    echo
+    echo "VM:    $VM"
+    echo "Image: $IMAGE"
+    echo
+    echo "Shell:"
+    echo "  incus shell $VM"
+    echo
+    echo "SSH:"
+    echo "  ssh root@${IP:-NO_IP_YET}"
+}
+
+stop_vm() {
+    incus list -c n --format csv | grep '^vps-' | xargs -r -n1 incus stop --force
+    echo "done"
+}
+
+prune_vm() {
+    incus list -c n --format csv | grep '^vps-' | xargs -r -n1 incus delete --force
+    incus image list -c f --format csv | xargs -r -n1 incus image delete
+    echo "done"
+}
+
+show_menu() {
+    echo "Incus dev"
+    echo
+    echo "1) Start ephemeral VM"
+    echo "2) Stop dev VMs"
+    echo "3) Delete dev VMs + prune local images"
+    echo
+    read -rp "Choose: " choice
+
+    case "$choice" in
+    1) start_vm ;;
+    2) stop_vm ;;
+    3) prune_vm ;;
+    *)
+        echo "Invalid choice"
+        exit 1
+        ;;
+    esac
+}
+
+case "${1:-menu}" in
+1 | start)
+    start_vm
+    ;;
+2 | stop)
+    stop_vms
+    ;;
+3 | prune | delete)
+    prune_vms_and_images
+    ;;
+menu)
+    show_menu
+    ;;
+*)
+    echo "Usage: $0 [start|stop|prune|1|2|3]"
+    exit 1
+    ;;
+esac
