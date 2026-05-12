@@ -20,24 +20,14 @@ func newBootstrapCmd(global *globalFlags) *cobra.Command {
 }
 
 func newBootstrapDeployCmd(global *globalFlags) *cobra.Command {
-	var flags struct {
-		Host  string
-		Group string
-		Caddy string
-	}
-
 	cmd := &cobra.Command{
 		Use:   "deploy",
 		Short: "Prepare existing hosts for Cadock deployments",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return workflow.BootstrapDeploy(cmd.Context(), global.ConfigPath, flags.Host, flags.Group, flags.Caddy)
+			reporter := newReporter(cmd, global)
+			return workflow.New(reporter).BootstrapDeploy(cmd.Context(), global.ConfigPath)
 		},
 	}
-
-	//cmd.Flags().StringVar(&flags.Host, "host", "", "limit to one SSH host")
-	//cmd.Flags().StringVar(&flags.Group, "group", "", "limit to one server group")
-	//cmd.Flags().StringVar(&flags.Caddy, "caddy", "auto", "install Caddy: auto, true, or false")
-
 	return cmd
 }
 

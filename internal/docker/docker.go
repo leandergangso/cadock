@@ -31,7 +31,7 @@ type ContainerSpec struct {
 	Command    []string
 	Env        map[string]string
 	EnvFile    string
-	Volumes    []config.Volume
+	Volumes    []*config.Volume
 	Labels     map[string]string
 }
 
@@ -123,7 +123,7 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec, opts ...run.Opti
 		args = append(args, "--label", key+"="+value)
 	}
 	for _, volume := range spec.Volumes {
-		args = append(args, "--volume", volume)
+		args = append(args, "--volume", volume.Target) // FIX:
 	}
 	for _, entry := range spec.Entrypoint {
 		// FIX: is this right?

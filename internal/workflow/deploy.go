@@ -105,14 +105,37 @@ func Deploy(
 
 	step = reporter.Step("Deploy to hosts")
 	for name, service := range deployFile.Services {
+		// NOTE: prefer doing one task one all hosts rather than completing one host at a time
+
+		//for _, host := range service.Hosts {
+			//w.reporter.Section("Preflight check %s on %s", name, host)
+			// check sudo access and such on all hosts before doing any work
+		//}
 		for _, host := range service.Hosts {
 			step.Info("deploy to host: %s", host)
 			var remoteExec = run.SSH{
 				Host: host,
-				Port: service.Port,
+				Port: service.Ports[0].Target, // FIX:
 			}
 			remoteDocker := docker.New(remoteExec)
 			remoteCaddy := caddy.New(remoteExec)
+
+
+			//diskUsage, err := sshSys.DiskUsagePercentage(ctx)
+			//if err != nil {
+			//	return step.Failed(err)
+			//}
+			//if diskUsage > 80 {
+			//	step.Warn("disk usage is at %d%", diskUsage)
+			//}
+
+			//memUsage, err := sshSys.MemUsagePercentage(ctx)
+			//if err != nil {
+			//	return step.Failed(err)
+			//}
+			//if memUsage > 80 {
+			//	step.Warn("mem usage is at %d%", diskUsage)
+			//}
 
 			image := config.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
 			err = remoteDocker.Pull(ctx, image, run.WithOutput(step.Output))
@@ -129,7 +152,7 @@ func Deploy(
 				Name:       name,
 				Image:      image,
 				Network:    networkName,
-				Port:       service.Port,
+				Port:       service.Ports[0].Target, // FIX:
 				Entrypoint: service.Entrypoint,
 				Command:    service.Command,
 				Env:        service.Env, // FIX: resolve from envfile, env

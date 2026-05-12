@@ -17,16 +17,6 @@ tasks:
     cmds:
       - echo TODO
 
-  dev:
-    desc: Run cadock
-    cmds:
-      - go run ./cmd/cli {{.CLI_ARGS}}
-
-  schema:
-    desc: Generate JSON Schema
-    cmds:
-      - go run ./cmd/cli config schema
-
   test:
     desc: Run tests
     cmds:
@@ -35,7 +25,7 @@ tasks:
   check:
     desc: Check for any issues and apply fixes
     cmds:
+      - gofmt -w .
       - go mod tidy
       - go vet ./...
       - go fix ./...
-      - gofmt -w .

@@ -19,7 +19,7 @@ func main() {
 	root := cmd.NewRootCmd()
 	err := root.ExecuteContext(ctx)
 	if err != nil {
-		uiErr, ok := errors.AsType[*ui.ReportedError](err)
+		uiErr, ok := errors.AsType[*ui.ReporterError](err)
 		if ok {
 			os.Exit(uiErr.ExitCode())
 		}

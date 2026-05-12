@@ -2,86 +2,118 @@ package workflow
 
 import (
 	"context"
-	"slices"
+	"fmt"
 
 	"github.com/leandergangso/cadock/internal/config"
+	"github.com/leandergangso/cadock/internal/run"
+	"github.com/leandergangso/cadock/internal/system"
+	"github.com/leandergangso/cadock/internal/ui"
 )
 
-// BootstrapDeploy prepares hosts for Cadock deployments.
-func BootstrapDeploy(ctx context.Context, filePath string, hostLimit string, groupLimit string, caddyMode string) error {
-	//var file deploy.File
+func (w workflow) BootstrapDeploy(ctx context.Context, configPath string) error {
+	var err error
+	var configFile config.File
+	var step *ui.Step
 
-	//p.Add(plan.Step("read-deploy", "Read deploy.yaml", func(ctx plan.Context) error {
-	//	loaded, err := deploy.Load(filePath)
-	//	if err != nil {
-	//		return err
-	//	}
+	//localExec := run.Local{}
+	//localSys := system.New(localExec)
 
-	//	file = loaded
-	//	return nil
-	//}))
+	w.reporter.Start("Bootstrapping VPS for deployment")
+	w.reporter.Section("Locally")
 
-	//p.Add(plan.Step("bootstrap-hosts", "Bootstrap hosts", func(ctx plan.Context) error {
-	//	for groupName, group := range file.Servers {
-	//		if groupLimit != "" && groupName != groupLimit {
-	//			continue
-	//		}
+	step = w.reporter.Step("Load config file")
+	configFile, err = config.Load(configPath)
+	if err != nil {
+		return step.Failed(err)
+	}
+	step.Info("config file loaded: %s", configPath)
+	step.Success()
 
-	//		for _, hostName := range group.Hosts {
-	//			if hostLimit != "" && hostName != hostLimit {
-	//				continue
-	//			}
+	_ = configFile
 
-	//			//sshExec := run.SSH{Host: run.Host{Name: hostName, Host: hostName, User: group.User, Port: group.Port}}
-	//			sshExec := run.SSH{Host: hostLimit}
-
-	//			ctx.Output("bootstrap docker on " + hostName)
-	//			err := system.BootstrapDocker(ctx.Context(), sshExec, run.WithOutput(ctx.Output), run.WithErrorOutput(ctx.Output))
-	//			if err != nil {
-	//				return err
-	//			}
-
-	//			installCaddy := shouldInstallCaddy(file, groupName, caddyMode)
-	//			if installCaddy {
-	//				ctx.Output("bootstrap caddy on " + hostName)
-	//				err = system.BootstrapCaddy(ctx.Context(), sshExec, run.WithOutput(ctx.Output), run.WithErrorOutput(ctx.Output))
-	//				if err != nil {
-	//					return err
-	//				}
-	//			}
-	//		}
-	//	}
-	//	return nil
-	//}))
-
-	//if caddyMode != "auto" && caddyMode != "true" && caddyMode != "false" {
-	//	return fmt.Errorf("invalid --caddy value %q", caddyMode)
+	// ensure ssh on client
+	step = w.reporter.Step("Check client dependencies")
+	//err = localSys.Require(ctx, []string{"ssh"}, run.WithOutput(step.Output))
+	//if err != nil {
+	//	return step.Failed(err)
 	//}
+	step.Success()
 
-	//executor := plan.NewExecutor(reporter)
-	//_, err := executor.Execute(ctx, p)
-	//return err
+	for name, server := range configFile.Servers {
+		for _, host := range server.Hosts {
+			w.reporter.Section("Bootstrap %s on %s", name, host)
+
+			sshExec := run.SSH{Host: host}
+			sshSys := system.New(sshExec)
+			//sshDocker := docker.New(sshExec)
+			//sshCaddy := caddy.New(sshExec)
+
+			step = w.reporter.Step("Check system requirements")
+
+			isRoot, err := sshSys.IsRoot(ctx)
+			if err != nil {
+				return step.Failed(err)
+			}
+			if isRoot {
+				step.Warn("using root user, we highly recommend to use another user")
+			}
+
+			whoami, err := sshSys.Whoami(ctx)
+			if err != nil {
+				return step.Failed(err)
+			}
+
+			distroID, err := sshSys.DistroID(ctx)
+			if err != nil {
+				return step.Failed(err)
+			}
+			if distroID != "debian" || distroID != "ubuntu" {
+				return step.Failed(fmt.Errorf("%s is used, but only Debian and Ubuntu is supported", distroID))
+			}
+
+			initSys, err := sshSys.InitSystem(ctx)
+			if err != nil {
+				return step.Failed(err)
+			}
+			if initSys != "systemd" {
+				return step.Failed(fmt.Errorf("systemd is required, but not used"))
+			}
+
+			ok, err := sshSys.CanSudoWithoutPassword(ctx)
+			if err != nil {
+				return step.Failed(err)
+			}
+			if !ok {
+				errMsg := `user %q missing sudo access or requires password on host %q
+
+Fix one of these:
+
+  1. Allow passwordless sudo:
+     > sudo visudo -f /etc/sudoers.d/cadock
+
+	 %s ALL=(root) NOPASSWD: /usr/bin/docker, /usr/bin/systemctl, /usr/bin/apt-get, /usr/bin/install, /usr/bin/mkdir, /usr/bin/chown, /usr/bin/chmod, /usr/bin/curl, /usr/bin/tee
+
+  2. Connect as another SSH user`
+				return step.Failed(fmt.Errorf(errMsg, whoami, host, whoami))
+			}
+			step.Success()
+
+			step = w.reporter.Step("Ensure Docker on remote")
+			//err = sshDocker.EnsureInstalled(ctx, run.WithOutput(step.Output))
+			//if err != nil {
+			//	return step.Failed(err)
+			//}
+			step.Success()
+
+			step = w.reporter.Step("Ensure Caddy on remote")
+			//err = sshCaddy.EnsureInstalled(ctx, run.WithOutput(step.Output))
+			//if err != nil {
+			//	return step.Failed(err)
+			//}
+			step.Success()
+		}
+	}
+
+	w.reporter.Success("Successfully bootstrapped VPS")
 	return nil
-}
-
-func shouldInstallCaddy(file config.File, groupName string, mode string) bool {
-	if mode == "true" {
-		return true
-	}
-
-	if mode == "false" {
-		return false
-	}
-
-	for _, service := range file.Services {
-		if service.Caddy == nil {
-			continue
-		}
-
-		if slices.Contains(service.Hosts, groupName) {
-			return true
-		}
-	}
-
-	return false
 }

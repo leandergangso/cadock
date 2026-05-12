@@ -68,9 +68,9 @@ func Rollback(
 	}
 
 	if badHosts > 0 {
-		reporter.Info("Rollback incomplete: %d succeeded, %d failed", len(service.Hosts)-badHosts, badHosts)
+		reporter.Section("Rollback incomplete: %d succeeded, %d failed", len(service.Hosts)-badHosts, badHosts)
 	} else {
-		reporter.Info("Rollback completed")
+		reporter.Section("Rollback completed")
 	}
 
 	return nil
