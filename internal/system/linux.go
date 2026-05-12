@@ -24,15 +24,15 @@ func (s System) Whoami(ctx context.Context) (string, error) {
 func (s System) IsRoot(ctx context.Context) (bool, error) {
 	script := `
 if [ "$(id -u)" -eq 0 ]; then
-	exit 0
+	echo "true"
 fi
-exit 1
+echo "false"
 `
 	res, err := s.runner.Run(ctx, script)
 	if err != nil {
 		return false, err
 	}
-	return res.OK(), nil
+	return res.Stdout == "true", nil
 }
 
 func (s System) DistroID(ctx context.Context) (string, error) {
@@ -44,7 +44,7 @@ else
 	echo "Unknown distro"
 fi
 `
-	res, err := s.runner.Run(ctx, script)
+	res, err := s.runner.Run(ctx, "DistroID", script)
 	if err != nil {
 		return "", err
 	}
