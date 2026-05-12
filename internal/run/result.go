@@ -7,6 +7,7 @@ import (
 // Result is the captured result of a local or SSH command.
 type Result struct {
 	Target   string
+	Label    string
 	Stdout   string
 	Stderr   string
 	ExitCode int
@@ -26,9 +27,9 @@ type ExitError struct {
 // Error returns a human-readable command failure message.
 func (e *ExitError) Error() string {
 	if e.Result.Target != "" {
-		return fmt.Sprintf("command failed on %s with exit code %d", e.Result.Target, e.Result.ExitCode)
+		return fmt.Sprintf("command %q failed on %s with exit code %d", e.Result.Label, e.Result.Target, e.Result.ExitCode)
 	}
-	return fmt.Sprintf("command failed with exit code %d", e.Result.ExitCode)
+	return fmt.Sprintf("command %q failed with exit code %d", e.Result.Label, e.Result.ExitCode)
 }
 
 // Unwrap returns the underlying exec error.

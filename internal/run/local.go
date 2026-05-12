@@ -61,8 +61,13 @@ func (l Local) Run(ctx context.Context, script string, opts ...Option) (Result, 
 	stdoutResult := <-stdoutCh
 	stderrResult := <-stderrCh
 
+	label := cmdCtx.Label
+	if label == "" {
+		label = "unkown"
+	}
 	result = Result{
 		Target:   "local",
+		Label:    label,
 		Stdout:   stdoutResult.text,
 		Stderr:   stderrResult.text,
 		ExitCode: exitCode(waitErr),

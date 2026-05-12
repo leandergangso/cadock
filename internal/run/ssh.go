@@ -79,8 +79,13 @@ func (ssh SSH) Run(ctx context.Context, script string, opts ...Option) (Result, 
 	stdoutResult := <-stdoutCh
 	stderrResult := <-stderrCh
 
+	label := cmdCtx.Label
+	if label == "" {
+		label = "unkown"
+	}
 	result = Result{
 		Target:   ssh.Host,
+		Label:    label,
 		Stdout:   stdoutResult.text,
 		Stderr:   stderrResult.text,
 		ExitCode: exitCode(waitErr),

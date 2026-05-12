@@ -7,6 +7,7 @@ import (
 type StdFunc func(line string)
 
 type Context struct {
+	Label   string
 	Timeout time.Duration
 	Stdout  StdFunc
 	Stderr  StdFunc
@@ -20,6 +21,12 @@ func NewContext(opts ...Option) Context {
 		opt(&ctx)
 	}
 	return ctx
+}
+
+func WithLabel(label string) Option {
+	return func(ctx *Context) {
+		ctx.Label = label
+	}
 }
 
 func WithTimeout(timeout time.Duration) Option {

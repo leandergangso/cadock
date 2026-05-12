@@ -3,6 +3,8 @@ package system
 import (
 	"context"
 	"strconv"
+
+	"github.com/leandergangso/cadock/internal/run"
 )
 
 func (s System) CanSudoWithoutPassword(ctx context.Context) (bool, error) {
@@ -44,7 +46,7 @@ else
 	echo "Unknown distro"
 fi
 `
-	res, err := s.runner.Run(ctx, "DistroID", script)
+	res, err := s.runner.Run(ctx, script, run.WithLabel("distry ID"))
 	if err != nil {
 		return "", err
 	}
