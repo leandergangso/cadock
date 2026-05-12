@@ -25,7 +25,7 @@ func (ssh SSH) Run(ctx context.Context, script string, opts ...Option) (Result, 
 		ssh.Port = 22
 	}
 
-	cmdCtx := NewContext(opts...)
+	cmdCtx := newContext(opts...)
 
 	if cmdCtx.Timeout > 0 {
 		var cancel context.CancelFunc

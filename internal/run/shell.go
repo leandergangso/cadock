@@ -14,7 +14,7 @@ type streamResult struct {
 	err  error
 }
 
-func streamReader(reader io.Reader, output StdFunc) (string, error) {
+func streamReader(reader io.Reader, output OutputFn) (string, error) {
 	var sb strings.Builder
 
 	scanner := bufio.NewScanner(reader)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/leandergangso/cadock/internal/run"
+	"modernc.org/opt"
 )
 
 // Caddy wraps the local Caddy Admin API on a host.
@@ -91,4 +92,56 @@ func (c Caddy) routeJSON(spec RouteSpec) map[string]any {
 			},
 		},
 	}
+}
+
+func (c Caddy) EnsureInstalled(ctx context.Context, opts ...run.Option) error {
+	script := `
+if command -v caddy >/dev/null 2>&1 && caddy version >/dev/null 2>&1; then
+	exit 0
+fi
+
+if [ ! -r /etc/os-release ]; then
+	echo "cannot detect operating system: /etc/os-release not found" >&2
+	exit 1
+fi
+
+. /etc/os-release
+
+case "$ID" in
+	ubuntu|debian)
+		;;
+	*)
+		echo "unsupported operating system for Caddy install: $ID" >&2
+		exit 1
+		;;
+esac
+
+if [ "$(id -u)" -ne 0 ]; then
+	SUDO="sudo"
+else
+	SUDO=""
+fi
+
+$SUDO apt-get update
+$SUDO apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
+
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | $SUDO gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | $SUDO tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+
+$SUDO chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+$SUDO chmod o+r /etc/apt/sources.list.d/caddy-stable.list
+
+$SUDO apt-get update
+$SUDO apt-get install -y caddy
+
+$SUDO systemctl disable --now caddy >/dev/null 2>&1 || true
+$SUDO systemctl enable caddy-api
+$SUDO systemctl restart caddy-api
+
+caddy version >/dev/null
+curl -fsS http://127.0.0.1:2019/config/ >/dev/null
+`
+
+	_, err := c.runner.Run(ctx, script, opts...)
+	return err
 }

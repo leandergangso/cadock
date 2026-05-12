@@ -10,6 +10,7 @@ import (
 	"github.com/leandergangso/cadock/internal/git"
 	"github.com/leandergangso/cadock/internal/run"
 	"github.com/leandergangso/cadock/internal/secret"
+	"github.com/leandergangso/cadock/internal/system"
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
@@ -24,15 +25,28 @@ func Deploy(
 	reporter *ui.Reporter,
 	opts DeployOptions,
 ) error {
-	var deployFile config.File
-
 	var localExec run.Local
 	localDocker := docker.New(localExec)
+	localSys := system.New(localExec)
 	gitClient := git.New()
 
-	var step *ui.Step
+	//err := checkSystemDependencies(ctx, reporter, localSys)
+	//if err != nil {
+	//	return err
+	//}
+	//err = checkGitState(ctx, reporter, gitClient)
+	//if err != nil {
+	//	return err
+	//}
+
+	step := reporter.Step("Check system dependencies")
+	err := localSys.Require(ctx, []string{"git", "ssh", "docker"}, run.WithOutput(step.Output))
+	if err != nil {
+		return step.Failed(err)
+	}
+	step.Success()
+
 	if !opts.Dirty {
-		//step = reporter.Step("Check host state") // include git & deps like docker is instaled
 		step = reporter.Step("Check GIT state")
 		isDirty, err := gitClient.IsDirty(ctx)
 		if err != nil {
@@ -48,6 +62,11 @@ func Deploy(
 	// TODO: check if vps is bootstrapped, if not ask user to do so
 	// bootstrapPlan := BootstrapVPS(...)
 	//step.Success()
+
+	deployFile, err := loadDeployFile(ctx, reporter, opts.ConfigPath)
+	if err != nil {
+		return err
+	}
 
 	step = reporter.Step("Load deploy.yaml")
 	loaded, err := config.Load(opts.ConfigPath)
@@ -73,53 +92,36 @@ func Deploy(
 	}
 	step.Success()
 
-	step = reporter.Step("Build images")
+	step = reporter.Step("Build & push images")
 	for name, service := range deployFile.Services {
-		//if service.Build == nil {
-		//	step.Info("skip " + name + ": no build config")
-		//	continue
-		//}
-		step.Info("build: %s", name)
 		image := config.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
 		spec := docker.BuildSpec{
 			Image:      image,
 			Context:    service.Build.Context,
 			Dockerfile: service.Build.Dockerfile,
 		}
+		step.Info("build: %s", name)
 		err := localDocker.Build(ctx, spec, run.WithOutput(step.Output))
 		if err != nil {
 			return step.Failed(err)
 		}
-	}
-	step.Success()
-
-	step = reporter.Step("Push images")
-	for _, service := range deployFile.Services {
-		image := config.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
-		err := localDocker.Push(ctx, image, run.WithOutput(step.Output))
+		step.Info("push: %s", name)
+		err = localDocker.Push(ctx, image, run.WithOutput(step.Output))
 		if err != nil {
 			return step.Failed(err)
 		}
 	}
 	step.Success()
 
-	step = reporter.Step("Deploy to hosts")
-	for name, service := range deployFile.Services {
-		// NOTE: prefer doing one task one all hosts rather than completing one host at a time
-
-		//for _, host := range service.Hosts {
-			//w.reporter.Section("Preflight check %s on %s", name, host)
-			// check sudo access and such on all hosts before doing any work
-		//}
-		for _, host := range service.Hosts {
-			step.Info("deploy to host: %s", host)
+	for serviceName, service := range deployFile.Services {
+		for hostName, host := range service.Hosts {
+			step = reporter.Step("[%s] Deploying %s", hostName, serviceName)
 			var remoteExec = run.SSH{
 				Host: host,
 				Port: service.Ports[0].Target, // FIX:
 			}
 			remoteDocker := docker.New(remoteExec)
 			remoteCaddy := caddy.New(remoteExec)
-
 
 			//diskUsage, err := sshSys.DiskUsagePercentage(ctx)
 			//if err != nil {
@@ -142,14 +144,14 @@ func Deploy(
 			if err != nil {
 				return step.Failed(err)
 			}
-			networkName := fmt.Sprintf("cadock-%s", name)
+			networkName := fmt.Sprintf("cadock-%s", serviceName)
 			err = remoteDocker.EnsureNetwork(ctx, networkName, run.WithOutput(step.Output))
 			if err != nil {
 				return step.Failed(err)
 			}
 			// NOTE: secrets are currently being left out - add to ENV ?
 			err = remoteDocker.Create(ctx, docker.ContainerSpec{
-				Name:       name,
+				Name:       serviceName,
 				Image:      image,
 				Network:    networkName,
 				Port:       service.Ports[0].Target, // FIX:
@@ -157,21 +159,28 @@ func Deploy(
 				Command:    service.Command,
 				Env:        service.Env, // FIX: resolve from envfile, env
 				// EnvFile: secretTmpFilePath,
-				Volumes: service.Volumes,
+				Volumes: service.Volumes, // FIX:
 				Labels: map[string]string{
-					"cadock-managed": "true",
-					"cadock-port":    "...",
-					"cadock-...":     "...",
+					"cadock.managed":        "true",
+					"cadock.project":        "project",
+					"cadock.service":        "service",
+					"cadock.kind":           "service|accessory",
+					"cadock.release":        "<git-sha-or-tag>",
+					"cadock.config-hash":    "hash",
+					"cadock.role":           "web|worker",
+					"cadock.created-at":     "unix-or-rfc3339",
+					"cadock.container-port": "8080",
+					"cadock.published-port": "49153",
 				},
 			}, run.WithOutput(step.Output))
 			if err != nil {
 				return step.Failed(err)
 			}
-			err = remoteDocker.Start(ctx, name, run.WithOutput(step.Output))
+			err = remoteDocker.Start(ctx, serviceName, run.WithOutput(step.Output))
 			if err != nil {
 				return step.Failed(err)
 			}
-			containerPorts, err := remoteDocker.ContainerHostPorts(ctx, name)
+			containerPorts, err := remoteDocker.ContainerHostPorts(ctx, serviceName)
 			if err != nil {
 				return step.Failed(err)
 			}
@@ -197,9 +206,9 @@ func Deploy(
 			if err != nil {
 				return step.Failed(err)
 			}
+			step.Success()
 		}
 	}
-	step.Success()
 
 	return nil
 }

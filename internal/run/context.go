@@ -4,19 +4,18 @@ import (
 	"time"
 )
 
-type StdFunc func(line string)
+type OutputFn func(line string)
+type Option func(*commandCtx)
 
-type Context struct {
-	Label   string
+type commandCtx struct {
 	Timeout time.Duration
-	Stdout  StdFunc
-	Stderr  StdFunc
+	Label   string
+	Stdout  OutputFn
+	Stderr  OutputFn
 }
 
-type Option func(*Context)
-
-func NewContext(opts ...Option) Context {
-	var ctx Context
+func newContext(opts ...Option) commandCtx {
+	var ctx commandCtx
 	for _, opt := range opts {
 		opt(&ctx)
 	}
@@ -24,19 +23,19 @@ func NewContext(opts ...Option) Context {
 }
 
 func WithLabel(label string) Option {
-	return func(ctx *Context) {
+	return func(ctx *commandCtx) {
 		ctx.Label = label
 	}
 }
 
 func WithTimeout(timeout time.Duration) Option {
-	return func(ctx *Context) {
+	return func(ctx *commandCtx) {
 		ctx.Timeout = timeout
 	}
 }
 
-func WithOutput(output StdFunc) Option {
-	return func(ctx *Context) {
+func WithOutput(output OutputFn) Option {
+	return func(ctx *commandCtx) {
 		ctx.Stdout = output
 		ctx.Stderr = output
 	}

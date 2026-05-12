@@ -14,7 +14,7 @@ type Local struct{}
 func (l Local) Run(ctx context.Context, script string, opts ...Option) (Result, error) {
 	var result Result
 
-	cmdCtx := NewContext(opts...)
+	cmdCtx := newContext(opts...)
 
 	if cmdCtx.Timeout > 0 {
 		var cancel context.CancelFunc
