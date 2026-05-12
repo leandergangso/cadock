@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-IMAGE="${IMAGE:-images:debian/12}"
+IMAGE="${IMAGE:-images:debian/12/cloud}"
 VM="${VM:-vps-$(date +%s)}"
 CPU="${CPU:-2}"
 MEMORY="${MEMORY:-4GiB}"
@@ -55,6 +55,25 @@ EOF
 
     rm -f "$CLOUD"
 
+    echo "Waiting for VM..."
+    until incus exec "$VM" -- true >/dev/null 2>&1; do
+        sleep 2
+    done
+
+    echo "Waiting for cloud-init..."
+    incus exec "$VM" -- cloud-init status --wait || true
+
+    echo "Checking SSH..."
+    incus exec "$VM" -- bash -lc '
+    systemctl restart ssh || systemctl restart sshd || true
+    ss -tlnp | grep ":22"
+' || {
+        echo "SSH is not listening."
+        echo "Use:"
+        echo "  incus shell $VM"
+        exit 1
+    }
+
     for _ in {1..60}; do
         IP="$(incus list "$VM" -c 4 --format csv | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | head -n1 || true)"
         [[ -n "${IP:-}" ]] && break
@@ -83,41 +102,20 @@ prune_vm() {
     echo "done"
 }
 
-show_menu() {
-    echo "Incus dev"
-    echo
-    echo "1) Start ephemeral VM"
-    echo "2) Stop dev VMs"
-    echo "3) Delete dev VMs + prune local images"
-    echo
-    read -rp "Choose: " choice
+echo "Incus dev"
+echo
+echo "1) Start ephemeral VM"
+echo "2) Stop dev VMs"
+echo "3) Delete dev VMs + prune local images"
+echo
+read -rp "Choose: " choice
 
-    case "$choice" in
-    1) start_vm ;;
-    2) stop_vm ;;
-    3) prune_vm ;;
-    *)
-        echo "Invalid choice"
-        exit 1
-        ;;
-    esac
-}
-
-case "${1:-menu}" in
-1 | start)
-    start_vm
-    ;;
-2 | stop)
-    stop_vms
-    ;;
-3 | prune | delete)
-    prune_vms_and_images
-    ;;
-menu)
-    show_menu
-    ;;
+case "$choice" in
+1) start_vm ;;
+2) stop_vm ;;
+3) prune_vm ;;
 *)
-    echo "Usage: $0 [start|stop|prune|1|2|3]"
+    echo "Invalid choice"
     exit 1
     ;;
 esac
