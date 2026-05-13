@@ -44,7 +44,6 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 			return nil
 		},
 	}
-
 	return cmd
 }
 
@@ -52,11 +51,8 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add <key> <value>",
 		Short: "Add or update an encrypted secret",
+		Args:  exactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) != 2 {
-				ui.Warn(cmd, "missing required arguments")
-				return cmd.Usage()
-			}
 			key := args[0]
 			val := args[1]
 			err := secret.Set(global.ConfigPath, key, val)

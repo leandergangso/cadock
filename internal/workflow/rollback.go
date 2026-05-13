@@ -11,22 +11,17 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
-func Rollback(
-	ctx context.Context,
-	reporter *ui.Reporter,
-	configFilePath string,
-	serviceName string,
-) error {
+func (w workflow) Rollback(ctx context.Context, configPath string, serviceName string) error {
 	var deployFile config.File
 
 	var step *ui.Step
-	step = reporter.Step("Load deploy.yaml")
-	loaded, err := config.Load(configFilePath)
+	step = w.reporter.Step("Load deploy.yaml")
+	loaded, err := config.Load(configPath)
 	if err != nil {
 		return step.Failed(err)
 	}
 	deployFile = loaded
-	step.Info("loaded %s", configFilePath)
+	step.Info("loaded %s", configPath)
 	err = deployFile.Validate()
 	if err != nil {
 		return step.Failed(err)
@@ -43,8 +38,8 @@ func Rollback(
 		remoteDocker := docker.New(remoteExec)
 		remoteCaddy := caddy.New(remoteExec)
 
-		step = reporter.Step("[%s] Registry login", host)
-		password, err := secret.Get(configFilePath, deployFile.Registry.Password)
+		step = w.reporter.Step("[%s] Registry login", host)
+		password, err := secret.Get(configPath, deployFile.Registry.Password)
 		if err != nil {
 			return step.Failed(err)
 		}
@@ -54,11 +49,11 @@ func Rollback(
 		}
 		step.Success()
 
-		step = reporter.Step("[%s] Start container", host)
+		step = w.reporter.Step("[%s] Start container", host)
 		// TODO:
 		step.Success()
 
-		step = reporter.Step("[%s] Switch caddy trafic", host)
+		step = w.reporter.Step("[%s] Switch caddy trafic", host)
 		// FIX:
 		err = remoteCaddy.Status(ctx, run.WithOutput(step.Output))
 		if err != nil {
@@ -68,9 +63,9 @@ func Rollback(
 	}
 
 	if badHosts > 0 {
-		reporter.Section("Rollback incomplete: %d succeeded, %d failed", len(service.Hosts)-badHosts, badHosts)
+		w.reporter.Section("Rollback incomplete: %d succeeded, %d failed", len(service.Hosts)-badHosts, badHosts)
 	} else {
-		reporter.Section("Rollback completed")
+		w.reporter.Section("Rollback completed")
 	}
 
 	return nil

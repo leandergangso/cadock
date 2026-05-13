@@ -47,6 +47,8 @@ func runInit(cmd *cobra.Command, global *globalFlags, flags *initFlags) error {
 
 	content := []byte(`# yaml-language-server: $schema=.cadock/schema.json
 
+version: 0
+
 name: ` + flags.Name + `
 
 registry:
@@ -69,7 +71,9 @@ services:
       context: .
       dockerfile: Dockerfile
     hosts: [api]
-    port: 8080
+    ports:
+      - target: 8080
+	    public: true
     healthcheck:
       path: /up
     caddy:

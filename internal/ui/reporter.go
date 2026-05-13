@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/lipgloss/v2"
 	"golang.org/x/term"
 )
 
@@ -36,8 +36,7 @@ type Reporter struct {
 	verbose     bool
 	interactive bool
 	logLines    int
-	colors      reporterColors
-	styles      reporterStyles
+	theme       Theme
 	currentStep *Step
 }
 
@@ -49,14 +48,12 @@ func NewReporter(out io.Writer, opts ReporterOptions) *Reporter {
 	if logLines <= 0 {
 		logLines = 9
 	}
-	colors := newReporterColor(opts.NoColor)
-	styles := newReporterStyles(colors)
+
 	reporter := &Reporter{
 		out:      out,
 		verbose:  opts.Verbose,
 		logLines: logLines,
-		colors:   colors,
-		styles:   styles,
+		theme:    NewTheme(opts.NoColor),
 	}
 	file, ok := out.(*os.File)
 	if ok {
@@ -81,7 +78,7 @@ func (r *Reporter) Step(format string, args ...any) *Step {
 		started:  time.Now(),
 		spinner: spinner.New(
 			spinner.WithSpinner(spinner.MiniDot),
-			spinner.WithStyle(r.styles.Pending),
+			spinner.WithStyle(r.theme.Styles.Pending),
 		),
 		stopCh: make(chan struct{}),
 		doneCh: make(chan struct{}),
@@ -92,17 +89,17 @@ func (r *Reporter) Step(format string, args ...any) *Step {
 		go step.run()
 		return step
 	}
-	fmt.Fprintf(r.out, "%s %s\n", r.styles.Pending.Render(iconPending), name)
+	fmt.Fprintf(r.out, "%s %s\n", r.theme.Styles.Pending.Render(iconPending), name)
 	return step
 }
 
 func (r *Reporter) Start(format string, args ...any) {
 	r.Close()
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.styles.Pending.
+	fmt.Fprintln(r.out, r.theme.Styles.Pending.
 		PaddingTop(1).
 		Border(lipgloss.RoundedBorder(), false, false, true, false).
-		BorderForeground(r.colors.Muted).
+		BorderForeground(r.theme.Colors.Muted).
 		Render(msg),
 	)
 }
@@ -110,7 +107,7 @@ func (r *Reporter) Start(format string, args ...any) {
 func (r *Reporter) Section(format string, args ...any) {
 	r.Close()
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.styles.Pending.
+	fmt.Fprintln(r.out, r.theme.Styles.Pending.
 		PaddingTop(1).
 		Render(msg),
 	)
@@ -119,58 +116,8 @@ func (r *Reporter) Section(format string, args ...any) {
 func (r *Reporter) Success(format string, args ...any) {
 	r.Close()
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.styles.Success.
+	fmt.Fprintln(r.out, r.theme.Styles.Success.
 		PaddingTop(1).
 		Render(fmt.Sprintf("%s %s", iconSuccess, msg)),
 	)
-}
-
-type reporterColors struct {
-	Pending lipgloss.TerminalColor
-	Success lipgloss.TerminalColor
-	Warning lipgloss.TerminalColor
-	Failure lipgloss.TerminalColor
-	Muted   lipgloss.TerminalColor
-	Output  lipgloss.TerminalColor
-}
-
-func newReporterColor(noColor bool) reporterColors {
-	if noColor {
-		return reporterColors{
-			Pending: lipgloss.NoColor{},
-			Success: lipgloss.NoColor{},
-			Warning: lipgloss.NoColor{},
-			Failure: lipgloss.NoColor{},
-			Muted:   lipgloss.NoColor{},
-			Output:  lipgloss.NoColor{},
-		}
-	}
-	return reporterColors{
-		Pending: lipgloss.Color("#5FAFFF"),
-		Success: lipgloss.Color("#00D787"),
-		Warning: lipgloss.Color("#D7A550"),
-		Failure: lipgloss.Color("#D75F5F"),
-		Muted:   lipgloss.Color("#A0A0A0"),
-		Output:  lipgloss.NoColor{},
-	}
-}
-
-type reporterStyles struct {
-	Pending lipgloss.Style
-	Success lipgloss.Style
-	Warning lipgloss.Style
-	Failure lipgloss.Style
-	Muted   lipgloss.Style
-	Output  lipgloss.Style
-}
-
-func newReporterStyles(color reporterColors) reporterStyles {
-	return reporterStyles{
-		Pending: lipgloss.NewStyle().Foreground(color.Pending),
-		Success: lipgloss.NewStyle().Foreground(color.Success),
-		Warning: lipgloss.NewStyle().Foreground(color.Warning),
-		Failure: lipgloss.NewStyle().Foreground(color.Failure),
-		Muted:   lipgloss.NewStyle().Foreground(color.Muted),
-		Output:  lipgloss.NewStyle(),
-	}
 }

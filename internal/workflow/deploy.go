@@ -15,16 +15,27 @@ import (
 )
 
 type DeployOptions struct {
-	ConfigPath  string
-	Dirty       bool
-	ServiceName string
+	Dirty bool
 }
 
-func Deploy(
-	ctx context.Context,
-	reporter *ui.Reporter,
-	opts DeployOptions,
-) error {
+func (w workflow) Deploy(ctx context.Context, configPath string, serviceName string, opts DeployOptions) error {
+	form := ui.NewForms(nil, nil, ui.FormOptions{
+		NoInput:    false,
+		NoColor:    false,
+		Accessible: false,
+	})
+	ok, err := form.Confirm(ctx, ui.ConfirmOptions{
+		Title:       "Ready to bootstrap VPS?",
+		Description: "",
+		Default:     false,
+	})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("stopped by user")
+	}
+
 	var localExec run.Local
 	localDocker := docker.New(localExec)
 	localSys := system.New(localExec)
@@ -39,15 +50,15 @@ func Deploy(
 	//	return err
 	//}
 
-	step := reporter.Step("Check system dependencies")
-	err := localSys.Require(ctx, []string{"git", "ssh", "docker"}, run.WithOutput(step.Output))
+	step := w.reporter.Step("Check system dependencies")
+	err = localSys.Require(ctx, []string{"git", "ssh", "docker"}, run.WithOutput(step.Output))
 	if err != nil {
 		return step.Failed(err)
 	}
 	step.Success()
 
 	if !opts.Dirty {
-		step = reporter.Step("Check GIT state")
+		step = w.reporter.Step("Check GIT state")
 		isDirty, err := gitClient.IsDirty(ctx)
 		if err != nil {
 			return step.Failed(err)
@@ -63,38 +74,31 @@ func Deploy(
 	// bootstrapPlan := BootstrapVPS(...)
 	//step.Success()
 
-	deployFile, err := loadDeployFile(ctx, reporter, opts.ConfigPath)
-	if err != nil {
-		return err
-	}
-
-	step = reporter.Step("Load deploy.yaml")
-	loaded, err := config.Load(opts.ConfigPath)
+	step = w.reporter.Step("Load config file")
+	configFile, err := config.Load(configPath)
 	if err != nil {
 		return step.Failed(err)
 	}
-	deployFile = loaded
-	step.Info("loaded %s", opts.ConfigPath)
-	err = deployFile.Validate()
+	step.Info("config file loaded: %s", configPath)
+	step.Success()
+
+	step = w.reporter.Step("Registry login")
+	password, err := secret.Get(configPath, configFile.Registry.Password)
+	if err != nil {
+		return step.Failed(err)
+	}
+	err = localDocker.Login(ctx, configFile.Registry.Server, configFile.Registry.Username, password, run.WithOutput(step.Output))
 	if err != nil {
 		return step.Failed(err)
 	}
 	step.Success()
 
-	step = reporter.Step("Registry login")
-	password, err := secret.Get(opts.ConfigPath, deployFile.Registry.Password)
-	if err != nil {
-		return step.Failed(err)
-	}
-	err = localDocker.Login(ctx, deployFile.Registry.Server, deployFile.Registry.Username, password, run.WithOutput(step.Output))
-	if err != nil {
-		return step.Failed(err)
-	}
-	step.Success()
-
-	step = reporter.Step("Build & push images")
-	for name, service := range deployFile.Services {
-		image := config.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
+	step = w.reporter.Step("Build & push images")
+	for name, service := range configFile.Services {
+		if serviceName != "" && serviceName != name {
+			continue
+		}
+		image := config.ResolveImage(configFile.Registry, service.Image, "") // FIX: tag
 		spec := docker.BuildSpec{
 			Image:      image,
 			Context:    service.Build.Context,
@@ -113,9 +117,9 @@ func Deploy(
 	}
 	step.Success()
 
-	for serviceName, service := range deployFile.Services {
+	for serviceName, service := range configFile.Services {
 		for _, host := range service.Hosts {
-			step = reporter.Step("[%s] Deploying %s", host, serviceName)
+			step = w.reporter.Step("[%s] Deploying %s", host, serviceName)
 			var remoteExec = run.SSH{
 				Host: host,
 				Port: service.Ports[0].Target, // FIX:
@@ -139,7 +143,7 @@ func Deploy(
 			//	step.Warn("mem usage is at %d%", diskUsage)
 			//}
 
-			image := config.ResolveImage(deployFile.Registry, service.Image, "") // FIX: tag
+			image := config.ResolveImage(configFile.Registry, service.Image, "") // FIX: tag
 			err = remoteDocker.Pull(ctx, image, run.WithOutput(step.Output))
 			if err != nil {
 				return step.Failed(err)
@@ -248,5 +252,45 @@ func Deploy(
 //			}
 //		}
 //	}
+//	return nil
+//}
+
+//func loadDeployFile(ctx context.Context, reporter *ui.Reporter, configPath string) (config.File, error) {
+//	var configFile config.File
+//	step := reporter.Step("Load deploy.yaml")
+//	loaded, err := config.Load(configPath)
+//	if err != nil {
+//		return configFile, step.Failed(err)
+//	}
+//	configFile = loaded
+//	step.Info("loaded %s", configPath)
+//	err = configFile.Validate()
+//	if err != nil {
+//		return configFile, step.Failed(err)
+//	}
+//	step.Success()
+//	return configFile, nil
+//}
+//
+//func checkSystemDependencies(ctx context.Context, reporter *ui.Reporter, sys system.System) error {
+//	step := reporter.Step("Check system dependencies")
+//	err := sys.Require(ctx, []string{"git", "ssh", "docker"}, run.WithOutput(step.Output))
+//	if err != nil {
+//		return step.Failed(err)
+//	}
+//	step.Success()
+//	return nil
+//}
+//
+//func checkGitState(ctx context.Context, reporter *ui.Reporter, gitClient git.Git) error {
+//	step := reporter.Step("Check GIT state")
+//	isDirty, err := gitClient.IsDirty(ctx)
+//	if err != nil {
+//		return step.Failed(err)
+//	}
+//	if isDirty {
+//		return step.Failed(fmt.Errorf("git is in a dirty state, stash or commit changes"))
+//	}
+//	step.Success()
 //	return nil
 //}

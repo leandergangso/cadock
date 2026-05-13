@@ -10,6 +10,7 @@ import (
 	"github.com/leandergangso/cadock/internal/docker"
 	"github.com/leandergangso/cadock/internal/run"
 	"github.com/leandergangso/cadock/internal/system"
+	"github.com/leandergangso/cadock/internal/ui"
 )
 
 func (w workflow) BootstrapDeploy(ctx context.Context, configPath string) error {
@@ -19,7 +20,6 @@ func (w workflow) BootstrapDeploy(ctx context.Context, configPath string) error 
 	localSys := system.New(localExec)
 
 	w.reporter.Start("Bootstrapping VPS for deployment")
-	w.reporter.Section("Locally")
 
 	step := w.reporter.Step("Load config file")
 	configFile, err := config.Load(configPath)
@@ -113,6 +113,59 @@ Fix one of these:
 			step.Success()
 		}
 	}
+
+	w.reporter.Success("Successfully bootstrapped VPS")
+	return nil
+}
+
+type BootstrapVPSOptions struct {
+	Port int
+
+	SkipUpdate   bool
+	SkipFirewall bool
+	SkipFail2Ban bool
+	SkipDocker   bool
+	SkipCaddy    bool
+	SkipSSHD     bool
+}
+
+func (w workflow) BootstrapVPS(ctx context.Context, host string, opts BootstrapVPSOptions) error {
+	var err error
+
+	form := ui.NewForms(nil, nil, ui.FormOptions{
+		NoInput:    false,
+		NoColor:    false,
+		Accessible: false,
+	})
+	ok, err := form.Confirm(ctx, ui.ConfirmOptions{
+		Title:       "Ready to bootstrap VPS?",
+		Description: "",
+		Default:     false,
+	})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("stopped by user")
+	}
+
+	if opts.Port < 1 || opts.Port > 65535 {
+		return fmt.Errorf("invalid SSH port %d", opts.Port)
+	}
+
+	localExec := run.Local{}
+	localSys := system.New(localExec)
+
+	w.reporter.Start("Hardening VPS for production")
+
+	step := w.reporter.Step("Check SSH client")
+	err = localSys.Require(ctx, []string{"ssh"}, run.WithOutput(step.Output))
+	if err != nil {
+		return step.Failed(err)
+	}
+	step.Success()
+
+	// TODO:
 
 	w.reporter.Success("Successfully bootstrapped VPS")
 	return nil

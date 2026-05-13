@@ -6,10 +6,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-type schemaFlags struct {
-	Output string
-}
-
 func newConfigCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
@@ -25,7 +21,9 @@ func newConfigCmd(global *globalFlags) *cobra.Command {
 }
 
 func newConfigSchemaCmd(_ *globalFlags) *cobra.Command {
-	var flags schemaFlags
+	var flags struct {
+		Output string
+	}
 
 	cmd := &cobra.Command{
 		Use:   "schema",

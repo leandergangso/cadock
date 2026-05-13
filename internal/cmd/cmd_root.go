@@ -11,9 +11,9 @@ type globalFlags struct {
 	ConfigPath string
 	Verbose    bool
 	NoColor    bool
+	NoInput    bool
 }
 
-// NewRootCmd creates the root Cadock command.
 func NewRootCmd() *cobra.Command {
 	flags := new(globalFlags)
 
@@ -28,6 +28,7 @@ func NewRootCmd() *cobra.Command {
 	root.PersistentFlags().StringVarP(&flags.ConfigPath, "config", "c", "deploy.yaml", "path to config file")
 	root.PersistentFlags().BoolVarP(&flags.Verbose, "verbose", "v", false, "detailed logging")
 	root.PersistentFlags().BoolVar(&flags.NoColor, "no-color", false, "disable styled output")
+	root.PersistentFlags().BoolVar(&flags.NoInput, "no-input", false, "disable interactive prompts")
 
 	addGroupCommand(root, "Commands:",
 		newInitCmd(flags),
@@ -47,13 +48,13 @@ func NewRootCmd() *cobra.Command {
 		//&cobra.Command{Use: "logs", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "details", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 	)
+
 	groupID := addGroupCommand(root, "Utilities:",
 		newVersionCmd(flags),
 		//&cobra.Command{Use: "update", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "caddy", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "docker", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 	)
-
 	root.SetHelpCommandGroupID(groupID)
 	root.SetCompletionCommandGroupID(groupID)
 

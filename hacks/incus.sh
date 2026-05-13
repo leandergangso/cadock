@@ -61,7 +61,7 @@ EOF
     done
 
     echo "Waiting for cloud-init..."
-    incus exec "$VM" -- cloud-init status --wait || true
+    incus exec "$VM" -- cloud-init status --wait
 
     echo "Checking SSH..."
     incus exec "$VM" -- bash -lc '
