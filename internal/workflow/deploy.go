@@ -11,7 +11,6 @@ import (
 	"github.com/leandergangso/cadock/internal/run"
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/system"
-	"github.com/leandergangso/cadock/internal/ui"
 )
 
 type DeployOptions struct {
@@ -19,23 +18,6 @@ type DeployOptions struct {
 }
 
 func (w workflow) Deploy(ctx context.Context, configPath string, serviceName string, opts DeployOptions) error {
-	form := ui.NewForms(nil, nil, ui.FormOptions{
-		NoInput:    false,
-		NoColor:    false,
-		Accessible: false,
-	})
-	ok, err := form.Confirm(ctx, ui.ConfirmOptions{
-		Title:       "Ready to bootstrap VPS?",
-		Description: "",
-		Default:     false,
-	})
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return fmt.Errorf("stopped by user")
-	}
-
 	var localExec run.Local
 	localDocker := docker.New(localExec)
 	localSys := system.New(localExec)
@@ -51,7 +33,7 @@ func (w workflow) Deploy(ctx context.Context, configPath string, serviceName str
 	//}
 
 	step := w.reporter.Step("Check system dependencies")
-	err = localSys.Require(ctx, []string{"git", "ssh", "docker"}, run.WithOutput(step.Output))
+	err := localSys.Require(ctx, []string{"git", "ssh", "docker"}, run.WithOutput(step.Output))
 	if err != nil {
 		return step.Failed(err)
 	}
