@@ -35,7 +35,7 @@ func (s *Step) Output(line string) {
 		s.logs = s.logs[len(s.logs)-s.reporter.logLines:]
 	}
 	if s.reporter.verbose {
-		fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.theme.Styles.Muted.Render(iconLog), s.reporter.theme.Styles.Muted.Render(line))
+		fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.theme.MutedStyle.Render(iconLog), s.reporter.theme.MutedStyle.Render(line))
 		return
 	}
 	if s.reporter.interactive {
@@ -52,7 +52,7 @@ func (s *Step) Warn(format string, args ...any) {
 	s.mu.Lock()
 	s.warnings = append(s.warnings, message)
 	s.mu.Unlock()
-	s.Output(s.reporter.theme.Styles.Warning.Render("warn:") + " " + message)
+	s.Output(s.reporter.theme.WarningStyle.Render("warn:") + " " + message)
 	time.Sleep(time.Second)
 }
 
@@ -64,14 +64,14 @@ func (s *Step) Success() {
 	if s.reporter.currentStep == s {
 		s.reporter.currentStep = nil
 	}
-	icon := s.reporter.theme.Styles.Success.Render(iconSuccess)
+	icon := s.reporter.theme.SuccessStyle.Render(iconSuccess)
 	if len(s.warnings) > 0 {
-		icon = s.reporter.theme.Styles.Warning.Render(iconWarning)
+		icon = s.reporter.theme.WarningStyle.Render(iconWarning)
 	}
-	fmt.Fprintf(s.reporter.out, "%s %s %s\n", icon, s.name, s.reporter.theme.Styles.Muted.Render(formatDuration(duration)))
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", icon, s.name, s.reporter.theme.MutedStyle.Render(formatDuration(duration)))
 	if !s.reporter.verbose {
 		for _, warning := range s.warnings {
-			fmt.Fprintf(s.reporter.out, "  %s %s\n", s.reporter.theme.Styles.Warning.Render("warn:"), warning)
+			fmt.Fprintf(s.reporter.out, "  %s %s\n", s.reporter.theme.WarningStyle.Render("warn:"), warning)
 		}
 	}
 }
@@ -88,12 +88,12 @@ func (s *Step) Failed(err error) error {
 	if s.reporter.currentStep == s {
 		s.reporter.currentStep = nil
 	}
-	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.theme.Styles.Failure.Render(iconFailure), s.name, s.reporter.theme.Styles.Muted.Render(formatDuration(duration)))
-	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.theme.Styles.Failure.Render("  error:"), err)
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.theme.FailureStyle.Render(iconFailure), s.name, s.reporter.theme.MutedStyle.Render(formatDuration(duration)))
+	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.theme.FailureStyle.Render("  error:"), err)
 	if !s.reporter.verbose && len(s.logs) > 0 {
-		fmt.Fprintln(s.reporter.out, s.reporter.theme.Styles.Output.Bold(true).Render("last output:"))
+		fmt.Fprintln(s.reporter.out, s.reporter.theme.OutputStyle.Bold(true).Render("last output:"))
 		for _, line := range s.logs {
-			fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.theme.Styles.Muted.Render(iconLog), s.reporter.theme.Styles.Output.Render(line))
+			fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.theme.MutedStyle.Render(iconLog), s.reporter.theme.OutputStyle.Render(line))
 		}
 		fmt.Fprintln(s.reporter.out)
 	}
@@ -151,7 +151,7 @@ func (s *Step) render() {
 			"%s %s %s\n",
 			s.spinner.View(),
 			s.name,
-			s.reporter.theme.Styles.Muted.Render(duration),
+			s.reporter.theme.MutedStyle.Render(duration),
 		)
 	} else {
 		fmt.Fprintf(s.reporter.out, "%s %s\n", s.spinner.View(), s.name)
@@ -162,8 +162,8 @@ func (s *Step) render() {
 		fmt.Fprintf(
 			s.reporter.out,
 			"%s %s\n",
-			s.reporter.theme.Styles.Muted.Render(iconLog),
-			s.reporter.theme.Styles.Muted.Render(line),
+			s.reporter.theme.MutedStyle.Render(iconLog),
+			s.reporter.theme.MutedStyle.Render(line),
 		)
 		s.renderedLines++
 	}

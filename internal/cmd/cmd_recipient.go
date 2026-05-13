@@ -5,7 +5,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newRecipientCmd(global *globalFlags) *cobra.Command {
+func newRecipientCmd(*globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "recipient",
 		Short: "Manage recipients for encrypted secrets",
