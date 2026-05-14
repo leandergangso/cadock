@@ -35,7 +35,7 @@ func NewRootCmd() *cobra.Command {
 		newConfigCmd(flags),
 		newSecretCmd(flags),
 		newRecipientCmd(flags),
-		newBootstrapCmd(flags),
+		newVpsCmd(flags),
 		newDeployCmd(flags),
 		newRollbackCmd(flags),
 		//&cobra.Command{Use: "rollback", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
@@ -57,6 +57,8 @@ func NewRootCmd() *cobra.Command {
 	)
 	root.SetHelpCommandGroupID(groupID)
 	root.SetCompletionCommandGroupID(groupID)
+
+	root.SetUsageTemplate(defaultUsageTemplate())
 
 	return root
 }

@@ -20,7 +20,7 @@ func newConfigCmd(global *globalFlags) *cobra.Command {
 	return cmd
 }
 
-func newConfigSchemaCmd(_ *globalFlags) *cobra.Command {
+func newConfigSchemaCmd(*globalFlags) *cobra.Command {
 	var flags struct {
 		Output string
 	}
