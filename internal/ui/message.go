@@ -13,22 +13,22 @@ func Line(cmd *cobra.Command, message string, args ...any) {
 
 func Success(cmd *cobra.Command, message string, args ...any) {
 	t := NewTheme(false)
-	fmt.Fprintf(cmd.OutOrStdout(), t.SuccessStyle.Render("✓ ")+message+"\n", args...)
+	fmt.Fprintf(cmd.OutOrStdout(), t.Success.Render("✓ ")+message+"\n", args...)
 }
 
 func Info(cmd *cobra.Command, message string, args ...any) {
 	t := NewTheme(false)
-	fmt.Fprintf(cmd.OutOrStdout(), t.PendingStyle.Render("→ ")+message+"\n", args...)
+	fmt.Fprintf(cmd.OutOrStdout(), t.Pending.Render("→ ")+message+"\n", args...)
 }
 
 func Warn(cmd *cobra.Command, message string, args ...any) {
 	t := NewTheme(false)
-	fmt.Fprintf(cmd.ErrOrStderr(), t.WarningStyle.Render("! ")+message+"\n", args...)
+	fmt.Fprintf(cmd.ErrOrStderr(), t.Warning.Render("! ")+message+"\n", args...)
 }
 
 func Error(cmd *cobra.Command, message string, args ...any) {
 	t := NewTheme(false)
-	fmt.Fprintf(cmd.ErrOrStderr(), t.FailureStyle.Render("✗ ")+message+"\n", args...)
+	fmt.Fprintf(cmd.ErrOrStderr(), t.Failure.Render("✗ ")+message+"\n", args...)
 }
 
 func PrintError(err error) {
@@ -36,5 +36,5 @@ func PrintError(err error) {
 		return
 	}
 	t := NewTheme(false)
-	fmt.Fprintf(os.Stderr, t.FailureStyle.Render("error: ")+"%v\n", err)
+	fmt.Fprintf(os.Stderr, t.Failure.Render("error: ")+"%v\n", err)
 }

@@ -9,7 +9,7 @@ import (
 
 func defaultUsageTemplate() string {
 	t := ui.NewTheme(false)
-	s := t.PendingStyle.Underline(true)
+	s := t.Pending.Underline(true)
 
 	cobra.AddTemplateFunc("styleFn", func(v any) string {
 		return s.Render(fmt.Sprint(v))
@@ -48,7 +48,7 @@ Use "{{.CommandPath}} [command] --help" for more information about a command.{{e
 		s.Render("Usage:"),
 		s.Render("Aliases:"),
 		s.Render("Examples:"),
-		s.Render("Commands:"), // default: Available Commands:
+		s.Render("Commands:"),            // default: Available Commands:
 		s.Render("Additional Commands:"), // default: Additional Commands:
 		s.Render("Flags:"),
 		s.Render("Global Flags:"),

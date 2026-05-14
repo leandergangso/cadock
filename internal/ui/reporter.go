@@ -78,7 +78,7 @@ func (r *Reporter) Step(format string, args ...any) *Step {
 		started:  time.Now(),
 		spinner: spinner.New(
 			spinner.WithSpinner(spinner.MiniDot),
-			spinner.WithStyle(r.theme.PendingStyle),
+			spinner.WithStyle(r.theme.Pending),
 		),
 		stopCh: make(chan struct{}),
 		doneCh: make(chan struct{}),
@@ -89,17 +89,17 @@ func (r *Reporter) Step(format string, args ...any) *Step {
 		go step.run()
 		return step
 	}
-	fmt.Fprintf(r.out, "%s %s\n", r.theme.PendingStyle.Render(iconPending), name)
+	fmt.Fprintf(r.out, "%s %s\n", r.theme.Pending.Render(iconPending), name)
 	return step
 }
 
 func (r *Reporter) Start(format string, args ...any) {
 	r.Close()
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.theme.PendingStyle.
+	fmt.Fprintln(r.out, r.theme.Pending.
 		PaddingTop(1).
 		Border(lipgloss.RoundedBorder(), false, false, true, false).
-		BorderForeground(r.theme.Muted).
+		BorderForeground(r.theme.ColorMuted).
 		Render(msg),
 	)
 }
@@ -107,7 +107,7 @@ func (r *Reporter) Start(format string, args ...any) {
 func (r *Reporter) Section(format string, args ...any) {
 	r.Close()
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.theme.PendingStyle.
+	fmt.Fprintln(r.out, r.theme.Pending.
 		PaddingTop(1).
 		Render(msg),
 	)
@@ -116,7 +116,7 @@ func (r *Reporter) Section(format string, args ...any) {
 func (r *Reporter) Success(format string, args ...any) {
 	r.Close()
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.theme.SuccessStyle.
+	fmt.Fprintln(r.out, r.theme.Success.
 		PaddingTop(1).
 		Render(fmt.Sprintf("%s %s", iconSuccess, msg)),
 	)
