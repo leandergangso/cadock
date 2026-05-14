@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
 )

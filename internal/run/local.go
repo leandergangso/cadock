@@ -10,7 +10,6 @@ import (
 
 type Local struct{}
 
-// Run executes a script locally with bash by default.
 func (l Local) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
 	var result Result
 
@@ -31,41 +30,22 @@ func (l Local) Run(ctx context.Context, label string, script string, opts ...Opt
 	cmd := exec.CommandContext(ctx, "bash", "-s")
 	cmd.Stdin = strings.NewReader(script)
 
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return result, err
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return result, err
-	}
+	stdout := newStreamWriter(cmdCtx.Stdout)
+	stderr := newStreamWriter(cmdCtx.Stderr)
 
-	err = cmd.Start()
-	if err != nil {
-		return result, err
-	}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 
-	stdoutCh := make(chan streamResult, 1)
-	stderrCh := make(chan streamResult, 1)
+	waitErr := cmd.Run()
 
-	go func() {
-		text, streamErr := streamReader(stdout, cmdCtx.Stdout)
-		stdoutCh <- streamResult{text: text, err: streamErr}
-	}()
-	go func() {
-		text, streamErr := streamReader(stderr, cmdCtx.Stderr)
-		stderrCh <- streamResult{text: text, err: streamErr}
-	}()
-
-	waitErr := cmd.Wait()
-	stdoutResult := <-stdoutCh
-	stderrResult := <-stderrCh
+	stdout.Flush()
+	stderr.Flush()
 
 	result = Result{
 		Target:   "local",
 		Label:    label,
-		Stdout:   stdoutResult.text,
-		Stderr:   stderrResult.text,
+		Stdout:   stdout.Text(),
+		Stderr:   stderr.Text(),
 		ExitCode: exitCode(waitErr),
 	}
 
@@ -76,12 +56,9 @@ func (l Local) Run(ctx context.Context, label string, script string, opts ...Opt
 		return result, ctx.Err()
 	}
 
-	err = errors.Join(stdoutResult.err, stderrResult.err)
-	if err != nil {
-		return result, err
-	}
 	if waitErr != nil {
 		return result, &ExitError{Result: result, Err: waitErr}
 	}
+
 	return result, nil
 }

@@ -39,6 +39,7 @@ func (w workflow) VpsHarden(ctx context.Context, host string, opts VpsHardenOpti
 	step.Success()
 
 	// TODO:
+	w.deployBootstrap(ctx, "deploy.yaml") // DEL:
 
 	w.reporter.Success("Successfully bootstrapped VPS")
 	return nil

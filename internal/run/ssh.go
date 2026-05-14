@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -13,20 +15,18 @@ type SSH struct {
 	Host string
 	User string
 	Port int
+
+	DisableMultiplexing bool
+	ControlPersist      string
+	ControlDir          string
 }
 
 func (ssh SSH) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
 	var result Result
 
-	host := ssh.Host
-	if host == "" {
-		return result, fmt.Errorf("missing host")
-	}
-	if ssh.User != "" {
-		host = ssh.User + "@" + ssh.Host
-	}
-	if ssh.Port == 0 {
-		ssh.Port = 22
+	host, err := ssh.target()
+	if err != nil {
+		return result, err
 	}
 
 	cmdCtx := newContext(opts...)
@@ -43,51 +43,32 @@ func (ssh SSH) Run(ctx context.Context, label string, script string, opts ...Opt
 	}
 	script = "set -euo pipefail\n" + script + "\n"
 
-	cmd := exec.CommandContext(ctx,
-		"ssh",
-		"-o", "BatchMode=yes",
-		"-o", "ConnectTimeout=10",
-		"-p", strconv.Itoa(ssh.Port),
-		host,
-		"bash", "-s",
-	)
+	args, err := ssh.args(host)
+	if err != nil {
+		return result, err
+	}
+
+	args = append(args, "bash", "-s")
+
+	cmd := exec.CommandContext(ctx, "ssh", args...)
 	cmd.Stdin = strings.NewReader(script)
 
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return result, err
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return result, err
-	}
+	stdout := newStreamWriter(cmdCtx.Stdout)
+	stderr := newStreamWriter(cmdCtx.Stderr)
 
-	err = cmd.Start()
-	if err != nil {
-		return result, err
-	}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 
-	stdoutCh := make(chan streamResult, 1)
-	stderrCh := make(chan streamResult, 1)
+	waitErr := cmd.Run()
 
-	go func() {
-		text, streamErr := streamReader(stdout, cmdCtx.Stdout)
-		stdoutCh <- streamResult{text: text, err: streamErr}
-	}()
-	go func() {
-		text, streamErr := streamReader(stderr, cmdCtx.Stderr)
-		stderrCh <- streamResult{text: text, err: streamErr}
-	}()
-
-	waitErr := cmd.Wait()
-	stdoutResult := <-stdoutCh
-	stderrResult := <-stderrCh
+	stdout.Flush()
+	stderr.Flush()
 
 	result = Result{
 		Target:   ssh.Host,
 		Label:    label,
-		Stdout:   stdoutResult.text,
-		Stderr:   stderrResult.text,
+		Stdout:   stdout.Text(),
+		Stderr:   stderr.Text(),
 		ExitCode: exitCode(waitErr),
 	}
 
@@ -98,12 +79,69 @@ func (ssh SSH) Run(ctx context.Context, label string, script string, opts ...Opt
 		return result, ctx.Err()
 	}
 
-	err = errors.Join(stdoutResult.err, stderrResult.err)
-	if err != nil {
-		return result, err
-	}
 	if waitErr != nil {
 		return result, &ExitError{Result: result, Err: waitErr}
 	}
+
 	return result, nil
+}
+
+func (ssh SSH) args(host string) ([]string, error) {
+	port := ssh.Port
+	if port == 0 {
+		port = 22
+	}
+
+	args := []string{
+		"-o", "BatchMode=yes",
+		"-o", "ConnectTimeout=10",
+		"-p", strconv.Itoa(port),
+	}
+
+	if !ssh.DisableMultiplexing {
+		controlPath, err := ssh.controlPath()
+		if err != nil {
+			return nil, err
+		}
+
+		persist := ssh.ControlPersist
+		if persist == "" {
+			persist = "60s"
+		}
+
+		args = append(args,
+			"-o", "ControlMaster=auto",
+			"-o", "ControlPersist="+persist,
+			"-o", "ControlPath="+controlPath,
+		)
+	}
+
+	args = append(args, host)
+
+	return args, nil
+}
+
+func (ssh SSH) target() (string, error) {
+	if ssh.Host == "" {
+		return "", fmt.Errorf("missing host")
+	}
+	if ssh.User != "" {
+		return ssh.User + "@" + ssh.Host, nil
+	}
+	return ssh.Host, nil
+}
+
+func (ssh SSH) controlPath() (string, error) {
+	controlDir := ssh.ControlDir
+	if controlDir == "" {
+		controlDir = filepath.Join(os.TempDir(), "cadock-ssh")
+	}
+
+	if err := os.MkdirAll(controlDir, 0700); err != nil {
+		return "", err
+	}
+
+	_ = os.Chmod(controlDir, 0700)
+
+	return filepath.Join(controlDir, "%C"), nil
 }
