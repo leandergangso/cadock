@@ -14,6 +14,7 @@ import (
 	"github.com/leandergangso/cadock/internal/run"
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/system"
+	"github.com/leandergangso/cadock/internal/ui"
 )
 
 type DeployOptions struct {
@@ -21,20 +22,21 @@ type DeployOptions struct {
 }
 
 func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName string, opts DeployOptions) error {
-	var localExec run.Local
+	var step *ui.Step
+
+	localExec := run.NewLocal(step.Output)
 	localDocker := docker.New(localExec)
 	localSys := system.New(localExec)
 	gitClient := git.New()
 
-	w.reporter.Start("Deploy to servers")
-	w.reporter.Section("Preparing deployment")
+	w.reporter.Section("Pre deployment")
 
-	step := w.reporter.Step("Check system dependencies")
-	err := localSys.Require(ctx, []string{"git", "ssh", "docker"}, run.WithOutput(step.Output))
+	step = w.reporter.Step("Check client system")
+	err := localSys.Require(ctx, []string{"git", "ssh", "docker"})
 	if err != nil {
 		return err
 	}
-	step.Info("system dependencies exists")
+	step.Info("system looks good")
 
 	step = w.reporter.Step("Check GIT state")
 	isDirty, err := gitClient.IsDirty(ctx)
@@ -51,14 +53,14 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 	if err != nil {
 		return err
 	}
-	step.Info("git worktree is clean")
+	step.Info("config file loaded")
 
 	step = w.reporter.Step("Login to container registry")
 	password, err := secret.Get(configPath, configFile.Registry.Password)
 	if err != nil {
 		return err
 	}
-	err = localDocker.Login(ctx, configFile.Registry.Server, configFile.Registry.Username, password, run.WithOutput(step.Output))
+	err = localDocker.Login(ctx, configFile.Registry.Server, configFile.Registry.Username, password)
 	if err != nil {
 		return err
 	}
@@ -68,7 +70,7 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 		if serviceName != "" && serviceName != name {
 			continue
 		}
-		step = w.reporter.Step("Build & push image for service %q", name)
+		step = w.reporter.Step("Build & push image for %q", name)
 		tag, err := gitClient.ShortSHA(ctx)
 		if err != nil {
 			return err
@@ -77,7 +79,8 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 			tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
 		}
 		if !strings.Contains(service.Image, configFile.Registry.Server) {
-			step.Warn("image %q uses different server then specified in config %q", service.Image, configFile.Registry.Server)
+			step.Warn("image %q uses different registry than in config %q", service.Image, configFile.Registry.Server)
+			step.Info("using registry specified by config %q", configFile.Registry.Server)
 		}
 		image := config.ResolveImage(service.Image)
 		spec := docker.BuildSpec{
@@ -87,20 +90,95 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 			Dockerfile: service.Build.Dockerfile,
 		}
 		step.Info("build image: %s", image)
-		err = localDocker.Build(ctx, spec, run.WithOutput(step.Output))
+		err = localDocker.Build(ctx, spec)
 		if err != nil {
 			return err
 		}
 		step.Info("push image: %s", image)
-		err = localDocker.Push(ctx, configFile.Registry.Server, image, tag, run.WithOutput(step.Output))
+		err = localDocker.Push(ctx, configFile.Registry.Server, image, tag)
 		if err != nil {
 			return err
 		}
 	}
 
-	w.reporter.Section("Deploying services")
+	// FIX:
+	for _, service := range configFile.Servers {
+		//server, ok := configFile.Servers[service.Hosts]
+		//if !ok {
+		//	return fmt.Errorf("", name)
+		//}
+		for _, host := range service.Hosts {
+			//step = w.reporter.Step("Deploy %q on %q", name, server.)
+			sshExec := run.SSH{
+				Host: host,
+				User: service.User,
+				Port: service.Port,
+			}
+			sshSys := system.New(sshExec)
+			sshCaddy := caddy.New(sshExec)
+			sshDocker := docker.New(sshExec)
 
-	// TODO:
+			ok, err := sshSys.IsRoot(ctx)
+			if err != nil {
+				return err
+			}
+			if ok {
+				step.Warn("using root user, we highly recommend to use another user")
+			}
+
+			whoami, err := sshSys.Whoami(ctx)
+			if err != nil {
+				return err
+			}
+
+			distroID, err := sshSys.DistroID(ctx)
+			if err != nil {
+				return err
+			}
+			if !slices.Contains([]string{"debian", "ubuntu"}, distroID) {
+				return fmt.Errorf("%s is used, but only Debian and Ubuntu is supported", distroID)
+			}
+
+			initSys, err := sshSys.InitSystem(ctx)
+			if err != nil {
+				return err
+			}
+			if initSys != "systemd" {
+				return fmt.Errorf("systemd is required, but using: %s", initSys)
+			}
+
+			ok, err = sshSys.CanSudoWithoutPassword(ctx)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				errMsg := `user %q missing sudo access or requires password on host %q
+
+Fix one of these:
+
+  1. Allow passwordless sudo:
+     > sudo visudo -f /etc/sudoers.d/cadock
+
+	 %s ALL=(root) NOPASSWD: /usr/bin/docker, /usr/bin/systemctl, /usr/bin/apt-get, /usr/bin/install, /usr/bin/mkdir, /usr/bin/chown, /usr/bin/chmod, /usr/bin/curl, /usr/bin/tee
+
+  2. Connect as another SSH user`
+				return fmt.Errorf(errMsg, whoami, host, whoami)
+			}
+
+			err = sshDocker.EnsureInstalled(ctx)
+			if err != nil {
+				return err
+			}
+			err = sshCaddy.EnsureInstalled(ctx)
+			if err != nil {
+				return err
+			}
+
+			// TODO:
+		}
+	}
+
+	w.reporter.Section("Deploy services")
 	for serviceName, service := range configFile.Services {
 		for _, host := range service.Hosts {
 			step = w.reporter.Step("[%s] Deploying %s", host, serviceName)
@@ -127,13 +205,13 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 			//	step.Warn("mem usage is at %d%", diskUsage)
 			//}
 
-			image := config.ResolveImage(configFile.Registry, service.Image, "") // FIX: tag
-			err = remoteDocker.Pull(ctx, image, run.WithOutput(step.Output))
+			image := config.ResolveImage(service.Image)
+			err = remoteDocker.Pull(ctx, image)
 			if err != nil {
 				return err
 			}
 			networkName := fmt.Sprintf("cadock-%s", serviceName)
-			err = remoteDocker.EnsureNetwork(ctx, networkName, run.WithOutput(step.Output))
+			err = remoteDocker.EnsureNetwork(ctx, networkName)
 			if err != nil {
 				return err
 			}
@@ -160,11 +238,11 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 					"cadock.container-port": "8080",
 					"cadock.published-port": "49153",
 				},
-			}, run.WithOutput(step.Output))
+			})
 			if err != nil {
 				return err
 			}
-			err = remoteDocker.Start(ctx, serviceName, run.WithOutput(step.Output))
+			err = remoteDocker.Start(ctx, serviceName)
 			if err != nil {
 				return err
 			}
@@ -189,7 +267,7 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 			// drain old conatiner, gracefully
 			// stop old container (keep alive for easy rollback)
 			// remove containers more than 3 latest
-			err = remoteCaddy.Status(ctx, run.WithOutput(step.Output))
+			err = remoteCaddy.Status(ctx)
 			//err := deployServicePlaceholder(ctx, file, name, service, image, hostLimit, groupLimit, skipHealthcheck)
 			if err != nil {
 				return err
@@ -197,99 +275,5 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 		}
 	}
 
-	w.reporter.Success("Successfully deployed services")
-	return nil
-}
-
-func (w workflow) deployBootstrap(ctx context.Context, configFile config.File) error {
-	var err error
-
-	localExec := run.Local{}
-	localSys := system.New(localExec)
-
-	w.reporter.Section("Bootstrapping server for deployment")
-
-	step := w.reporter.Step("Check SSH client")
-	err = localSys.Require(ctx, []string{"ssh"}, run.WithOutput(step.Output))
-	if err != nil {
-		return err
-	}
-
-	for _, server := range configFile.Servers {
-		for _, host := range server.Hosts {
-			w.reporter.Section("Bootstrap server %q", host)
-
-			sshExec := run.SSH{
-				Host: host,
-				User: server.User,
-				Port: server.Port,
-			}
-			sshSys := system.New(sshExec)
-			sshCaddy := caddy.New(sshExec)
-			sshDocker := docker.New(sshExec)
-
-			step = w.reporter.Step("Check system requirements")
-			isRoot, err := sshSys.IsRoot(ctx)
-			if err != nil {
-				return err
-			}
-			if isRoot {
-				step.Warn("using root user, we highly recommend to use another user")
-			}
-
-			whoami, err := sshSys.Whoami(ctx)
-			if err != nil {
-				return err
-			}
-
-			distroID, err := sshSys.DistroID(ctx)
-			if err != nil {
-				return err
-			}
-			if !slices.Contains([]string{"debian", "ubuntu"}, distroID) {
-				return fmt.Errorf("%s is used, but only Debian and Ubuntu is supported", distroID)
-			}
-
-			initSys, err := sshSys.InitSystem(ctx)
-			if err != nil {
-				return err
-			}
-			if initSys != "systemd" {
-				return fmt.Errorf("systemd is required, but using: %s", initSys)
-			}
-
-			ok, err := sshSys.CanSudoWithoutPassword(ctx)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				errMsg := `user %q missing sudo access or requires password on host %q
-
-Fix one of these:
-
-  1. Allow passwordless sudo:
-     > sudo visudo -f /etc/sudoers.d/cadock
-
-	 %s ALL=(root) NOPASSWD: /usr/bin/docker, /usr/bin/systemctl, /usr/bin/apt-get, /usr/bin/install, /usr/bin/mkdir, /usr/bin/chown, /usr/bin/chmod, /usr/bin/curl, /usr/bin/tee
-
-  2. Connect as another SSH user`
-				return fmt.Errorf(errMsg, whoami, host, whoami)
-			}
-
-			step = w.reporter.Step("Ensure Caddy on remote")
-			err = sshCaddy.EnsureInstalled(ctx, run.WithOutput(step.Output))
-			if err != nil {
-				return err
-			}
-
-			step = w.reporter.Step("Ensure Docker on remote")
-			err = sshDocker.EnsureInstalled(ctx, run.WithOutput(step.Output))
-			if err != nil {
-				return err
-			}
-		}
-	}
-
-	w.reporter.Success("Successfully bootstrapped server")
 	return nil
 }

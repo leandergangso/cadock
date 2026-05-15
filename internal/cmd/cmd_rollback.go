@@ -17,7 +17,12 @@ func newRollbackCmd(global *globalFlags) *cobra.Command {
 			}
 			reporter := newReporter(cmd, global)
 			defer reporter.Close()
-			return workflow.New(reporter).RunRollback(cmd.Context(), global.ConfigPath, serviceName)
+			err := workflow.New(reporter).RunRollback(cmd.Context(), global.ConfigPath, serviceName)
+			if err != nil {
+				return reporter.Failed(err)
+			}
+			reporter.Success("Rollback completed")
+			return nil
 		},
 	}
 

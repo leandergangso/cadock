@@ -37,7 +37,12 @@ func newServerHardenCmd(global *globalFlags) *cobra.Command {
 			host := parts[1]
 			reporter := newReporter(cmd, global)
 			defer reporter.Close()
-			return workflow.New(reporter).RunServerHarden(cmd.Context(), user, host, opts)
+			err := workflow.New(reporter).RunServerHarden(cmd.Context(), user, host, opts)
+			if err != nil {
+				return reporter.Failed(err)
+			}
+			reporter.Success("Server hardening completed")
+			return nil
 		},
 	}
 

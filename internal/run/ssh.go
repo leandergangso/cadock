@@ -11,6 +11,15 @@ import (
 	"strings"
 )
 
+func NewSSH(host, user string, port int, defaultOutput OutputFn) SSH {
+	return SSH{
+		Host:          host,
+		User:          user,
+		Port:          port,
+		defaultOutput: defaultOutput,
+	}
+}
+
 type SSH struct {
 	Host string
 	User string
@@ -19,6 +28,8 @@ type SSH struct {
 	DisableMultiplexing bool
 	ControlPersist      string
 	ControlDir          string
+
+	defaultOutput OutputFn
 }
 
 func (ssh SSH) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
@@ -30,6 +41,12 @@ func (ssh SSH) Run(ctx context.Context, label string, script string, opts ...Opt
 	}
 
 	cmdCtx := newContext(opts...)
+	if cmdCtx.Stdout == nil && ssh.defaultOutput != nil {
+		cmdCtx.Stdout = ssh.defaultOutput
+	}
+	if cmdCtx.Stderr == nil && ssh.defaultOutput != nil {
+		cmdCtx.Stderr = ssh.defaultOutput
+	}
 
 	if cmdCtx.Timeout > 0 {
 		var cancel context.CancelFunc

@@ -8,12 +8,26 @@ import (
 	"strings"
 )
 
-type Local struct{}
+func NewLocal(defaultOutput OutputFn) Local {
+	return Local{
+		defaultOutput: defaultOutput,
+	}
+}
+
+type Local struct {
+	defaultOutput OutputFn
+}
 
 func (l Local) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
 	var result Result
 
 	cmdCtx := newContext(opts...)
+	if cmdCtx.Stdout == nil && l.defaultOutput != nil {
+		cmdCtx.Stdout = l.defaultOutput
+	}
+	if cmdCtx.Stderr == nil && l.defaultOutput != nil {
+		cmdCtx.Stderr = l.defaultOutput
+	}
 
 	if cmdCtx.Timeout > 0 {
 		var cancel context.CancelFunc

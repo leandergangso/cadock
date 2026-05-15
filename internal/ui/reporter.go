@@ -7,24 +7,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
-	"charm.land/lipgloss/v2"
 	"golang.org/x/term"
-)
-
-const (
-	ansiHideCursor = "\x1b[?25l"
-	ansiShowCursor = "\x1b[?25h"
-	ansiClearLine  = "\r\033[K"
-	ansiMoveUp     = "\033[%dA"
-	ansiMoveDown   = "\033[1B"
-
-	iconPending = "→"
-	iconSuccess = "✓"
-	iconWarning = "!"
-	iconFailure = "✗"
-	iconAborted = "◌"
-	//iconSkipped = "○"
-	iconLog     = "│"
 )
 
 type ReporterOptions struct {
@@ -38,8 +21,8 @@ type Reporter struct {
 	verbose     bool
 	interactive bool
 	logLines    int
-	theme       Theme
 	currentStep *Step
+	Theme       Theme
 }
 
 func NewReporter(out io.Writer, opts ReporterOptions) *Reporter {
@@ -55,7 +38,7 @@ func NewReporter(out io.Writer, opts ReporterOptions) *Reporter {
 		out:      out,
 		verbose:  opts.Verbose,
 		logLines: logLines,
-		theme:    NewTheme(opts.NoColor),
+		Theme:    NewTheme(opts.NoColor),
 	}
 	file, ok := out.(*os.File)
 	if ok {
@@ -87,28 +70,27 @@ func (r *Reporter) Step(format string, args ...any) *Step {
 		started:  time.Now(),
 		spinner: spinner.New(
 			spinner.WithSpinner(spinner.MiniDot),
-			spinner.WithStyle(r.theme.Pending),
+			spinner.WithStyle(r.Theme.Pending),
 		),
 		stopCh: make(chan struct{}),
 		doneCh: make(chan struct{}),
 	}
 	r.currentStep = step
 	if r.interactive {
-		fmt.Fprint(r.out, ansiHideCursor)
+		hideCursor(r.out)
 		go step.run()
 		return step
 	}
-	fmt.Fprintf(r.out, "%s %s\n", r.theme.Pending.Render(iconPending), name)
+	fmt.Fprintf(r.out, "%s %s\n", r.Theme.Pending.Render(iconPending), name)
 	return step
 }
 
 func (r *Reporter) Start(format string, args ...any) {
 	r.completeCurrent()
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.theme.Pending.
-		PaddingTop(1).
-		Border(lipgloss.RoundedBorder(), false, false, true, false).
-		BorderForeground(r.theme.ColorMuted).
+	fmt.Fprintln(r.out, r.Theme.Default.
+		MarginTop(1).
+		Underline(true).
 		Render(msg),
 	)
 }
@@ -116,7 +98,7 @@ func (r *Reporter) Start(format string, args ...any) {
 func (r *Reporter) Section(format string, args ...any) {
 	r.completeCurrent()
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.theme.Pending.
+	fmt.Fprintln(r.out, r.Theme.Pending.
 		PaddingTop(1).
 		Render(msg),
 	)
@@ -125,7 +107,7 @@ func (r *Reporter) Section(format string, args ...any) {
 func (r *Reporter) Success(format string, args ...any) {
 	r.completeCurrent()
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.theme.Success.
+	fmt.Fprintln(r.out, r.Theme.Success.
 		PaddingTop(1).
 		Render(fmt.Sprintf("%s %s", iconSuccess, msg)),
 	)
@@ -133,11 +115,10 @@ func (r *Reporter) Success(format string, args ...any) {
 
 func (r *Reporter) Failed(err error) error {
 	if r.currentStep != nil {
-		r.currentStep.failed(err)
-		fmt.Fprintln(r.out, r.theme.Success.
-			PaddingTop(1).
-			Render(fmt.Sprintf("%s Failed to run: %s", iconFailure, r.currentStep.name)),
-		)
+		//name := r.currentStep.name
+		err = r.currentStep.failed(err)
+		//fmt.Fprintf(r.out, "%s Failed to run: %s\n", r.theme.Failure.PaddingTop(1).Render(iconFailure), name)
+		fmt.Fprintf(r.out, "\n")
 		r.currentStep = nil
 	}
 	return err

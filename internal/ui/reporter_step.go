@@ -24,7 +24,7 @@ type Step struct {
 }
 
 func (s *Step) Output(line string) {
-	line = strings.TrimRight(line, "\r\n")
+	line = strings.TrimRight(line, "\n")
 	if strings.TrimSpace(line) == "" {
 		return
 	}
@@ -35,7 +35,7 @@ func (s *Step) Output(line string) {
 		s.logs = s.logs[len(s.logs)-s.reporter.logLines:]
 	}
 	if s.reporter.verbose {
-		fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.theme.Muted.Render(iconLog), s.reporter.theme.Muted.Render(line))
+		fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Muted.Render(iconLog), s.reporter.Theme.Muted.Render(line))
 		return
 	}
 	if s.reporter.interactive {
@@ -45,6 +45,7 @@ func (s *Step) Output(line string) {
 
 func (s *Step) Info(format string, args ...any) {
 	s.Output(fmt.Sprintf(format, args...))
+	time.Sleep(time.Millisecond * 500)
 }
 
 func (s *Step) Warn(format string, args ...any) {
@@ -52,7 +53,7 @@ func (s *Step) Warn(format string, args ...any) {
 	s.mu.Lock()
 	s.warnings = append(s.warnings, message)
 	s.mu.Unlock()
-	s.Output(s.reporter.theme.Warning.Render("warn:") + " " + message)
+	s.Output(s.reporter.Theme.Warning.Render("warn:") + " " + message)
 	time.Sleep(time.Millisecond * 500)
 }
 
@@ -64,14 +65,14 @@ func (s *Step) success() {
 	if s.reporter.currentStep == s {
 		s.reporter.currentStep = nil
 	}
-	icon := s.reporter.theme.Success.Render(iconSuccess)
+	icon := s.reporter.Theme.Success.Render(iconSuccess)
 	if len(s.warnings) > 0 {
-		icon = s.reporter.theme.Warning.Render(iconWarning)
+		icon = s.reporter.Theme.Warning.Render(iconWarning)
 	}
-	fmt.Fprintf(s.reporter.out, "%s %s %s\n", icon, s.name, s.reporter.theme.Muted.Render(formatDuration(duration)))
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", icon, s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
 	if !s.reporter.verbose {
 		for _, warning := range s.warnings {
-			fmt.Fprintf(s.reporter.out, "  %s %s\n", s.reporter.theme.Warning.Render("warn:"), warning)
+			fmt.Fprintf(s.reporter.out, "  %s %s\n", s.reporter.Theme.Warning.Render("warn:"), warning)
 		}
 	}
 }
@@ -88,14 +89,14 @@ func (s *Step) failed(err error) error {
 	if s.reporter.currentStep == s {
 		s.reporter.currentStep = nil
 	}
-	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.theme.Failure.Render(iconFailure), s.name, s.reporter.theme.Muted.Render(formatDuration(duration)))
-	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.theme.Failure.Render("  error:"), err)
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Failure.Render(iconFailure), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
+	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Failure.Render("  error:"), err)
 	if !s.reporter.verbose && len(s.logs) > 0 {
-		fmt.Fprintln(s.reporter.out, s.reporter.theme.Default.Bold(true).Render("last output:"))
-		for _, line := range s.logs {
-			fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.theme.Muted.Render(iconLog), s.reporter.theme.Default.Render(line))
-		}
 		fmt.Fprintln(s.reporter.out)
+		fmt.Fprintln(s.reporter.out, s.reporter.Theme.Default.Bold(true).Render("last output:"))
+		for _, line := range s.logs {
+			fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Muted.Render(iconLog), s.reporter.Theme.Default.Render(line))
+		}
 	}
 	return &ReporterError{
 		Err:  err,
@@ -114,9 +115,9 @@ func (s *Step) aborted() {
 	fmt.Fprintf(
 		s.reporter.out,
 		"%s %s %s\n",
-		s.reporter.theme.Warning.Render(iconAborted),
+		s.reporter.Theme.Warning.Render(iconAborted),
 		s.name,
-		s.reporter.theme.Muted.Render(formatDuration(duration)),
+		s.reporter.Theme.Muted.Render(formatDuration(duration)),
 	)
 }
 
@@ -132,7 +133,7 @@ func (s *Step) run() {
 		case <-s.stopCh:
 			s.mu.Lock()
 			s.clear()
-			fmt.Fprint(s.reporter.out, ansiShowCursor)
+			showCursor(s.reporter.out)
 			s.mu.Unlock()
 			return
 		case <-ticker.C:
@@ -168,7 +169,7 @@ func (s *Step) render() {
 			"%s %s %s\n",
 			s.spinner.View(),
 			s.name,
-			s.reporter.theme.Muted.Render(duration),
+			s.reporter.Theme.Muted.Render(duration),
 		)
 	} else {
 		fmt.Fprintf(s.reporter.out, "%s %s\n", s.spinner.View(), s.name)
@@ -179,27 +180,15 @@ func (s *Step) render() {
 		fmt.Fprintf(
 			s.reporter.out,
 			"%s %s\n",
-			s.reporter.theme.Muted.Render(iconLog),
-			s.reporter.theme.Muted.Render(line),
+			s.reporter.Theme.Muted.Render(iconLog),
+			s.reporter.Theme.Muted.Render(line),
 		)
 		s.renderedLines++
 	}
 }
 
 func (s *Step) clear() {
-	if s.renderedLines == 0 {
-		return
-	}
-	fmt.Fprintf(s.reporter.out, ansiMoveUp, s.renderedLines)
-	for index := 0; index < s.renderedLines; index++ {
-		fmt.Fprint(s.reporter.out, ansiClearLine)
-		if index < s.renderedLines-1 {
-			fmt.Fprint(s.reporter.out, ansiMoveDown)
-		}
-	}
-	if s.renderedLines > 1 {
-		fmt.Fprintf(s.reporter.out, ansiMoveUp, s.renderedLines-1)
-	}
+	clearLines(s.reporter.out, s.renderedLines)
 	s.renderedLines = 0
 }
 

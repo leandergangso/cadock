@@ -30,10 +30,7 @@ func (w workflow) RunRollback(ctx context.Context, configPath string, serviceNam
 	var badHosts int
 	service := deployFile.Services[serviceName]
 	for _, host := range service.Hosts {
-		var remoteExec = run.SSH{
-			Host: host,
-			Port: service.Ports[0].Target,
-		}
+		remoteExec := run.NewSSH(host, "TODO", service.Ports[0].Target, step.Output) // FIX:
 		remoteDocker := docker.New(remoteExec)
 		remoteCaddy := caddy.New(remoteExec)
 
@@ -42,7 +39,7 @@ func (w workflow) RunRollback(ctx context.Context, configPath string, serviceNam
 		if err != nil {
 			return err
 		}
-		err = remoteDocker.Login(ctx, deployFile.Registry.Server, deployFile.Registry.Username, password, run.WithOutput(step.Output))
+		err = remoteDocker.Login(ctx, deployFile.Registry.Server, deployFile.Registry.Username, password)
 		if err != nil {
 			return err
 		}
@@ -52,7 +49,7 @@ func (w workflow) RunRollback(ctx context.Context, configPath string, serviceNam
 
 		step = w.reporter.Step("[%s] Switch caddy trafic", host)
 		// FIX:
-		err = remoteCaddy.Status(ctx, run.WithOutput(step.Output))
+		err = remoteCaddy.Status(ctx)
 		if err != nil {
 			return err
 		}

@@ -21,29 +21,26 @@ type ServerHardenOptions struct {
 }
 
 func (w workflow) RunServerHarden(ctx context.Context, user string, host string, opts ServerHardenOptions) error {
-	var err error
+	var step *ui.Step
 
 	if opts.Port < 1 || opts.Port > 65535 {
 		return fmt.Errorf("invalid SSH port %d", opts.Port)
 	}
 
-	localExec := run.Local{}
+	localExec := run.NewLocal(step.Output)
 	localSys := system.New(localExec)
 
-	w.reporter.Start("Hardening server %q", host)
-
-	step := w.reporter.Step("Check SSH client")
-	err = localSys.Require(ctx, []string{"ssh"}, run.WithOutput(step.Output))
+	step = w.reporter.Step("Check SSH client")
+	err := localSys.Require(ctx, []string{"ssh"})
 	if err != nil {
 		return err
 	}
+	step.Info("ssh client ok")
 
 	err = w.serverHarden(ctx, user, host, opts)
 	if err != nil {
 		return err
 	}
-
-	w.reporter.Success("Successfully harden server")
 	return nil
 }
 

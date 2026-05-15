@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path"
-	"path/filepath"
 	"strings"
 
 	"github.com/leandergangso/cadock/internal/config"
@@ -39,7 +38,7 @@ func New(runner run.Runner) Docker {
 	return Docker{runner}
 }
 
-func (d Docker) Build(ctx context.Context, spec BuildSpec, opts ...run.Option) error {
+func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 	contextDir := spec.ContextDir
 	if contextDir == "" {
 		contextDir = "."
@@ -49,33 +48,33 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec, opts ...run.Option) e
 		dockerfile = "Dockerfile"
 	}
 	script := fmt.Sprintf("docker build --no-cache -t %s:%s -f %s %s", spec.Image, spec.Tag, dockerfile, contextDir)
-	_, err := d.runner.Run(ctx, "docker build", script, opts...)
+	_, err := d.runner.Run(ctx, "docker build", script)
 	return err
 }
 
-func (d Docker) Push(ctx context.Context, server string, image string, tag string, opts ...run.Option) error {
+func (d Docker) Push(ctx context.Context, server string, image string, tag string) error {
 	fullImg := path.Join(server, image)
 	script := fmt.Sprintf("docker push %s:%s\ndocker push %s:latest", fullImg, tag, fullImg)
-	_, err := d.runner.Run(ctx, "docker push", script, opts...)
+	_, err := d.runner.Run(ctx, "docker push", script)
 	return err
 }
 
-func (d Docker) Pull(ctx context.Context, image string, opts ...run.Option) error {
+func (d Docker) Pull(ctx context.Context, image string) error {
 	script := "docker pull " + image
-	_, err := d.runner.Run(ctx, "docker pull", script, opts...)
+	_, err := d.runner.Run(ctx, "docker pull", script)
 	return err
 }
 
-func (d Docker) Login(ctx context.Context, server string, username string, password string, opts ...run.Option) error {
+func (d Docker) Login(ctx context.Context, server string, username string, password string) error {
 	script := fmt.Sprintf("docker login %s -u %s --password-stdin", server, username)
 	script = run.PipePayload([]byte(password+"\n"), script)
-	_, err := d.runner.Run(ctx, "docker login", script, opts...)
+	_, err := d.runner.Run(ctx, "docker login", script)
 	return err
 }
 
-func (d Docker) EnsureNetwork(ctx context.Context, name string, opts ...run.Option) error {
+func (d Docker) EnsureNetwork(ctx context.Context, name string) error {
 	script := fmt.Sprintf("docker network inspect %s >/dev/null 2>&1 || docker network create %s", name, name)
-	_, err := d.runner.Run(ctx, "docker ensure network", script, opts...)
+	_, err := d.runner.Run(ctx, "docker ensure network", script)
 	return err
 }
 
@@ -89,7 +88,7 @@ func (d Docker) ContainerHostPorts(ctx context.Context, name string) ([]string, 
 	return strings.Split(stdout, "\n"), err
 }
 
-func (d Docker) Create(ctx context.Context, spec ContainerSpec, opts ...run.Option) error {
+func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 	// NOTE: example usage with secrets as files instead of env
 	// docker create --mount type=bind,source=/run/cadock/secrets/myapp-api-abc123,target=/run/secrets,readonly ...
 	// chmod 0700 directories
@@ -128,29 +127,29 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec, opts ...run.Opti
 	args = append(args, spec.Command...)
 
 	script := strings.Join(args, " ")
-	_, err := d.runner.Run(ctx, "docker create", script, opts...)
+	_, err := d.runner.Run(ctx, "docker create", script)
 	return err
 }
 
-func (d Docker) Start(ctx context.Context, name string, opts ...run.Option) error {
+func (d Docker) Start(ctx context.Context, name string) error {
 	script := "docker start " + name
-	_, err := d.runner.Run(ctx, "docker start", script, opts...)
+	_, err := d.runner.Run(ctx, "docker start", script)
 	return err
 }
 
-func (d Docker) Stop(ctx context.Context, name string, opts ...run.Option) error {
+func (d Docker) Stop(ctx context.Context, name string) error {
 	script := "docker stop " + name
-	_, err := d.runner.Run(ctx, "docker stop", script, opts...)
+	_, err := d.runner.Run(ctx, "docker stop", script)
 	return err
 }
 
-func (d Docker) Remove(ctx context.Context, name string, opts ...run.Option) error {
+func (d Docker) Remove(ctx context.Context, name string) error {
 	script := "docker rm -f " + name + " >/dev/null 2>&1 || true"
-	_, err := d.runner.Run(ctx, "docker remove", script, opts...)
+	_, err := d.runner.Run(ctx, "docker remove", script)
 	return err
 }
 
-func (d Docker) StreamLogs(ctx context.Context, name string, tail int, follow bool, opts ...run.Option) error {
+func (d Docker) StreamLogs(ctx context.Context, name string, tail int, follow bool) error {
 	args := []string{"docker", "logs"}
 
 	if tail > 0 {
@@ -161,11 +160,11 @@ func (d Docker) StreamLogs(ctx context.Context, name string, tail int, follow bo
 	}
 
 	args = append(args, name)
-	_, err := d.runner.Run(ctx, "docker logs", strings.Join(args, " "), opts...)
+	_, err := d.runner.Run(ctx, "docker logs", strings.Join(args, " "))
 	return err
 }
 
-func (d Docker) EnsureInstalled(ctx context.Context, opts ...run.Option) error {
+func (d Docker) EnsureInstalled(ctx context.Context) error {
 	script := `
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 	exit 0
@@ -237,6 +236,6 @@ $SUDO systemctl start docker
 docker info >/dev/null
 `
 
-	_, err := d.runner.Run(ctx, "docker ensure installed", script, opts...)
+	_, err := d.runner.Run(ctx, "docker ensure installed", script)
 	return err
 }

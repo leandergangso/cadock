@@ -4,14 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
-
-	"github.com/leandergangso/cadock/internal/run"
 )
 
-// Require verifies that all commands exist on the runner target.
-//
-// It uses `command -v`, so it works locally and over SSH through run.Runner.
-func (s System) Require(ctx context.Context, commands []string, opts ...run.Option) error {
+func (s System) Require(ctx context.Context, commands []string) error {
 	if len(commands) == 0 {
 		return fmt.Errorf("at least one command is required")
 	}
