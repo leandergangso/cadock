@@ -27,14 +27,14 @@ func (w workflow) RunRollback(ctx context.Context, configPath string, serviceNam
 		return err
 	}
 
-	var badHosts int
+	var badServers int
 	service := deployFile.Services[serviceName]
-	for _, host := range service.Hosts {
-		remoteExec := run.NewSSH(host, "TODO", service.Ports[0].Target, step.Output) // FIX:
+	for _, server := range service.Servers {
+		remoteExec := run.NewSSH(server, "TODO", service.Ports[0].Target, step.Output) // FIX:
 		remoteDocker := docker.New(remoteExec)
 		remoteCaddy := caddy.New(remoteExec)
 
-		step = w.reporter.Step("[%s] Registry login", host)
+		step = w.reporter.Step("[%s] Registry login", server)
 		password, err := secret.Get(configPath, deployFile.Registry.Password)
 		if err != nil {
 			return err
@@ -44,10 +44,10 @@ func (w workflow) RunRollback(ctx context.Context, configPath string, serviceNam
 			return err
 		}
 
-		step = w.reporter.Step("[%s] Start container", host)
+		step = w.reporter.Step("[%s] Start container", server)
 		// TODO:
 
-		step = w.reporter.Step("[%s] Switch caddy trafic", host)
+		step = w.reporter.Step("[%s] Switch caddy trafic", server)
 		// FIX:
 		err = remoteCaddy.Status(ctx)
 		if err != nil {
@@ -55,8 +55,8 @@ func (w workflow) RunRollback(ctx context.Context, configPath string, serviceNam
 		}
 	}
 
-	if badHosts > 0 {
-		w.reporter.Section("Rollback incomplete: %d succeeded, %d failed", len(service.Hosts)-badHosts, badHosts)
+	if badServers > 0 {
+		w.reporter.Section("Rollback incomplete: %d succeeded, %d failed", len(service.Servers)-badServers, badServers)
 	} else {
 		w.reporter.Section("Rollback completed")
 	}

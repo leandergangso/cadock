@@ -3,32 +3,30 @@ package ui
 import (
 	"fmt"
 	"os"
-
-	"github.com/spf13/cobra"
 )
 
-func Line(cmd *cobra.Command, message string, args ...any) {
-	fmt.Fprintf(cmd.OutOrStdout(), message+"\n", args...)
+func Line(message string, args ...any) {
+	fmt.Fprintf(os.Stdout, message+"\n", args...)
 }
 
-func Success(cmd *cobra.Command, message string, args ...any) {
+func Success(message string, args ...any) {
 	t := NewTheme(false)
-	fmt.Fprintf(cmd.OutOrStdout(), t.Success.Render("✓ ")+message+"\n", args...)
+	fmt.Fprintf(os.Stdout, t.Success.Render("✓ ")+message+"\n", args...)
 }
 
-func Info(cmd *cobra.Command, message string, args ...any) {
+func Info(message string, args ...any) {
 	t := NewTheme(false)
-	fmt.Fprintf(cmd.OutOrStdout(), t.Pending.Render("→ ")+message+"\n", args...)
+	fmt.Fprintf(os.Stdout, t.Pending.Render("→ ")+message+"\n", args...)
 }
 
-func Warn(cmd *cobra.Command, message string, args ...any) {
+func Warn(message string, args ...any) {
 	t := NewTheme(false)
-	fmt.Fprintf(cmd.ErrOrStderr(), t.Warning.Render("! ")+message+"\n", args...)
+	fmt.Fprintf(os.Stderr, t.Warning.Render("! ")+message+"\n", args...)
 }
 
-func Error(cmd *cobra.Command, message string, args ...any) {
+func Error(message string, args ...any) {
 	t := NewTheme(false)
-	fmt.Fprintf(cmd.ErrOrStderr(), t.Failure.Render("✗ ")+message+"\n", args...)
+	fmt.Fprintf(os.Stderr, t.Failure.Render("✗ ")+message+"\n", args...)
 }
 
 func PrintError(err error) {

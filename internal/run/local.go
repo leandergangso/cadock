@@ -8,17 +8,17 @@ import (
 	"strings"
 )
 
-func NewLocal(defaultOutput OutputFn) Local {
-	return Local{
+func NewLocal(defaultOutput OutputFn) local {
+	return local{
 		defaultOutput: defaultOutput,
 	}
 }
 
-type Local struct {
+type local struct {
 	defaultOutput OutputFn
 }
 
-func (l Local) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
+func (l local) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
 	var result Result
 
 	cmdCtx := newContext(opts...)

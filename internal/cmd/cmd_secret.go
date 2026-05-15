@@ -35,11 +35,11 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 				return err
 			}
 			if len(keys) == 0 {
-				ui.Info(cmd, "No secrets found")
+				ui.Info("No secrets found")
 				return nil
 			}
 			for _, key := range keys {
-				ui.Line(cmd, key)
+				ui.Line(key)
 			}
 			return nil
 		},
@@ -59,7 +59,7 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ui.Success(cmd, "Saved secret: %s", key)
+			ui.Success("Saved secret: %s", key)
 			return nil
 		},
 	}
@@ -72,7 +72,7 @@ func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 		Short: "Add or update an encrypted secret",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) != 1 {
-				ui.Warn(cmd, "missing required argument")
+				ui.Warn("missing required argument")
 				return cmd.Usage()
 			}
 			key := args[0]
@@ -81,7 +81,7 @@ func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ui.Success(cmd, "Removed secret: %s", key)
+			ui.Success("Removed secret: %s", key)
 			return nil
 		},
 	}
@@ -97,7 +97,7 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ui.Success(cmd, "Updated encrypted secrets")
+			ui.Success("Updated encrypted secrets")
 			return nil
 		},
 	}
@@ -113,7 +113,7 @@ func newSecretsRekeyCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ui.Success(cmd, "Re-encrypted secrets")
+			ui.Success("Re-encrypted secrets")
 			return nil
 		},
 	}

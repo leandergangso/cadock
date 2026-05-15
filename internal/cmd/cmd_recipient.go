@@ -14,7 +14,7 @@ func newRecipientCmd(*globalFlags) *cobra.Command {
 		Use:   "recipient",
 		Short: "Manage recipients for encrypted secrets",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ui.Info(cmd, "not implemented")
+			ui.Info("not implemented")
 			return nil
 		},
 	}

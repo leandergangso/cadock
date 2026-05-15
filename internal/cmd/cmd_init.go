@@ -23,7 +23,7 @@ func newInitCmd(global *globalFlags) *cobra.Command {
 		Use:   "init",
 		Short: "Create deploy.yaml and .cadock files",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runInit(cmd, global, flags)
+			return runInit(global, flags)
 		},
 	}
 
@@ -33,7 +33,7 @@ func newInitCmd(global *globalFlags) *cobra.Command {
 	return cmd
 }
 
-func runInit(cmd *cobra.Command, global *globalFlags, flags *initFlags) error {
+func runInit(global *globalFlags, flags *initFlags) error {
 	err := os.MkdirAll(".cadock", 0o755)
 	if err != nil {
 		return err
@@ -83,7 +83,7 @@ services:
 	if err != nil {
 		return err
 	}
-	ui.Success(cmd, "Created deploy.yaml config file")
+	ui.Success("Created deploy.yaml config file")
 
 	recipientsPath := filepath.Join(".cadock", "recipients.txt")
 	result, err := secret.EnsureRecipientsFile(recipientsPath, flags.Force)
@@ -91,10 +91,10 @@ services:
 		return err
 	}
 	if result.Identity.Created {
-		ui.Success(cmd, "Created local age identity: %s", result.Identity.Path)
+		ui.Success("Created local age identity: %s", result.Identity.Path)
 	}
 	if result.Created {
-		ui.Success(cmd, "Created age recipients file: %s", recipientsPath)
+		ui.Success("Created age recipients file: %s", recipientsPath)
 	}
 
 	secretPath := filepath.Join(".cadock", "secrets.env.age")
@@ -106,7 +106,7 @@ services:
 		if err != nil {
 			return err
 		}
-		ui.Success(cmd, "Created encrypted secret file: %s (edit with: 'cadock secret edit')", secretPath)
+		ui.Success("Created encrypted secret file: %s (edit with: 'cadock secret edit')", secretPath)
 	}
 
 	schemaPath := filepath.Join(".cadock", "schema.json")
@@ -138,6 +138,6 @@ services:
 		}
 	}
 
-	ui.Info(cmd, "Your project is ready!")
+	ui.Info("Your project is ready!")
 	return nil
 }

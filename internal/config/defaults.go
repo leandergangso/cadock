@@ -1,32 +1,8 @@
 package config
 
 func (f *File) ApplyDefaults() {
-	if f.Deploy == nil {
-		f.Deploy = &Deploy{}
-	}
-	f.Deploy.ApplyDefaults()
-
 	for _, s := range f.Services {
 		s.ApplyDefaults()
-	}
-}
-
-func (d *Deploy) ApplyDefaults() {
-	//if d.Order == "" {
-	//	d.Order = "one_by_one"
-	//}
-	if d.Timeout == "" {
-		d.Timeout = "120s"
-	}
-	if d.DrainTimeout == "" {
-		d.DrainTimeout = "30s"
-	}
-	if d.Retain == 0 {
-		d.Retain = 3
-	}
-	if d.Rollback == nil {
-		value := true
-		d.Rollback = &value
 	}
 }
 

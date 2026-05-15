@@ -44,15 +44,11 @@ func (w workflow) RunServerHarden(ctx context.Context, user string, host string,
 	return nil
 }
 
+// NOTE: drop this and just have inline ?
 func (w workflow) serverHarden(ctx context.Context, user string, host string, opts ServerHardenOptions) error {
 	var step *ui.Step
-	_ = step
 
-	sshExec := run.SSH{
-		Host: host,
-		User: user,
-		Port: opts.Port,
-	}
+	sshExec := run.NewSSH(host, user, opts.Port, step.Output)
 	sshSystem := system.New(sshExec)
 	_ = sshSystem
 

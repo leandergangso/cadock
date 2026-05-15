@@ -37,16 +37,6 @@ func moveDown(w io.Writer, n int) {
 	}
 }
 
-func renderLine(w io.Writer, s string) {
-	clearLine(w)
-	fmt.Fprint(w, s)
-}
-
-func finishLine(w io.Writer, s string) {
-	renderLine(w, s)
-	fmt.Fprint(w, "\r\n")
-}
-
 func clearLines(w io.Writer, n int) {
 	if n <= 0 {
 		return

@@ -33,7 +33,7 @@ func newConfigSchemaCmd(*globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ui.Success(cmd, "Generated JSON Schema: %s", flags.Output)
+			ui.Success("Generated JSON Schema: %s", flags.Output)
 			return nil
 		},
 	}
@@ -52,7 +52,7 @@ func newConfigValidateCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ui.Success(cmd, "Deploy file is valid: %s", global.ConfigPath)
+			ui.Success("Deploy file is valid: %s", global.ConfigPath)
 			return nil
 		},
 	}

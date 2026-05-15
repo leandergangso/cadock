@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-func NewSSH(host, user string, port int, defaultOutput OutputFn) SSH {
-	return SSH{
+func NewSSH(host, user string, port int, defaultOutput OutputFn) ssh {
+	return ssh{
 		Host:          host,
 		User:          user,
 		Port:          port,
@@ -20,7 +20,7 @@ func NewSSH(host, user string, port int, defaultOutput OutputFn) SSH {
 	}
 }
 
-type SSH struct {
+type ssh struct {
 	Host string
 	User string
 	Port int
@@ -32,7 +32,7 @@ type SSH struct {
 	defaultOutput OutputFn
 }
 
-func (ssh SSH) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
+func (ssh ssh) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
 	var result Result
 
 	host, err := ssh.target()
@@ -103,7 +103,7 @@ func (ssh SSH) Run(ctx context.Context, label string, script string, opts ...Opt
 	return result, nil
 }
 
-func (ssh SSH) args(host string) ([]string, error) {
+func (ssh ssh) args(host string) ([]string, error) {
 	port := ssh.Port
 	if port == 0 {
 		port = 22
@@ -138,7 +138,7 @@ func (ssh SSH) args(host string) ([]string, error) {
 	return args, nil
 }
 
-func (ssh SSH) target() (string, error) {
+func (ssh ssh) target() (string, error) {
 	if ssh.Host == "" {
 		return "", fmt.Errorf("missing host")
 	}
@@ -148,7 +148,7 @@ func (ssh SSH) target() (string, error) {
 	return ssh.Host, nil
 }
 
-func (ssh SSH) controlPath() (string, error) {
+func (ssh ssh) controlPath() (string, error) {
 	controlDir := ssh.ControlDir
 	if controlDir == "" {
 		controlDir = filepath.Join(os.TempDir(), "cadock-ssh")

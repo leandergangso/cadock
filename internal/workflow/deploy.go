@@ -25,9 +25,9 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 	var step *ui.Step
 
 	localExec := run.NewLocal(step.Output)
-	localDocker := docker.New(localExec)
 	localSys := system.New(localExec)
-	gitClient := git.New()
+	localGit := git.New(localExec)
+	localDocker := docker.New(localExec)
 
 	w.reporter.Section("Pre deployment")
 
@@ -39,7 +39,7 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 	step.Info("system looks good")
 
 	step = w.reporter.Step("Check GIT state")
-	isDirty, err := gitClient.IsDirty(ctx)
+	isDirty, err := localGit.IsDirty(ctx)
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 			continue
 		}
 		step = w.reporter.Step("Build & push image for %q", name)
-		tag, err := gitClient.ShortSHA(ctx)
+		tag, err := localGit.ShortSHA(ctx)
 		if err != nil {
 			return err
 		}
@@ -101,19 +101,11 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 		}
 	}
 
-	// FIX:
-	for _, service := range configFile.Servers {
-		//server, ok := configFile.Servers[service.Hosts]
-		//if !ok {
-		//	return fmt.Errorf("", name)
-		//}
-		for _, host := range service.Hosts {
-			//step = w.reporter.Step("Deploy %q on %q", name, server.)
-			sshExec := run.SSH{
-				Host: host,
-				User: service.User,
-				Port: service.Port,
-			}
+	for name, service := range configFile.Services {
+		for _, server := range service.Servers {
+			step = w.reporter.Step("Deploy service %q on host %q", name, server)
+			server := configFile.Servers[server]
+			sshExec := run.NewSSH(server.Host, server.User, server.Port, step.Output)
 			sshSys := system.New(sshExec)
 			sshCaddy := caddy.New(sshExec)
 			sshDocker := docker.New(sshExec)
@@ -162,7 +154,7 @@ Fix one of these:
 	 %s ALL=(root) NOPASSWD: /usr/bin/docker, /usr/bin/systemctl, /usr/bin/apt-get, /usr/bin/install, /usr/bin/mkdir, /usr/bin/chown, /usr/bin/chmod, /usr/bin/curl, /usr/bin/tee
 
   2. Connect as another SSH user`
-				return fmt.Errorf(errMsg, whoami, host, whoami)
+				return fmt.Errorf(errMsg, whoami, server, whoami)
 			}
 
 			err = sshDocker.EnsureInstalled(ctx)
@@ -180,14 +172,11 @@ Fix one of these:
 
 	w.reporter.Section("Deploy services")
 	for serviceName, service := range configFile.Services {
-		for _, host := range service.Hosts {
-			step = w.reporter.Step("[%s] Deploying %s", host, serviceName)
-			var remoteExec = run.SSH{
-				Host: host,
-				Port: service.Ports[0].Target, // FIX:
-			}
-			remoteDocker := docker.New(remoteExec)
-			remoteCaddy := caddy.New(remoteExec)
+		for _, server := range service.Servers {
+			step = w.reporter.Step("[%s] Deploying %s", server, serviceName)
+			sshExec := run.NewSSH(server, "", 22, step.Output)
+			sshDocker := docker.New(sshExec)
+			sshCaddy := caddy.New(sshExec)
 
 			//diskUsage, err := sshSys.DiskUsagePercentage(ctx)
 			//if err != nil {
@@ -206,47 +195,46 @@ Fix one of these:
 			//}
 
 			image := config.ResolveImage(service.Image)
-			err = remoteDocker.Pull(ctx, image)
+			err = sshDocker.Pull(ctx, image)
 			if err != nil {
 				return err
 			}
 			networkName := fmt.Sprintf("cadock-%s", serviceName)
-			err = remoteDocker.EnsureNetwork(ctx, networkName)
+			err = sshDocker.EnsureNetwork(ctx, networkName)
 			if err != nil {
 				return err
 			}
 			// NOTE: secrets are currently being left out - add to ENV ?
-			err = remoteDocker.Create(ctx, docker.ContainerSpec{
+			err = sshDocker.Create(ctx, docker.ContainerSpec{
 				Name:       serviceName,
 				Image:      image,
 				Network:    networkName,
-				Port:       service.Ports[0].Target, // FIX:
+				Port:       service.Caddy.UpstreamPort,
 				Entrypoint: service.Entrypoint,
 				Command:    service.Command,
-				Env:        service.Env, // FIX: resolve from envfile, env
+				Env:        service.Env, // FIX: combine env and envfile from config file
 				// EnvFile: secretTmpFilePath,
-				Volumes: service.Volumes, // FIX:
-				Labels: map[string]string{
-					"cadock.managed":        "true",
-					"cadock.project":        "project",
-					"cadock.service":        "service",
-					"cadock.kind":           "service|accessory",
-					"cadock.release":        "<git-sha-or-tag>",
-					"cadock.config-hash":    "hash",
-					"cadock.role":           "web|worker",
-					"cadock.created-at":     "unix-or-rfc3339",
-					"cadock.container-port": "8080",
-					"cadock.published-port": "49153",
-				},
+				Volumes: service.Volumes,
+				//Labels: map[string]string{ // FIX:
+				//	"cadock.managed":        "true",
+				//	"cadock.project":        "project",
+				//	"cadock.service":        "service",
+				//	"cadock.kind":           "service|accessory",
+				//	"cadock.release":        "<git-sha-or-tag>",
+				//	"cadock.config-hash":    "hash",
+				//	"cadock.created-at":     "unix-or-rfc3339",
+				//	"cadock.container-port": "8080",
+				//	"cadock.published-port": "49153",
+				//},
 			})
 			if err != nil {
 				return err
 			}
-			err = remoteDocker.Start(ctx, serviceName)
+			err = sshDocker.Start(ctx, serviceName)
 			if err != nil {
 				return err
 			}
-			containerPorts, err := remoteDocker.ContainerHostPorts(ctx, serviceName)
+			containerPorts, err := sshDocker.ContainerHostPorts(ctx, serviceName)
 			if err != nil {
 				return err
 			}
@@ -267,7 +255,7 @@ Fix one of these:
 			// drain old conatiner, gracefully
 			// stop old container (keep alive for easy rollback)
 			// remove containers more than 3 latest
-			err = remoteCaddy.Status(ctx)
+			err = sshCaddy.Status(ctx)
 			//err := deployServicePlaceholder(ctx, file, name, service, image, hostLimit, groupLimit, skipHealthcheck)
 			if err != nil {
 				return err
