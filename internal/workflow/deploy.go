@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/leandergangso/cadock/internal/caddy"
 	"github.com/leandergangso/cadock/internal/config"
@@ -15,90 +17,90 @@ import (
 )
 
 type DeployOptions struct {
-	Dirty bool
+	AllowDirty bool
 }
 
-func (w workflow) Deploy(ctx context.Context, configPath string, serviceName string, opts DeployOptions) error {
+func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName string, opts DeployOptions) error {
 	var localExec run.Local
 	localDocker := docker.New(localExec)
 	localSys := system.New(localExec)
 	gitClient := git.New()
 
-	//err := checkSystemDependencies(ctx, reporter, localSys)
-	//if err != nil {
-	//	return err
-	//}
-	//err = checkGitState(ctx, reporter, gitClient)
-	//if err != nil {
-	//	return err
-	//}
-
+	w.reporter.Start("Deploy to servers")
 	w.reporter.Section("Preparing deployment")
 
 	step := w.reporter.Step("Check system dependencies")
 	err := localSys.Require(ctx, []string{"git", "ssh", "docker"}, run.WithOutput(step.Output))
 	if err != nil {
-		return step.Failed(err)
+		return err
 	}
-	step.Success()
+	step.Info("system dependencies exists")
 
-	if !opts.Dirty {
-		step = w.reporter.Step("Check GIT state")
-		isDirty, err := gitClient.IsDirty(ctx)
-		if err != nil {
-			return step.Failed(err)
-		}
-		if isDirty {
-			return step.Failed(fmt.Errorf("git is in a dirty state, stash or commit changes"))
-		}
-		step.Success()
+	step = w.reporter.Step("Check GIT state")
+	isDirty, err := gitClient.IsDirty(ctx)
+	if err != nil {
+		return err
 	}
+	if !opts.AllowDirty && isDirty {
+		return fmt.Errorf("git worktree is dirty, stash or commit changes")
+	}
+	step.Info("git worktree is clean")
 
-	step = w.reporter.Step("Load config file")
+	step = w.reporter.Step("Load config file: %s", configPath)
 	configFile, err := config.Load(configPath)
 	if err != nil {
-		return step.Failed(err)
+		return err
 	}
-	step.Info("config file loaded: %s", configPath)
-	step.Success()
+	step.Info("git worktree is clean")
 
-	step = w.reporter.Step("Registry login")
+	step = w.reporter.Step("Login to container registry")
 	password, err := secret.Get(configPath, configFile.Registry.Password)
 	if err != nil {
-		return step.Failed(err)
+		return err
 	}
 	err = localDocker.Login(ctx, configFile.Registry.Server, configFile.Registry.Username, password, run.WithOutput(step.Output))
 	if err != nil {
-		return step.Failed(err)
+		return err
 	}
-	step.Success()
+	step.Info("login successfull")
 
-	step = w.reporter.Step("Build & push images")
 	for name, service := range configFile.Services {
 		if serviceName != "" && serviceName != name {
 			continue
 		}
-		image := config.ResolveImage(configFile.Registry, service.Image, "") // FIX: tag
+		step = w.reporter.Step("Build & push image for service %q", name)
+		tag, err := gitClient.ShortSHA(ctx)
+		if err != nil {
+			return err
+		}
+		if isDirty {
+			tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
+		}
+		if !strings.Contains(service.Image, configFile.Registry.Server) {
+			step.Warn("image %q uses different server then specified in config %q", service.Image, configFile.Registry.Server)
+		}
+		image := config.ResolveImage(service.Image)
 		spec := docker.BuildSpec{
 			Image:      image,
-			Context:    service.Build.Context,
+			Tag:        tag,
+			ContextDir: service.Build.Context,
 			Dockerfile: service.Build.Dockerfile,
 		}
-		step.Info("build: %s", name)
-		err := localDocker.Build(ctx, spec, run.WithOutput(step.Output))
+		step.Info("build image: %s", image)
+		err = localDocker.Build(ctx, spec, run.WithOutput(step.Output))
 		if err != nil {
-			return step.Failed(err)
+			return err
 		}
-		step.Info("push: %s", name)
-		err = localDocker.Push(ctx, image, run.WithOutput(step.Output))
+		step.Info("push image: %s", image)
+		err = localDocker.Push(ctx, configFile.Registry.Server, image, tag, run.WithOutput(step.Output))
 		if err != nil {
-			return step.Failed(err)
+			return err
 		}
 	}
-	step.Success()
 
 	w.reporter.Section("Deploying services")
 
+	// TODO:
 	for serviceName, service := range configFile.Services {
 		for _, host := range service.Hosts {
 			step = w.reporter.Step("[%s] Deploying %s", host, serviceName)
@@ -128,12 +130,12 @@ func (w workflow) Deploy(ctx context.Context, configPath string, serviceName str
 			image := config.ResolveImage(configFile.Registry, service.Image, "") // FIX: tag
 			err = remoteDocker.Pull(ctx, image, run.WithOutput(step.Output))
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
 			networkName := fmt.Sprintf("cadock-%s", serviceName)
 			err = remoteDocker.EnsureNetwork(ctx, networkName, run.WithOutput(step.Output))
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
 			// NOTE: secrets are currently being left out - add to ENV ?
 			err = remoteDocker.Create(ctx, docker.ContainerSpec{
@@ -160,19 +162,19 @@ func (w workflow) Deploy(ctx context.Context, configPath string, serviceName str
 				},
 			}, run.WithOutput(step.Output))
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
 			err = remoteDocker.Start(ctx, serviceName, run.WithOutput(step.Output))
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
 			containerPorts, err := remoteDocker.ContainerHostPorts(ctx, serviceName)
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
 			if len(containerPorts) < 1 {
 				// NOTE: should perhaps stop and remove container
-				return step.Failed(fmt.Errorf("failed to get container port"))
+				return fmt.Errorf("failed to get container port")
 			}
 			// TODO: get ahold of the assigned-port used new container
 
@@ -190,39 +192,28 @@ func (w workflow) Deploy(ctx context.Context, configPath string, serviceName str
 			err = remoteCaddy.Status(ctx, run.WithOutput(step.Output))
 			//err := deployServicePlaceholder(ctx, file, name, service, image, hostLimit, groupLimit, skipHealthcheck)
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
-			step.Success()
 		}
 	}
 
 	w.reporter.Success("Successfully deployed services")
-
 	return nil
 }
 
-func (w workflow) deployBootstrap(ctx context.Context, configPath string) error {
+func (w workflow) deployBootstrap(ctx context.Context, configFile config.File) error {
 	var err error
 
 	localExec := run.Local{}
 	localSys := system.New(localExec)
 
-	w.reporter.Start("Bootstrapping VPS for deployment")
+	w.reporter.Section("Bootstrapping server for deployment")
 
-	step := w.reporter.Step("Load config file")
-	configFile, err := config.Load(configPath)
-	if err != nil {
-		return step.Failed(err)
-	}
-	step.Info("config file loaded: %s", configPath)
-	step.Success()
-
-	step = w.reporter.Step("Check SSH client")
+	step := w.reporter.Step("Check SSH client")
 	err = localSys.Require(ctx, []string{"ssh"}, run.WithOutput(step.Output))
 	if err != nil {
-		return step.Failed(err)
+		return err
 	}
-	step.Success()
 
 	for _, server := range configFile.Servers {
 		for _, host := range server.Hosts {
@@ -240,7 +231,7 @@ func (w workflow) deployBootstrap(ctx context.Context, configPath string) error 
 			step = w.reporter.Step("Check system requirements")
 			isRoot, err := sshSys.IsRoot(ctx)
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
 			if isRoot {
 				step.Warn("using root user, we highly recommend to use another user")
@@ -248,28 +239,28 @@ func (w workflow) deployBootstrap(ctx context.Context, configPath string) error 
 
 			whoami, err := sshSys.Whoami(ctx)
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
 
 			distroID, err := sshSys.DistroID(ctx)
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
 			if !slices.Contains([]string{"debian", "ubuntu"}, distroID) {
-				return step.Failed(fmt.Errorf("%s is used, but only Debian and Ubuntu is supported", distroID))
+				return fmt.Errorf("%s is used, but only Debian and Ubuntu is supported", distroID)
 			}
 
 			initSys, err := sshSys.InitSystem(ctx)
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
 			if initSys != "systemd" {
-				return step.Failed(fmt.Errorf("systemd is required, but using: %s", initSys))
+				return fmt.Errorf("systemd is required, but using: %s", initSys)
 			}
 
 			ok, err := sshSys.CanSudoWithoutPassword(ctx)
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
 			if !ok {
 				errMsg := `user %q missing sudo access or requires password on host %q
@@ -282,26 +273,23 @@ Fix one of these:
 	 %s ALL=(root) NOPASSWD: /usr/bin/docker, /usr/bin/systemctl, /usr/bin/apt-get, /usr/bin/install, /usr/bin/mkdir, /usr/bin/chown, /usr/bin/chmod, /usr/bin/curl, /usr/bin/tee
 
   2. Connect as another SSH user`
-				return step.Failed(fmt.Errorf(errMsg, whoami, host, whoami))
+				return fmt.Errorf(errMsg, whoami, host, whoami)
 			}
-			step.Success()
 
 			step = w.reporter.Step("Ensure Caddy on remote")
 			err = sshCaddy.EnsureInstalled(ctx, run.WithOutput(step.Output))
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
-			step.Success()
 
 			step = w.reporter.Step("Ensure Docker on remote")
 			err = sshDocker.EnsureInstalled(ctx, run.WithOutput(step.Output))
 			if err != nil {
-				return step.Failed(err)
+				return err
 			}
-			step.Success()
 		}
 	}
 
-	w.reporter.Success("Successfully bootstrapped VPS")
+	w.reporter.Success("Successfully bootstrapped server")
 	return nil
 }

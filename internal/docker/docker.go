@@ -3,6 +3,8 @@ package docker
 import (
 	"context"
 	"fmt"
+	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/leandergangso/cadock/internal/config"
@@ -15,7 +17,8 @@ type Docker struct {
 
 type BuildSpec struct {
 	Image      string
-	Context    string
+	Tag        string
+	ContextDir string
 	Dockerfile string
 }
 
@@ -37,7 +40,7 @@ func New(runner run.Runner) Docker {
 }
 
 func (d Docker) Build(ctx context.Context, spec BuildSpec, opts ...run.Option) error {
-	contextDir := spec.Context
+	contextDir := spec.ContextDir
 	if contextDir == "" {
 		contextDir = "."
 	}
@@ -45,13 +48,14 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec, opts ...run.Option) e
 	if dockerfile == "" {
 		dockerfile = "Dockerfile"
 	}
-	script := fmt.Sprintf("docker build --no-cache -t %s -f %s %s", spec.Image, dockerfile, contextDir)
+	script := fmt.Sprintf("docker build --no-cache -t %s:%s -f %s %s", spec.Image, spec.Tag, dockerfile, contextDir)
 	_, err := d.runner.Run(ctx, "docker build", script, opts...)
 	return err
 }
 
-func (d Docker) Push(ctx context.Context, image string, opts ...run.Option) error {
-	script := "docker push " + image
+func (d Docker) Push(ctx context.Context, server string, image string, tag string, opts ...run.Option) error {
+	fullImg := path.Join(server, image)
+	script := fmt.Sprintf("docker push %s:%s\ndocker push %s:latest", fullImg, tag, fullImg)
 	_, err := d.runner.Run(ctx, "docker push", script, opts...)
 	return err
 }

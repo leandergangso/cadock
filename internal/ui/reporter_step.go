@@ -53,10 +53,10 @@ func (s *Step) Warn(format string, args ...any) {
 	s.warnings = append(s.warnings, message)
 	s.mu.Unlock()
 	s.Output(s.reporter.theme.Warning.Render("warn:") + " " + message)
-	time.Sleep(time.Second)
+	time.Sleep(time.Millisecond * 500)
 }
 
-func (s *Step) Success() {
+func (s *Step) success() {
 	s.stop()
 	duration := time.Since(s.started)
 	s.mu.Lock()
@@ -76,9 +76,9 @@ func (s *Step) Success() {
 	}
 }
 
-func (s *Step) Failed(err error) error {
+func (s *Step) failed(err error) error {
 	if err == nil {
-		s.Success()
+		s.success()
 		return nil
 	}
 	s.stop()
@@ -101,6 +101,23 @@ func (s *Step) Failed(err error) error {
 		Err:  err,
 		Code: 1,
 	}
+}
+
+func (s *Step) aborted() {
+	s.stop()
+	duration := time.Since(s.started)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reporter.currentStep == s {
+		s.reporter.currentStep = nil
+	}
+	fmt.Fprintf(
+		s.reporter.out,
+		"%s %s %s\n",
+		s.reporter.theme.Warning.Render(iconAborted),
+		s.name,
+		s.reporter.theme.Muted.Render(formatDuration(duration)),
+	)
 }
 
 func (s *Step) run() {

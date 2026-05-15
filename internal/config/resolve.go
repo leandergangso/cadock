@@ -2,34 +2,33 @@ package config
 
 import "strings"
 
-// ResolveImage applies registry and tag defaults to an image name.
-func ResolveImage(registry Registry, image string, tag string) string {
-	if registry.Server != "" && !hasRegistryHost(image) {
-		image = strings.TrimSuffix(registry.Server, "/") + "/" + strings.TrimPrefix(image, "/")
-	}
-	if tag != "" {
-		image = stripTag(image) + ":" + tag
-		return image
-	}
-	if hasTag(image) {
-		return image
-	}
-	return image + ":latest"
+func ResolveImage(image string) string {
+	image = strings.TrimSpace(image)
+	image = strings.TrimLeft(image, "/")
+
+	image = stripDigest(image)
+	image = stripRegistryHost(image)
+	image = stripTag(image)
+
+	return image
 }
 
-func hasRegistryHost(image string) bool {
+func stripRegistryHost(image string) string {
 	parts := strings.Split(image, "/")
 	if len(parts) < 2 {
-		return false
+		return image
 	}
-	first := parts[0]
-	return strings.Contains(first, ".") || strings.Contains(first, ":") || first == "localhost"
+	if hasRegistryHost(parts[0]) {
+		return strings.Join(parts[1:], "/")
+	}
+	return image
 }
 
-func hasTag(image string) bool {
-	lastSlash := strings.LastIndex(image, "/")
-	lastColon := strings.LastIndex(image, ":")
-	return lastColon > lastSlash
+func hasRegistryHost(first string) bool {
+	return strings.Contains(first, ".") ||
+		strings.Contains(first, ":") ||
+		first == "localhost" ||
+		first == "127.0.0.1"
 }
 
 func stripTag(image string) string {
@@ -37,6 +36,14 @@ func stripTag(image string) string {
 	lastColon := strings.LastIndex(image, ":")
 	if lastColon > lastSlash {
 		return image[:lastColon]
+	}
+	return image
+}
+
+func stripDigest(image string) string {
+	before, _, ok := strings.Cut(image, "@")
+	if ok {
+		return before
 	}
 	return image
 }

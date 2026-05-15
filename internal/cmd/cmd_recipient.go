@@ -5,6 +5,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// NOTE: todo
+// add comment to recipient keys
+// auto rekey secrets when adding or removing through cli cmd
+
 func newRecipientCmd(*globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "recipient",
@@ -19,7 +23,6 @@ func newRecipientCmd(*globalFlags) *cobra.Command {
 	//newRecipientListCmd(global),
 	//newRecipientAddCmd(global),
 	//newRecipientRemoveCmd(global),
-	//newRecipientEditCmd(global),
 	)
 
 	return cmd

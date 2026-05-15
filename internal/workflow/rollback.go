@@ -11,22 +11,21 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
-func (w workflow) Rollback(ctx context.Context, configPath string, serviceName string) error {
+func (w workflow) RunRollback(ctx context.Context, configPath string, serviceName string) error {
 	var deployFile config.File
 
 	var step *ui.Step
 	step = w.reporter.Step("Load deploy.yaml")
 	loaded, err := config.Load(configPath)
 	if err != nil {
-		return step.Failed(err)
+		return err
 	}
 	deployFile = loaded
 	step.Info("loaded %s", configPath)
 	err = deployFile.Validate()
 	if err != nil {
-		return step.Failed(err)
+		return err
 	}
-	step.Success()
 
 	var badHosts int
 	service := deployFile.Services[serviceName]
@@ -41,25 +40,22 @@ func (w workflow) Rollback(ctx context.Context, configPath string, serviceName s
 		step = w.reporter.Step("[%s] Registry login", host)
 		password, err := secret.Get(configPath, deployFile.Registry.Password)
 		if err != nil {
-			return step.Failed(err)
+			return err
 		}
 		err = remoteDocker.Login(ctx, deployFile.Registry.Server, deployFile.Registry.Username, password, run.WithOutput(step.Output))
 		if err != nil {
-			return step.Failed(err)
+			return err
 		}
-		step.Success()
 
 		step = w.reporter.Step("[%s] Start container", host)
 		// TODO:
-		step.Success()
 
 		step = w.reporter.Step("[%s] Switch caddy trafic", host)
 		// FIX:
 		err = remoteCaddy.Status(ctx, run.WithOutput(step.Output))
 		if err != nil {
-			return step.Failed(err)
+			return err
 		}
-		step.Success()
 	}
 
 	if badHosts > 0 {

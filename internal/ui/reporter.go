@@ -22,6 +22,8 @@ const (
 	iconSuccess = "✓"
 	iconWarning = "!"
 	iconFailure = "✗"
+	iconAborted = "◌"
+	//iconSkipped = "○"
 	iconLog     = "│"
 )
 
@@ -64,13 +66,20 @@ func NewReporter(out io.Writer, opts ReporterOptions) *Reporter {
 
 func (r *Reporter) Close() {
 	if r.currentStep != nil {
-		r.currentStep.stop()
+		r.currentStep.aborted()
+		r.currentStep = nil
+	}
+}
+
+func (r *Reporter) completeCurrent() {
+	if r.currentStep != nil {
+		r.currentStep.success()
 		r.currentStep = nil
 	}
 }
 
 func (r *Reporter) Step(format string, args ...any) *Step {
-	r.Close()
+	r.completeCurrent()
 	name := fmt.Sprintf(format, args...)
 	step := &Step{
 		reporter: r,
@@ -94,7 +103,7 @@ func (r *Reporter) Step(format string, args ...any) *Step {
 }
 
 func (r *Reporter) Start(format string, args ...any) {
-	r.Close()
+	r.completeCurrent()
 	msg := fmt.Sprintf(format, args...)
 	fmt.Fprintln(r.out, r.theme.Pending.
 		PaddingTop(1).
@@ -105,7 +114,7 @@ func (r *Reporter) Start(format string, args ...any) {
 }
 
 func (r *Reporter) Section(format string, args ...any) {
-	r.Close()
+	r.completeCurrent()
 	msg := fmt.Sprintf(format, args...)
 	fmt.Fprintln(r.out, r.theme.Pending.
 		PaddingTop(1).
@@ -114,10 +123,22 @@ func (r *Reporter) Section(format string, args ...any) {
 }
 
 func (r *Reporter) Success(format string, args ...any) {
-	r.Close()
+	r.completeCurrent()
 	msg := fmt.Sprintf(format, args...)
 	fmt.Fprintln(r.out, r.theme.Success.
 		PaddingTop(1).
 		Render(fmt.Sprintf("%s %s", iconSuccess, msg)),
 	)
+}
+
+func (r *Reporter) Failed(err error) error {
+	if r.currentStep != nil {
+		r.currentStep.failed(err)
+		fmt.Fprintln(r.out, r.theme.Success.
+			PaddingTop(1).
+			Render(fmt.Sprintf("%s Failed to run: %s", iconFailure, r.currentStep.name)),
+		)
+		r.currentStep = nil
+	}
+	return err
 }

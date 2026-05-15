@@ -11,7 +11,6 @@ type globalFlags struct {
 	ConfigPath string
 	Verbose    bool
 	NoColor    bool
-	NoInput    bool
 }
 
 func NewRootCmd() *cobra.Command {
@@ -19,26 +18,24 @@ func NewRootCmd() *cobra.Command {
 
 	root := &cobra.Command{
 		Use:           "cadock",
-		Short:         "Caddy-native Docker deployments for VPS servers",
+		Short:         "Caddy-native Docker deployments for servers",
 		Version:       version.String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
 
 	root.PersistentFlags().StringVarP(&flags.ConfigPath, "config", "c", "deploy.yaml", "path to config file")
-	root.PersistentFlags().BoolVarP(&flags.Verbose, "verbose", "v", false, "detailed logging")
-	root.PersistentFlags().BoolVar(&flags.NoColor, "no-color", false, "disable styled output")
-	root.PersistentFlags().BoolVar(&flags.NoInput, "no-input", false, "disable interactive prompts")
+	root.PersistentFlags().BoolVarP(&flags.Verbose, "verbose", "v", false, "show detailed logging")
+	root.PersistentFlags().BoolVar(&flags.NoColor, "no-color", false, "disable colored output")
 
 	addGroupCommand(root, "Commands:",
 		newInitCmd(flags),
 		newConfigCmd(flags),
 		newSecretCmd(flags),
 		newRecipientCmd(flags),
-		newVpsCmd(flags),
+		newServerCmd(flags),
 		newDeployCmd(flags),
 		newRollbackCmd(flags),
-		//&cobra.Command{Use: "rollback", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "status", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "accessory", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 		//&cobra.Command{Use: "start", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},

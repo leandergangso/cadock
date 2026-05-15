@@ -1,35 +1,43 @@
 package cmd
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
 )
 
-func newVpsCmd(global *globalFlags) *cobra.Command {
+func newServerCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "vps",
-		Short: "Manage VPS",
+		Use:   "server",
+		Short: "Manage servers",
 	}
 
 	cmd.AddCommand(
-		newVpsHardenCmd(global),
+		newServerHardenCmd(global),
 	)
 
 	return cmd
 }
 
-func newVpsHardenCmd(global *globalFlags) *cobra.Command {
-	var opts workflow.VpsHardenOptions
+func newServerHardenCmd(global *globalFlags) *cobra.Command {
+	var opts workflow.ServerHardenOptions
 
 	cmd := &cobra.Command{
 		Use:   "harden <user@host>",
-		Short: "Harden a VPS for production",
+		Short: "Harden a server for production",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			host := args[0]
+			parts := strings.Split(args[0], "@")
+			if len(parts) != 2 {
+				return fmt.Errorf("host misformed: %s", args[0])
+			}
+			user := parts[0]
+			host := parts[1]
 			reporter := newReporter(cmd, global)
 			defer reporter.Close()
-			return workflow.New(reporter).VpsHarden(cmd.Context(), host, opts)
+			return workflow.New(reporter).RunServerHarden(cmd.Context(), user, host, opts)
 		},
 	}
 

@@ -19,11 +19,16 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 			}
 			reporter := newReporter(cmd, global)
 			defer reporter.Close()
-			return workflow.New(reporter).Deploy(cmd.Context(), global.ConfigPath, service, opts)
+			err := workflow.New(reporter).RunDeploy(cmd.Context(), global.ConfigPath, service, opts)
+			if err != nil {
+				return reporter.Failed(err)
+			}
+			reporter.Success("Deploy completed")
+			return nil
 		},
 	}
 
-	cmd.Flags().BoolVar(&opts.Dirty, "dirty", false, "allow deploying a dirty git working tree")
+	cmd.Flags().BoolVar(&opts.AllowDirty, "dirty", false, "allow deploying a dirty git working tree")
 
 	return cmd
 }
