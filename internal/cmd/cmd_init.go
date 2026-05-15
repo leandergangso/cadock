@@ -45,7 +45,7 @@ func runInit(global *globalFlags, flags *initFlags) error {
 		return errors.New("files already exists; use --force to overwrite")
 	}
 
-	content := []byte(`# yaml-language-server: $schema=.cadock/schema.json
+	content := `# yaml-language-server: $schema=.cadock/schema.json
 
 version: 0
 
@@ -58,28 +58,28 @@ registry:
 
 servers:
   api:
-    hosts: [server-ip, ssh-alias]
+    host: server-ip
+  web:
+    host: ssh-alias
 
 secrets:
   file: .cadock/secrets.env.age
   recipients: .cadock/recipients.txt
 
 services:
-  api:
+  myapi:
     image: namespace/image
     build:
       context: .
       dockerfile: Dockerfile
-    hosts: [api]
-    ports:
-      - target: 8080
-	    public: true
-    healthcheck:
-      path: /up
+    hosts: [api, web]
     caddy:
       domains: [api.example.com]
-`)
-	err = os.WriteFile(deployPath, content, 0o644)
+      upstream_port: 8080
+    healthcheck:
+      path: /up
+`
+	err = os.WriteFile(deployPath, []byte(content), 0o644)
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ services:
 	gitignorePath := filepath.Join(".cadock", ".gitignore")
 	_, err = os.Stat(gitignorePath)
 	if err != nil || flags.Force {
-		content = []byte(`# Plaintext secrets
+		content = `# Plaintext secrets
 *.env
 *.env.local
 *.env.tmp
@@ -131,8 +131,8 @@ services:
 # Temporary files
 *.tmp
 *.bak
-`)
-		err = os.WriteFile(gitignorePath, content, 0o644)
+`
+		err = os.WriteFile(gitignorePath, []byte(content), 0o644)
 		if err != nil {
 			return err
 		}

@@ -3,6 +3,8 @@ package workflow
 import (
 	"context"
 	"fmt"
+	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -80,7 +82,6 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 		}
 		if !strings.Contains(service.Image, configFile.Registry.Server) {
 			step.Warn("image %q uses different registry than in config %q", service.Image, configFile.Registry.Server)
-			step.Info("using registry specified by config %q", configFile.Registry.Server)
 		}
 		image := config.ResolveImage(service.Image)
 		spec := docker.BuildSpec{
@@ -102,9 +103,10 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 	}
 
 	for name, service := range configFile.Services {
-		for _, server := range service.Servers {
-			step = w.reporter.Step("Deploy service %q on host %q", name, server)
-			server := configFile.Servers[server]
+		for _, serverGroup := range service.Servers {
+			step = w.reporter.Step("Deploy service %q on host %q", name, serverGroup)
+			server := configFile.Servers[serverGroup]
+
 			sshExec := run.NewSSH(server.Host, server.User, server.Port, step.Output)
 			sshSys := system.New(sshExec)
 			sshCaddy := caddy.New(sshExec)
@@ -166,14 +168,114 @@ Fix one of these:
 				return err
 			}
 
+			// pull image
+			// create & start new container
+			// wait for health
+			// switch caddy traffic
+			// wait X time for draining old container
+			// stop old container
+
+			image := config.ResolveImage(service.Image)
+			err = sshDocker.Pull(ctx, image)
+			if err != nil {
+				return err
+			}
+			networkName := fmt.Sprintf("cadock-%s", name)
+			err = sshDocker.EnsureNetwork(ctx, networkName)
+			if err != nil {
+				return err
+			}
+			// NOTE: secrets are currently being left out - add to ENV ?
+			port := 0
+			if service.Caddy != nil {
+				port = service.Caddy.UpstreamPort
+			}
+			b, err := os.ReadFile(service.EnvFile)
+			if err != nil {
+				return err
+			}
+			envFileContent := string(b)
+			var env = make(map[string]string)
+			for line := range strings.SplitSeq(envFileContent, "\n") {
+				parts := strings.Split(line, "=")
+				env[parts[0]] = parts[1]
+			}
+			maps.Copy(env, service.Env)
+			err = sshDocker.Create(ctx, docker.ContainerSpec{
+				Name:       name,
+				Image:      image,
+				Network:    networkName,
+				Port:       port,
+				Entrypoint: service.Entrypoint,
+				Command:    service.Command,
+				Env:        env,
+				//EnvFile:    service.Secrets, // FIX:
+				Volumes: service.Volumes,
+				//Labels: map[string]string{ // FIX:
+				//	"cadock.managed":        "true",
+				//	"cadock.project":        "project",
+				//	"cadock.service":        "service",
+				//	"cadock.kind":           "service|accessory",
+				//	"cadock.release":        "<git-sha-or-tag>",
+				//	"cadock.config-hash":    "hash",
+				//	"cadock.created-at":     "unix-or-rfc3339",
+				//	"cadock.container-port": "8080",
+				//	"cadock.published-port": "49153",
+				//},
+			})
+			if err != nil {
+				return err
+			}
+			err = sshDocker.Start(ctx, serviceName)
+			if err != nil {
+				return err
+			}
+			containerPorts, err := sshDocker.ContainerHostPorts(ctx, serviceName)
+			if err != nil {
+				return err
+			}
+			if len(containerPorts) < 1 {
+				// NOTE: should perhaps stop and remove container
+				return fmt.Errorf("failed to get container port")
+			}
+
+			// wait for health
+			endpoint := fmt.Sprintf("http://%s:%s", name, containerPorts[0])
+			for {
+				_, err = sshSys.Curl(ctx, endpoint)
+				if err != nil {
+					return err
+				}
+			}
+
+			// TODO: get ahold of the assigned-port used new container
+
 			// TODO:
+			// find ephemeral port - docker run -d -p 127.0.0.1::<port> <image:tag>
+			// setup network if not existing
+			// run image with env & secrets
+			// wait on container health
+			// switch trafic through caddy
+			// apply caddy service options (should revert on any errors)
+			// wait for graceperiod to ensure no errors
+			// drain old conatiner, gracefully
+			// stop old container (keep alive for easy rollback)
+			// remove containers more than 3 latest
+			err = sshCaddy.Status(ctx)
+			//err := deployServicePlaceholder(ctx, file, name, service, image, hostLimit, groupLimit, skipHealthcheck)
+			if err != nil {
+				return err
+			}
 		}
 	}
+
+	return nil
 
 	w.reporter.Section("Deploy services")
 	for serviceName, service := range configFile.Services {
 		for _, server := range service.Servers {
 			step = w.reporter.Step("[%s] Deploying %s", server, serviceName)
+
 			sshExec := run.NewSSH(server, "", 22, step.Output)
 			sshDocker := docker.New(sshExec)
 			sshCaddy := caddy.New(sshExec)
