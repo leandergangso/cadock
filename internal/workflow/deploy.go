@@ -2,9 +2,9 @@ package workflow
 
 import (
 	"context"
+	"crypto"
 	"fmt"
-	"maps"
-	"os"
+	"hash"
 	"slices"
 	"strings"
 	"time"
@@ -57,7 +57,7 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 	}
 	step.Info("config file loaded")
 
-	step = w.reporter.Step("Login to container registry")
+	step = w.reporter.Step("Login to registry")
 	password, err := secret.Get(configPath, configFile.Registry.Password)
 	if err != nil {
 		return err
@@ -102,51 +102,56 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 		}
 	}
 
-	for name, service := range configFile.Services {
-		for _, serverGroup := range service.Servers {
-			step = w.reporter.Step("Deploy service %q on host %q", name, serverGroup)
-			server := configFile.Servers[serverGroup]
+	var badServers []string
+	for name, server := range configFile.Servers {
+		step = w.reporter.Step("Verify server %q", name)
 
-			sshExec := run.NewSSH(server.Host, server.User, server.Port, step.Output)
-			sshSys := system.New(sshExec)
-			sshCaddy := caddy.New(sshExec)
-			sshDocker := docker.New(sshExec)
+		// TODO: veirfy server setup/bootstrap
+		// supported distro and systemd
+		// verify user config
+		// docker and caddy installed and available
+		// bootstrap if needed ?
 
-			ok, err := sshSys.IsRoot(ctx)
-			if err != nil {
-				return err
-			}
-			if ok {
-				step.Warn("using root user, we highly recommend to use another user")
-			}
+		sshExec := run.NewSSH(server.Host, server.User, server.Port, step.Output)
+		sshSys := system.New(sshExec)
+		sshCaddy := caddy.New(sshExec)
+		sshDocker := docker.New(sshExec)
 
-			whoami, err := sshSys.Whoami(ctx)
-			if err != nil {
-				return err
-			}
+		ok, err := sshSys.IsRoot(ctx)
+		if err != nil {
+			return err
+		}
+		if ok {
+			step.Warn("using root user, we highly recommend to use another user")
+		}
 
-			distroID, err := sshSys.DistroID(ctx)
-			if err != nil {
-				return err
-			}
-			if !slices.Contains([]string{"debian", "ubuntu"}, distroID) {
-				return fmt.Errorf("%s is used, but only Debian and Ubuntu is supported", distroID)
-			}
+		whoami, err := sshSys.Whoami(ctx)
+		if err != nil {
+			return err
+		}
 
-			initSys, err := sshSys.InitSystem(ctx)
-			if err != nil {
-				return err
-			}
-			if initSys != "systemd" {
-				return fmt.Errorf("systemd is required, but using: %s", initSys)
-			}
+		distroID, err := sshSys.DistroID(ctx)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains([]string{"debian", "ubuntu"}, distroID) {
+			return fmt.Errorf("%s is used, but only Debian and Ubuntu is supported", distroID)
+		}
 
-			ok, err = sshSys.CanSudoWithoutPassword(ctx)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				errMsg := `user %q missing sudo access or requires password on host %q
+		initSys, err := sshSys.InitSystem(ctx)
+		if err != nil {
+			return err
+		}
+		if initSys != "systemd" {
+			return fmt.Errorf("systemd is required, but using: %s", initSys)
+		}
+
+		ok, err = sshSys.CanSudoWithoutPassword(ctx)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			errMsg := `user %q missing sudo access or requires password on host %q
 
 Fix one of these:
 
@@ -156,51 +161,135 @@ Fix one of these:
 	 %s ALL=(root) NOPASSWD: /usr/bin/docker, /usr/bin/systemctl, /usr/bin/apt-get, /usr/bin/install, /usr/bin/mkdir, /usr/bin/chown, /usr/bin/chmod, /usr/bin/curl, /usr/bin/tee
 
   2. Connect as another SSH user`
-				return fmt.Errorf(errMsg, whoami, server, whoami)
-			}
+			return fmt.Errorf(errMsg, whoami, server, whoami)
+		}
 
-			err = sshDocker.EnsureInstalled(ctx)
-			if err != nil {
-				return err
-			}
-			err = sshCaddy.EnsureInstalled(ctx)
-			if err != nil {
-				return err
-			}
+		err = sshDocker.EnsureInstalled(ctx)
+		if err != nil {
+			return err
+		}
+		err = sshCaddy.EnsureInstalled(ctx)
+		if err != nil {
+			return err
+		}
+	}
+	if len(badServers) != 0 {
+		return fmt.Errorf("bad configured servers: %v", strings.Join(badServers, ", "))
+	}
 
+	for name, accesory := range configFile.Accessories {
+		for _, serverGroup := range accesory.Servers {
+			// TODO: only deploy/setup if not already running
+			// check running containers
+			// login to registry
 			// pull image
-			// create & start new container
-			// wait for health
-			// switch caddy traffic
-			// wait X time for draining old container
-			// stop old container
+			// build and start container
+
+			step = w.reporter.Step("Verifying accesory %q on server %q", name, serverGroup)
+			server := configFile.Servers[serverGroup]
+
+			sshExec := run.NewSSH(server.Host, server.User, server.Port, step.Output)
+			sshDocker := docker.New(sshExec)
+
+			step = w.reporter.Step("Login to registry")
+			password, err := secret.Get(configPath, configFile.Registry.Password)
+			if err != nil {
+				return err
+			}
+			err = sshDocker.Login(ctx, configFile.Registry.Server, configFile.Registry.Username, password)
+			if err != nil {
+				return err
+			}
+			step.Info("login successfull")
+
+			accesoryHash, err := config.HashData(accesory)
+			if err != nil {
+				return err
+			}
+
+			step = w.reporter.Step("Deploy accesory %q on server %q", name, serverGroup)
+
+			image := config.ResolveImage(accesory.Image)
+			err = sshDocker.Pull(ctx, image)
+			if err != nil {
+				return err
+			}
+
+			networkName := fmt.Sprintf("cadock-%s", name)
+			err = sshDocker.EnsureNetwork(ctx, networkName)
+			if err != nil {
+				return err
+			}
+
+			// TODO: temp secret file with keys specified in service secrets...
+			// ... := config.ResolveSecrets(ctx, file, secrets)
+			err = sshDocker.Create(ctx, docker.ContainerSpec{
+				Name:       name,
+				Image:      image,
+				Network:    networkName,
+				Entrypoint: accesory.Entrypoint,
+				Command:    accesory.Command,
+				Env:        accesory.Env,
+				EnvFiles:   []string{accesory.EnvFile, "todo_secrets.env"}, // FIX: inject through mem if possible, avoid disk?
+				Volumes:    accesory.Volumes,
+				Labels: map[string]string{
+					"cadock.managed":     "true",
+					"cadock.name":        configFile.Name,
+					"cadock.accesory":    name,
+					"cadock.kind":        "accessory",
+					"cadock.config-hash": accesoryHash,
+					"cadock.created-at":  fmt.Sprintf("%d", time.Now().Unix()),
+				},
+			})
+			if err != nil {
+				return err
+			}
+
+			err = sshDocker.Start(ctx, serviceName)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	for name, service := range configFile.Services {
+		for _, serverGroup := range service.Servers {
+			step = w.reporter.Step("Deploy service %q on server %q", name, serverGroup)
+			server := configFile.Servers[serverGroup]
+
+			sshExec := run.NewSSH(server.Host, server.User, server.Port, step.Output)
+			sshSys := system.New(sshExec)
+			sshCaddy := caddy.New(sshExec)
+			sshDocker := docker.New(sshExec)
+
+			password, err := secret.Get(configPath, configFile.Registry.Password)
+			if err != nil {
+				return err
+			}
+			err = sshDocker.Login(ctx, configFile.Registry.Server, configFile.Registry.Username, password)
+			if err != nil {
+				return err
+			}
+			step.Info("login successfull")
 
 			image := config.ResolveImage(service.Image)
 			err = sshDocker.Pull(ctx, image)
 			if err != nil {
 				return err
 			}
+
 			networkName := fmt.Sprintf("cadock-%s", name)
 			err = sshDocker.EnsureNetwork(ctx, networkName)
 			if err != nil {
 				return err
 			}
-			// NOTE: secrets are currently being left out - add to ENV ?
+
 			port := 0
 			if service.Caddy != nil {
 				port = service.Caddy.UpstreamPort
 			}
-			b, err := os.ReadFile(service.EnvFile)
-			if err != nil {
-				return err
-			}
-			envFileContent := string(b)
-			var env = make(map[string]string)
-			for line := range strings.SplitSeq(envFileContent, "\n") {
-				parts := strings.Split(line, "=")
-				env[parts[0]] = parts[1]
-			}
-			maps.Copy(env, service.Env)
+			// TODO: temp secret file with keys specified in service secrets...
+			// ... := config.ResolveSecrets(ctx, file, secrets)
 			err = sshDocker.Create(ctx, docker.ContainerSpec{
 				Name:       name,
 				Image:      image,
@@ -208,28 +297,30 @@ Fix one of these:
 				Port:       port,
 				Entrypoint: service.Entrypoint,
 				Command:    service.Command,
-				Env:        env,
-				//EnvFile:    service.Secrets, // FIX:
-				Volumes: service.Volumes,
-				//Labels: map[string]string{ // FIX:
-				//	"cadock.managed":        "true",
-				//	"cadock.project":        "project",
-				//	"cadock.service":        "service",
-				//	"cadock.kind":           "service|accessory",
-				//	"cadock.release":        "<git-sha-or-tag>",
-				//	"cadock.config-hash":    "hash",
-				//	"cadock.created-at":     "unix-or-rfc3339",
-				//	"cadock.container-port": "8080",
-				//	"cadock.published-port": "49153",
-				//},
+				Env:        service.Env,
+				EnvFiles:   []string{service.EnvFile, "todo_secrets.env"}, // FIX: inject through mem if possible, avoid disk?
+				Volumes:    service.Volumes,
+				Labels: map[string]string{
+					"cadock.managed": "true",
+					//	"cadock.project":        "project",
+					//	"cadock.service":        "service",
+					// "cadock.kind":           "service|accessory",
+					"cadock.release": "",
+					//	"cadock.config-hash":    "hash",
+					"cadock.created-at": fmt.Sprintf("%d", time.Now().Unix()),
+					//	"cadock.container-port": "8080",
+					//	"cadock.published-port": "49153",
+				},
 			})
 			if err != nil {
 				return err
 			}
+
 			err = sshDocker.Start(ctx, serviceName)
 			if err != nil {
 				return err
 			}
+
 			containerPorts, err := sshDocker.ContainerHostPorts(ctx, serviceName)
 			if err != nil {
 				return err
@@ -241,11 +332,9 @@ Fix one of these:
 
 			// wait for health
 			endpoint := fmt.Sprintf("http://%s:%s", name, containerPorts[0])
-			for {
-				_, err = sshSys.Curl(ctx, endpoint)
-				if err != nil {
-					return err
-				}
+			_, err = sshDocker.WaitOnHealthy(ctx, endpoint)
+			if err != nil {
+				return err
 			}
 
 			// TODO: get ahold of the assigned-port used new container
@@ -261,6 +350,7 @@ Fix one of these:
 			// drain old conatiner, gracefully
 			// stop old container (keep alive for easy rollback)
 			// remove containers more than 3 latest
+
 			err = sshCaddy.Status(ctx)
 			//err := deployServicePlaceholder(ctx, file, name, service, image, hostLimit, groupLimit, skipHealthcheck)
 			if err != nil {
@@ -271,6 +361,7 @@ Fix one of these:
 
 	return nil
 
+	// DEL: ?
 	w.reporter.Section("Deploy services")
 	for serviceName, service := range configFile.Services {
 		for _, server := range service.Servers {

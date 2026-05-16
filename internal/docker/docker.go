@@ -29,7 +29,7 @@ type ContainerSpec struct {
 	Entrypoint []string
 	Command    []string
 	Env        map[string]string
-	EnvFile    string
+	EnvFiles   []string
 	Volumes    []*config.Volume
 	Labels     map[string]string
 }
@@ -47,7 +47,7 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 	if dockerfile == "" {
 		dockerfile = "Dockerfile"
 	}
-	script := fmt.Sprintf("docker build --no-cache -t %s:%s -f %s %s", spec.Image, spec.Tag, dockerfile, contextDir)
+	script := fmt.Sprintf("docker build -t %s:%s -f %s %s", spec.Image, spec.Tag, dockerfile, contextDir)
 	_, err := d.runner.Run(ctx, "docker build", script)
 	return err
 }
@@ -79,6 +79,7 @@ func (d Docker) EnsureNetwork(ctx context.Context, name string) error {
 }
 
 func (d Docker) ContainerHostPorts(ctx context.Context, name string) ([]string, error) {
+	// DEL: use Port() instead?
 	script := fmt.Sprintf(
 		`docker container inspect %s --format '{{range $port, $bindings := .NetworkSettings.Ports}}{{range $bindings}}{{println .HostPort}}{{end}}{{end}}'`,
 		name,
@@ -105,8 +106,10 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 		mapping := fmt.Sprintf("127.0.0.1::%d", spec.Port)
 		args = append(args, "-p", mapping)
 	}
-	if spec.EnvFile != "" {
-		args = append(args, "--env-file", spec.EnvFile)
+	for _, envFile := range spec.EnvFiles {
+		if envFile != "" {
+			args = append(args, "--env-file", envFile)
+		}
 	}
 
 	for key, value := range spec.Env {
@@ -128,6 +131,13 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 
 	script := strings.Join(args, " ")
 	_, err := d.runner.Run(ctx, "docker create", script)
+	return err
+}
+
+func (d Docker) Port(ctx context.Context, port int) error {
+	// FIX:
+	script := fmt.Sprintf("docker port %d", port)
+	_, err := d.runner.Run(ctx, "docker port", script)
 	return err
 }
 
