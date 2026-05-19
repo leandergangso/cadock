@@ -33,7 +33,6 @@ func NewRootCmd() *cobra.Command {
 		newConfigCmd(flags),
 		newSecretCmd(flags),
 		newRecipientCmd(flags),
-		newServerCmd(flags),
 		newDeployCmd(flags),
 		newServiceCmd(flags),
 		newAccessoryCmd(flags),
@@ -41,8 +40,6 @@ func NewRootCmd() *cobra.Command {
 
 	groupID := addGroupCommand(root, "Utilities:",
 		newVersionCmd(flags),
-		newCaddyCmd(flags),
-		newDockerCmd(flags),
 		//&cobra.Command{Use: "update", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 	)
 	root.SetHelpCommandGroupID(groupID)

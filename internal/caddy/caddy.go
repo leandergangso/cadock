@@ -48,7 +48,7 @@ if curl -fsS %s >/dev/null 2>&1; then
 else
 	printf '%%s' "$body" | curl -fsS -X POST %s -H 'Content-Type: application/json' --data-binary @-
 fi
-`, shellQuote(idURL), shellQuote(idURL), shellQuote(routesURL))
+`, run.ShellQuote(idURL), run.ShellQuote(idURL), run.ShellQuote(routesURL))
 	script = run.PipePayload(body, script)
 	_, err = c.runner.Run(ctx, "caddy ensure route", script)
 	return err
@@ -60,7 +60,7 @@ func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream strin
 		return err
 	}
 	url := adminURL + "/id/" + proxyID + "/upstreams"
-	script := fmt.Sprintf("curl -fsS -X PATCH %s -H 'Content-Type: application/json' --data-binary @-", shellQuote(url))
+	script := fmt.Sprintf("curl -fsS -X PATCH %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(url))
 	script = run.PipePayload(body, script)
 	_, err = c.runner.Run(ctx, "caddy patch upstream", script)
 	return err
@@ -68,7 +68,7 @@ func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream strin
 
 func (c Caddy) CurrentUpstream(ctx context.Context, proxyID string) (string, error) {
 	url := adminURL + "/id/" + proxyID + "/upstreams/0/dial"
-	script := fmt.Sprintf("curl -fsS %s", shellQuote(url))
+	script := fmt.Sprintf("curl -fsS %s", run.ShellQuote(url))
 	res, err := c.runner.Run(ctx, "caddy current upstream", script)
 	if err != nil {
 		return "", err
@@ -78,21 +78,21 @@ func (c Caddy) CurrentUpstream(ctx context.Context, proxyID string) (string, err
 
 func (c Caddy) Config(ctx context.Context) (string, error) {
 	url := adminURL + "/config/"
-	script := fmt.Sprintf("curl -fsS %s", shellQuote(url))
+	script := fmt.Sprintf("curl -fsS %s", run.ShellQuote(url))
 	res, err := c.runner.Run(ctx, "caddy config", script)
 	return res.Stdout, err
 }
 
 func (c Caddy) Routes(ctx context.Context) (string, error) {
 	url := adminURL + "/config/apps/http/servers/srv0/routes"
-	script := fmt.Sprintf("curl -fsS %s", shellQuote(url))
+	script := fmt.Sprintf("curl -fsS %s", run.ShellQuote(url))
 	res, err := c.runner.Run(ctx, "caddy routes", script)
 	return res.Stdout, err
 }
 
 func (c Caddy) Status(ctx context.Context) error {
 	url := adminURL + "/config/"
-	script := fmt.Sprintf("curl -fsS %s >/dev/null", shellQuote(url))
+	script := fmt.Sprintf("curl -fsS %s >/dev/null", run.ShellQuote(url))
 	_, err := c.runner.Run(ctx, "caddy status", script)
 	return err
 }
@@ -165,11 +165,4 @@ curl -fsS http://127.0.0.1:2019/config/ >/dev/null
 
 	_, err := c.runner.Run(ctx, "caddy ensure installed", script)
 	return err
-}
-
-func shellQuote(value string) string {
-	if value == "" {
-		return "''"
-	}
-	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }

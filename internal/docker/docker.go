@@ -60,7 +60,7 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 	if dockerfile == "" {
 		dockerfile = "Dockerfile"
 	}
-	script := fmt.Sprintf("docker build -t %s -f %s %s", shellQuote(spec.Image), shellQuote(dockerfile), shellQuote(contextDir))
+	script := fmt.Sprintf("docker build -t %s -f %s %s", run.ShellQuote(spec.Image), run.ShellQuote(dockerfile), run.ShellQuote(contextDir))
 	_, err := d.runner.Run(ctx, "docker build", script)
 	return err
 }
@@ -89,30 +89,30 @@ func AccessoryContainerName(project string, accessory string, server string) str
 func (d Docker) Push(ctx context.Context, server string, image string, tag string) error {
 	fullImg := path.Join(server, image)
 	script := fmt.Sprintf("docker push %s\ndocker tag %s %s\ndocker push %s",
-		shellQuote(fullImg+":"+tag),
-		shellQuote(fullImg+":"+tag),
-		shellQuote(fullImg+":latest"),
-		shellQuote(fullImg+":latest"),
+		run.ShellQuote(fullImg+":"+tag),
+		run.ShellQuote(fullImg+":"+tag),
+		run.ShellQuote(fullImg+":latest"),
+		run.ShellQuote(fullImg+":latest"),
 	)
 	_, err := d.runner.Run(ctx, "docker push", script)
 	return err
 }
 
 func (d Docker) Pull(ctx context.Context, image string) error {
-	script := "docker pull " + shellQuote(image)
+	script := "docker pull " + run.ShellQuote(image)
 	_, err := d.runner.Run(ctx, "docker pull", script)
 	return err
 }
 
 func (d Docker) Login(ctx context.Context, server string, username string, password string) error {
-	script := fmt.Sprintf("docker login %s -u %s --password-stdin", shellQuote(server), shellQuote(username))
+	script := fmt.Sprintf("docker login %s -u %s --password-stdin", run.ShellQuote(server), run.ShellQuote(username))
 	script = run.PipePayload([]byte(password+"\n"), script)
 	_, err := d.runner.Run(ctx, "docker login", script)
 	return err
 }
 
 func (d Docker) EnsureNetwork(ctx context.Context, name string) error {
-	script := fmt.Sprintf("docker network inspect %s >/dev/null 2>&1 || docker network create %s", shellQuote(name), shellQuote(name))
+	script := fmt.Sprintf("docker network inspect %s >/dev/null 2>&1 || docker network create %s", run.ShellQuote(name), run.ShellQuote(name))
 	_, err := d.runner.Run(ctx, "docker ensure network", script)
 	return err
 }
@@ -120,7 +120,7 @@ func (d Docker) EnsureNetwork(ctx context.Context, name string) error {
 func (d Docker) ContainerHostPorts(ctx context.Context, name string) ([]string, error) {
 	script := fmt.Sprintf(
 		`docker container inspect %s --format '{{range $port, $bindings := .NetworkSettings.Ports}}{{range $bindings}}{{println .HostPort}}{{end}}{{end}}'`,
-		shellQuote(name),
+		run.ShellQuote(name),
 	)
 	res, err := d.runner.Run(ctx, "docker container host ports", script)
 	stdout := strings.TrimSpace(res.Stdout)
@@ -201,19 +201,19 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 }
 
 func (d Docker) Start(ctx context.Context, name string) error {
-	script := "docker start " + shellQuote(name)
+	script := "docker start " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker start", script)
 	return err
 }
 
 func (d Docker) Stop(ctx context.Context, name string) error {
-	script := "docker stop " + shellQuote(name)
+	script := "docker stop " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker stop", script)
 	return err
 }
 
 func (d Docker) Remove(ctx context.Context, name string) error {
-	script := "docker rm -f " + shellQuote(name) + " >/dev/null 2>&1 || true"
+	script := "docker rm -f " + run.ShellQuote(name) + " >/dev/null 2>&1 || true"
 	_, err := d.runner.Run(ctx, "docker remove", script)
 	return err
 }
@@ -275,7 +275,7 @@ func (d Docker) PruneServiceContainers(ctx context.Context, project string, serv
 }
 
 func (d Docker) MountedVolumes(ctx context.Context, name string) ([]string, error) {
-	script := fmt.Sprintf("docker inspect %s --format '{{json .Mounts}}'", shellQuote(name))
+	script := fmt.Sprintf("docker inspect %s --format '{{json .Mounts}}'", run.ShellQuote(name))
 	res, err := d.runner.Run(ctx, "docker inspect mounted volumes", script)
 	if err != nil {
 		return nil, err
@@ -305,7 +305,7 @@ if [ -z "$ids" ]; then
 	exit 0
 fi
 docker inspect --format '{{json .}}' $ids
-`, shellQuote(prefix))
+`, run.ShellQuote(prefix))
 	res, err := d.runner.Run(ctx, "docker inspect containers", script)
 	if err != nil {
 		return nil, err
@@ -353,7 +353,7 @@ done
 
 echo "healthcheck failed for %s" >&2
 exit 1
-`, attempts, timeoutSeconds, shellQuote(endpoint), shellQuote(interval.String()), shellQuote(endpoint))
+`, attempts, timeoutSeconds, run.ShellQuote(endpoint), run.ShellQuote(interval.String()), run.ShellQuote(endpoint))
 	return d.runner.Run(ctx, "docker wait healthy", script)
 }
 
@@ -372,93 +372,10 @@ func (d Docker) StreamLogs(ctx context.Context, name string, tail int, follow bo
 	return err
 }
 
-func (d Docker) EnsureInstalled(ctx context.Context) error {
-	script := `
-if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-	exit 0
-fi
-
-if [ ! -r /etc/os-release ]; then
-	echo "cannot detect operating system: /etc/os-release not found" >&2
-	exit 1
-fi
-
-. /etc/os-release
-
-case "$ID" in
-	ubuntu|debian)
-		;;
-	*)
-		echo "unsupported operating system for Docker install: $ID" >&2
-		exit 1
-		;;
-esac
-
-if [ "$(id -u)" -ne 0 ]; then
-	SUDO="sudo"
-else
-	SUDO=""
-fi
-
-$SUDO apt-get update
-$SUDO apt-get install -y ca-certificates curl
-
-$SUDO install -m 0755 -d /etc/apt/keyrings
-$SUDO curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
-$SUDO chmod a+r /etc/apt/keyrings/docker.asc
-
-CODENAME="${VERSION_CODENAME:-}"
-if [ "$ID" = "ubuntu" ] && [ -n "${UBUNTU_CODENAME:-}" ]; then
-	CODENAME="$UBUNTU_CODENAME"
-fi
-
-if [ -z "$CODENAME" ]; then
-	echo "cannot detect distribution codename" >&2
-	exit 1
-fi
-
-ARCH="$(dpkg --print-architecture)"
-
-# Add Docker's official GPG key:
-$SUDO apt-get update
-$SUDO apt-get install -y ca-certificates curl
-$SUDO install -m 0755 -d /etc/apt/keyrings
-$SUDO curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-$SUDO chmod a+r /etc/apt/keyrings/docker.asc
-
-$SUDO tee /etc/apt/sources.list.d/docker.sources <<EOF
-Types: deb
-URIs: https://download.docker.com/linux/$ID
-Suites: $CODENAME
-Components: stable
-Architectures: $ARCH
-Signed-By: /etc/apt/keyrings/docker.asc
-EOF
-
-$SUDO apt-get update
-$SUDO apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-
-$SUDO systemctl enable docker
-$SUDO systemctl start docker
-
-docker info >/dev/null
-`
-
-	_, err := d.runner.Run(ctx, "docker ensure installed", script)
-	return err
-}
-
-func shellQuote(value string) string {
-	if value == "" {
-		return "''"
-	}
-	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
-}
-
 func appendShellArgs(args []string) string {
 	quoted := make([]string, 0, len(args))
 	for _, arg := range args {
-		quoted = append(quoted, shellQuote(arg))
+		quoted = append(quoted, run.ShellQuote(arg))
 	}
 	return strings.Join(quoted, " ")
 }

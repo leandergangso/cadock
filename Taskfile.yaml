@@ -2,7 +2,7 @@ version: 3
 
 tasks:
   default:
-    desc: "Show help"
+    desc: Show help
     silent: true
     cmds:
       - task -l
@@ -16,6 +16,11 @@ tasks:
     desc: Build a local release snapshot
     cmds:
       - goreleaser release --snapshot --clean
+
+  smoke:incus:
+    desc: Run an Incus deploy smoke test
+    cmds:
+      - bash hacks/incus-smoke.sh
 
   test:
     desc: Run tests
