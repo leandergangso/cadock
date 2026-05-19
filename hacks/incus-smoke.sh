@@ -255,16 +255,10 @@ main() {
   write_config
   deploy_version "v1"
   retry 30 2 app_has_version v1
-  "$WORKDIR/cadock" status --config "$WORKDIR/deploy.yaml" app
 
   prepare_app "v2"
   deploy_version "v2"
   retry 30 2 app_has_version v2
-
-  "$WORKDIR/cadock" rollback --config "$WORKDIR/deploy.yaml" app >/dev/null
-  retry 30 2 app_has_version v1
-
-  "$WORKDIR/cadock" status --config "$WORKDIR/deploy.yaml" app
   echo "smoke test completed"
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/leandergangso/cadock/internal/run"
 )
@@ -66,37 +65,6 @@ func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream strin
 	return err
 }
 
-func (c Caddy) CurrentUpstream(ctx context.Context, proxyID string) (string, error) {
-	url := adminURL + "/id/" + proxyID + "/upstreams/0/dial"
-	script := fmt.Sprintf("curl -fsS %s", run.ShellQuote(url))
-	res, err := c.runner.Run(ctx, "caddy current upstream", script)
-	if err != nil {
-		return "", err
-	}
-	return strings.Trim(strings.TrimSpace(res.Stdout), `"`), nil
-}
-
-func (c Caddy) Config(ctx context.Context) (string, error) {
-	url := adminURL + "/config/"
-	script := fmt.Sprintf("curl -fsS %s", run.ShellQuote(url))
-	res, err := c.runner.Run(ctx, "caddy config", script)
-	return res.Stdout, err
-}
-
-func (c Caddy) Routes(ctx context.Context) (string, error) {
-	url := adminURL + "/config/apps/http/servers/srv0/routes"
-	script := fmt.Sprintf("curl -fsS %s", run.ShellQuote(url))
-	res, err := c.runner.Run(ctx, "caddy routes", script)
-	return res.Stdout, err
-}
-
-func (c Caddy) Status(ctx context.Context) error {
-	url := adminURL + "/config/"
-	script := fmt.Sprintf("curl -fsS %s >/dev/null", run.ShellQuote(url))
-	_, err := c.runner.Run(ctx, "caddy status", script)
-	return err
-}
-
 func (c Caddy) routeJSON(spec RouteSpec) map[string]any {
 	return map[string]any{
 		"@id": spec.RouteID,
@@ -113,56 +81,4 @@ func (c Caddy) routeJSON(spec RouteSpec) map[string]any {
 			},
 		},
 	}
-}
-
-func (c Caddy) EnsureInstalled(ctx context.Context) error {
-	script := `
-if command -v caddy >/dev/null 2>&1 && caddy version >/dev/null 2>&1; then
-	exit 0
-fi
-
-if [ ! -r /etc/os-release ]; then
-	echo "cannot detect operating system: /etc/os-release not found" >&2
-	exit 1
-fi
-
-. /etc/os-release
-
-case "$ID" in
-	ubuntu|debian)
-		;;
-	*)
-		echo "unsupported operating system for Caddy install: $ID" >&2
-		exit 1
-		;;
-esac
-
-if [ "$(id -u)" -ne 0 ]; then
-	SUDO="sudo"
-else
-	SUDO=""
-fi
-
-$SUDO apt-get update
-$SUDO apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
-
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | $SUDO gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | $SUDO tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
-
-$SUDO chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-$SUDO chmod o+r /etc/apt/sources.list.d/caddy-stable.list
-
-$SUDO apt-get update
-$SUDO apt-get install -y caddy
-
-$SUDO systemctl disable --now caddy >/dev/null 2>&1 || true
-$SUDO systemctl enable caddy-api
-$SUDO systemctl restart caddy-api
-
-caddy version >/dev/null
-curl -fsS http://127.0.0.1:2019/config/ >/dev/null
-`
-
-	_, err := c.runner.Run(ctx, "caddy ensure installed", script)
-	return err
 }

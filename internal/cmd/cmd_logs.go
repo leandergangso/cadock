@@ -6,12 +6,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newRollbackCmd(global *globalFlags) *cobra.Command {
+func newLogsCmd(global *globalFlags) *cobra.Command {
 	var server string
+	var tail int
+	var follow bool
 
 	cmd := &cobra.Command{
-		Use:   "rollback <service>",
-		Short: "Rollback services to previous version",
+		Use:   "logs <service>",
+		Short: "Show service logs",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, err := config.Load(global.ConfigPath)
@@ -20,17 +22,19 @@ func newRollbackCmd(global *globalFlags) *cobra.Command {
 			}
 			reporter := newReporter(global)
 			defer reporter.Close()
-			reporter.Start("Rolling back service")
-			err = workflow.New(reporter).RunRollback(cmd.Context(), file, args[0], server)
+			reporter.Start("Streaming logs")
+			err = workflow.New(reporter).RunLogs(cmd.Context(), file, args[0], server, tail, follow)
 			if err != nil {
 				return reporter.Failed(err)
 			}
-			reporter.Success("Rollback completed")
+			reporter.Success("Logs completed")
 			return nil
 		},
 	}
 
-	cmd.Flags().StringVar(&server, "server", "", "limit rollback to one server")
+	cmd.Flags().StringVar(&server, "server", "", "limit logs to one server")
+	cmd.Flags().IntVar(&tail, "tail", 200, "number of log lines")
+	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "follow logs")
 
 	return cmd
 }

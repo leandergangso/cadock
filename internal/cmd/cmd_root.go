@@ -3,7 +3,6 @@ package cmd
 import (
 	"strings"
 
-	"github.com/leandergangso/cadock/internal/version"
 	"github.com/spf13/cobra"
 )
 
@@ -19,7 +18,6 @@ func NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "cadock",
 		Short:         "Caddy-native Docker deployments for servers",
-		Version:       version.String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -34,14 +32,10 @@ func NewRootCmd() *cobra.Command {
 		newSecretCmd(flags),
 		newRecipientCmd(flags),
 		newDeployCmd(flags),
-		newServiceCmd(flags),
-		newAccessoryCmd(flags),
+		newLogsCmd(flags),
 	)
 
-	groupID := addGroupCommand(root, "Utilities:",
-		newVersionCmd(flags),
-		//&cobra.Command{Use: "update", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
-	)
+	groupID := addGroupCommand(root, "Utilities:")
 	root.SetHelpCommandGroupID(groupID)
 	root.SetCompletionCommandGroupID(groupID)
 

@@ -1,8 +1,6 @@
 package docker
 
-import (
-	"context"
-)
+import "context"
 
 func (d Docker) EnsureInstalled(ctx context.Context) error {
 	script := `
@@ -51,14 +49,7 @@ fi
 
 ARCH="$(dpkg --print-architecture)"
 
-# Add Docker's official GPG key:
-$SUDO apt-get update
-$SUDO apt-get install -y ca-certificates curl
-$SUDO install -m 0755 -d /etc/apt/keyrings
-$SUDO curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-$SUDO chmod a+r /etc/apt/keyrings/docker.asc
-
-$SUDO tee /etc/apt/sources.list.d/docker.sources <<EOF
+$SUDO tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
 Types: deb
 URIs: https://download.docker.com/linux/$ID
 Suites: $CODENAME

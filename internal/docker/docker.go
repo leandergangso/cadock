@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
-	"sort"
 	"strings"
 	"time"
 
@@ -86,6 +85,10 @@ func AccessoryContainerName(project string, accessory string, server string) str
 	return strings.Join([]string{"cadock", project, accessory, server}, "-")
 }
 
+func AccessoryContainerPrefix(project string, accessory string, server string) string {
+	return AccessoryContainerName(project, accessory, server) + "-"
+}
+
 func (d Docker) Push(ctx context.Context, server string, image string, tag string) error {
 	fullImg := path.Join(server, image)
 	script := fmt.Sprintf("docker push %s\ndocker tag %s %s\ndocker push %s",
@@ -135,21 +138,7 @@ func (d Docker) ServiceContainers(ctx context.Context, project string, service s
 }
 
 func (d Docker) AccessoryContainers(ctx context.Context, project string, accessory string, server string) ([]ContainerInfo, error) {
-	return d.containersByNamePrefix(ctx, AccessoryContainerName(project, accessory, server))
-}
-
-func (d Docker) PS(ctx context.Context, all bool) (string, error) {
-	args := []string{"docker", "ps"}
-	if all {
-		args = append(args, "-a")
-	}
-	res, err := d.runner.Run(ctx, "docker ps", appendShellArgs(args))
-	return res.Stdout, err
-}
-
-func (d Docker) Images(ctx context.Context) (string, error) {
-	res, err := d.runner.Run(ctx, "docker images", "docker images")
-	return res.Stdout, err
+	return d.containersByNamePrefix(ctx, AccessoryContainerPrefix(project, accessory, server))
 }
 
 func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
@@ -206,93 +195,16 @@ func (d Docker) Start(ctx context.Context, name string) error {
 	return err
 }
 
-func (d Docker) Stop(ctx context.Context, name string) error {
-	script := "docker stop " + run.ShellQuote(name)
-	_, err := d.runner.Run(ctx, "docker stop", script)
-	return err
-}
-
 func (d Docker) Remove(ctx context.Context, name string) error {
 	script := "docker rm -f " + run.ShellQuote(name) + " >/dev/null 2>&1 || true"
 	_, err := d.runner.Run(ctx, "docker remove", script)
 	return err
 }
 
-func (d Docker) RemoveWithVolumes(ctx context.Context, name string) error {
-	volumes, err := d.MountedVolumes(ctx, name)
-	if err != nil {
-		return err
-	}
-	if err := d.Remove(ctx, name); err != nil {
-		return err
-	}
-	if len(volumes) == 0 {
-		return nil
-	}
-
-	args := append([]string{"docker", "volume", "rm", "-f"}, volumes...)
-	script := appendShellArgs(args) + " >/dev/null 2>&1 || true"
-	_, err = d.runner.Run(ctx, "docker remove volumes", script)
+func (d Docker) RemoveImage(ctx context.Context, name string) error {
+	script := "docker image rm " + run.ShellQuote(name) + " >/dev/null 2>&1 || true"
+	_, err := d.runner.Run(ctx, "docker remove image", script)
 	return err
-}
-
-func (d Docker) StopOldServiceContainers(ctx context.Context, project string, service string, server string, keepName string) error {
-	containers, err := d.ServiceContainers(ctx, project, service, server)
-	if err != nil {
-		return err
-	}
-	for _, container := range containers {
-		if container.Name == keepName {
-			continue
-		}
-		if err := d.Stop(ctx, container.Name); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (d Docker) PruneServiceContainers(ctx context.Context, project string, service string, server string, keep int) error {
-	if keep < 1 {
-		keep = 1
-	}
-	containers, err := d.ServiceContainers(ctx, project, service, server)
-	if err != nil {
-		return err
-	}
-	if len(containers) <= keep {
-		return nil
-	}
-	sort.SliceStable(containers, func(i, j int) bool {
-		return containers[i].Name > containers[j].Name
-	})
-	for _, container := range containers[keep:] {
-		if err := d.Remove(ctx, container.Name); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (d Docker) MountedVolumes(ctx context.Context, name string) ([]string, error) {
-	script := fmt.Sprintf("docker inspect %s --format '{{json .Mounts}}'", run.ShellQuote(name))
-	res, err := d.runner.Run(ctx, "docker inspect mounted volumes", script)
-	if err != nil {
-		return nil, err
-	}
-
-	var mounts []inspectMount
-	if err := json.Unmarshal([]byte(strings.TrimSpace(res.Stdout)), &mounts); err != nil {
-		return nil, err
-	}
-
-	volumes := make([]string, 0, len(mounts))
-	for _, mount := range mounts {
-		if mount.Type == "volume" && mount.Name != "" {
-			volumes = append(volumes, mount.Name)
-		}
-	}
-	return volumes, nil
 }
 
 func (d Docker) containersByNamePrefix(ctx context.Context, prefix string) ([]ContainerInfo, error) {
@@ -398,11 +310,6 @@ type inspectState struct {
 
 type inspectNetworkSettings struct {
 	Ports map[string][]inspectPortBinding
-}
-
-type inspectMount struct {
-	Type string
-	Name string
 }
 
 type inspectPortBinding struct {
