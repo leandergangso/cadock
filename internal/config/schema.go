@@ -54,7 +54,6 @@ type Build struct {
 }
 
 type CaddyService struct {
-	AdminURL      string   `json:"admin_url,omitempty" jsonschema:"title=Adming URL,description=Caddy admin api URL.,default=http://127.0.0.1:2019"`
 	UpstreamPort  int      `json:"upstream_port,omitempty" jsonschema:"title=Upstream port,description=Container port used by Caddy and healthchecks.,minimum=1"`
 	Domains       []string `json:"domains" jsonschema:"title=Domains,description=Domains Caddy should route to this service.,minItems=1"`
 	HTTPSRedirect *bool    `json:"https_redirect,omitempty" jsonschema:"title=HTTPS redirect,description=Redirect HTTP to HTTPS. Defaults to true.,default=true"`

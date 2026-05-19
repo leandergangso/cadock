@@ -10,9 +10,10 @@ import (
 )
 
 type Caddy struct {
-	runner   run.Runner
-	AdminURL string
+	runner run.Runner
 }
+
+const adminURL = "http://127.0.0.1:2019"
 
 type RouteSpec struct {
 	RouteID  string
@@ -22,10 +23,7 @@ type RouteSpec struct {
 }
 
 func New(runner run.Runner) Caddy {
-	return Caddy{
-		runner:   runner,
-		AdminURL: "http://127.0.0.1:2019", // NOTE: should i allow custom adminURL or just only support the default is used?
-	}
+	return Caddy{runner: runner}
 }
 
 func RouteID(project string, service string) string {
@@ -41,8 +39,8 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 	if err != nil {
 		return err
 	}
-	idURL := c.AdminURL + "/id/" + spec.RouteID
-	routesURL := c.AdminURL + "/config/apps/http/servers/srv0/routes"
+	idURL := adminURL + "/id/" + spec.RouteID
+	routesURL := adminURL + "/config/apps/http/servers/srv0/routes"
 	script := fmt.Sprintf(`
 body="$(cat)"
 if curl -fsS %s >/dev/null 2>&1; then
@@ -61,7 +59,7 @@ func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream strin
 	if err != nil {
 		return err
 	}
-	url := c.AdminURL + "/id/" + proxyID + "/upstreams"
+	url := adminURL + "/id/" + proxyID + "/upstreams"
 	script := fmt.Sprintf("curl -fsS -X PATCH %s -H 'Content-Type: application/json' --data-binary @-", shellQuote(url))
 	script = run.PipePayload(body, script)
 	_, err = c.runner.Run(ctx, "caddy patch upstream", script)
@@ -69,7 +67,7 @@ func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream strin
 }
 
 func (c Caddy) CurrentUpstream(ctx context.Context, proxyID string) (string, error) {
-	url := c.AdminURL + "/id/" + proxyID + "/upstreams/0/dial"
+	url := adminURL + "/id/" + proxyID + "/upstreams/0/dial"
 	script := fmt.Sprintf("curl -fsS %s", shellQuote(url))
 	res, err := c.runner.Run(ctx, "caddy current upstream", script)
 	if err != nil {
@@ -79,21 +77,21 @@ func (c Caddy) CurrentUpstream(ctx context.Context, proxyID string) (string, err
 }
 
 func (c Caddy) Config(ctx context.Context) (string, error) {
-	url := c.AdminURL + "/config/"
+	url := adminURL + "/config/"
 	script := fmt.Sprintf("curl -fsS %s", shellQuote(url))
 	res, err := c.runner.Run(ctx, "caddy config", script)
 	return res.Stdout, err
 }
 
 func (c Caddy) Routes(ctx context.Context) (string, error) {
-	url := c.AdminURL + "/config/apps/http/servers/srv0/routes"
+	url := adminURL + "/config/apps/http/servers/srv0/routes"
 	script := fmt.Sprintf("curl -fsS %s", shellQuote(url))
 	res, err := c.runner.Run(ctx, "caddy routes", script)
 	return res.Stdout, err
 }
 
 func (c Caddy) Status(ctx context.Context) error {
-	url := c.AdminURL + "/config/"
+	url := adminURL + "/config/"
 	script := fmt.Sprintf("curl -fsS %s >/dev/null", shellQuote(url))
 	_, err := c.runner.Run(ctx, "caddy status", script)
 	return err

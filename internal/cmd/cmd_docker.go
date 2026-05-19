@@ -29,8 +29,15 @@ func newDockerPSCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// FIX: find all such strucutre and fix as we now dont show or report errors and such correctly
-			return workflow.New(newReporter(global)).DockerPS(cmd.Context(), file, server, all)
+			reporter := newReporter(global)
+			defer reporter.Close()
+			reporter.Start("Docker ps")
+			err = workflow.New(reporter).DockerPS(cmd.Context(), file, server, all)
+			if err != nil {
+				return reporter.Failed(err)
+			}
+			reporter.Success("Done")
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&server, "server", "", "limit command to one server")
@@ -48,7 +55,6 @@ func newDockerImagesCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// NOTE: need to ensure that all workflows follow this strucutre
 			reporter := newReporter(global)
 			defer reporter.Close()
 			reporter.Start("Docker images")
