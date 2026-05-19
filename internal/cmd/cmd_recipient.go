@@ -1,98 +1,107 @@
 package cmd
 
 import (
+	"fmt"
+	"os"
+
+	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
 )
 
-// NOTE: todo
-// add comment to recipient keys
-// auto rekey secrets when adding or removing through cli cmd
-
-func newRecipientCmd(*globalFlags) *cobra.Command {
+func newRecipientCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "recipient",
 		Short: "Manage recipients for encrypted secrets",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			ui.Info("not implemented")
-			return nil
-		},
 	}
 
 	cmd.AddCommand(
-	//newRecipientListCmd(global),
-	//newRecipientAddCmd(global),
-	//newRecipientRemoveCmd(global),
+		newRecipientListCmd(global),
+		newRecipientAddCmd(global),
+		newRecipientRemoveCmd(global),
+		newRecipientCommentCmd(global),
 	)
 
 	return cmd
 }
 
-//func newRecipientListCmd(global *globalFlags) *cobra.Command {
-//	cmd := &cobra.Command{
-//		Use:   "list",
-//		Short: "List all recipients",
-//		Args:  cobra.NoArgs,
-//		RunE: func(cmd *cobra.Command, args []string) error {
-//			path := secret.RecipientsPath(global.ProjectDir)
-//
-//			recipients, err := secret.LoadRecipients(path)
-//			if err != nil {
-//				return err
-//			}
-//
-//			for _, recipient := range recipients {
-//				if recipient.Name == "" {
-//					fmt.Fprintf(cmd.OutOrStdout(), "%s\n", recipient.PublicKey)
-//					continue
-//				}
-//
-//				fmt.Fprintf(cmd.OutOrStdout(), "%-24s %s\n", recipient.Name, recipient.PublicKey)
-//			}
-//
-//			return nil
-//		},
-//	}
-//
-//	return cmd
-//}
-//
-//func newRecipientAddCmd(global *globalFlags) *cobra.Command {
-//	cmd := &cobra.Command{
-//		Use:   "add <name> <public-key>",
-//		Short: "Add a recipient",
-//		Args:  cobra.ExactArgs(2),
-//		RunE: func(cmd *cobra.Command, args []string) error {
-//			name := args[0]
-//			publicKey := args[1]
-//
-//			path := secret.RecipientsPath(global.ProjectDir)
-//
-//			return secret.AddRecipient(path, secret.Recipient{
-//				Name:      name,
-//				PublicKey: publicKey,
-//			})
-//		},
-//	}
-//
-//	return cmd
-//}
-//
-//func newRecipientRemoveCmd(global *globalFlags) *cobra.Command {
-//	cmd := &cobra.Command{
-//		Use:   "remove <name-or-public-key>",
-//		Short: "Remove a recipient",
-//		Aliases: []string{
-//			"rm",
-//			"delete",
-//		},
-//		Args: cobra.ExactArgs(1),
-//		RunE: func(cmd *cobra.Command, args []string) error {
-//			path := secret.RecipientsPath(global.ProjectDir)
-//
-//			return secret.RemoveRecipient(path, args[0])
-//		},
-//	}
-//
-//	return cmd
-//}
+func newRecipientListCmd(global *globalFlags) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "List recipients",
+		Args:  exactArgs(0),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			entries, err := secret.ListRecipients(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			for _, entry := range entries {
+				if entry.Comment == "" {
+					fmt.Fprintln(os.Stdout, entry.Recipient)
+					continue
+				}
+				fmt.Fprintf(os.Stdout, "%s\t%s\n", entry.Recipient, entry.Comment)
+			}
+			return nil
+		},
+	}
+	return cmd
+}
+
+func newRecipientAddCmd(global *globalFlags) *cobra.Command {
+	var comment string
+
+	cmd := &cobra.Command{
+		Use:   "add <recipient>",
+		Short: "Add a recipient",
+		Args:  exactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := secret.AddRecipient(global.ConfigPath, args[0], comment); err != nil {
+				return err
+			}
+			if err := secret.Rekey(global.ConfigPath); err != nil {
+				return err
+			}
+			ui.Success("Added recipient")
+			return nil
+		},
+	}
+
+	cmd.Flags().StringVar(&comment, "comment", "", "username, email, or note for this recipient")
+	return cmd
+}
+
+func newRecipientRemoveCmd(global *globalFlags) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "remove <recipient>",
+		Short: "Remove a recipient",
+		Args:  exactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := secret.RemoveRecipient(global.ConfigPath, args[0]); err != nil {
+				return err
+			}
+			if err := secret.Rekey(global.ConfigPath); err != nil {
+				return err
+			}
+			ui.Success("Removed recipient")
+			return nil
+		},
+	}
+	return cmd
+}
+
+func newRecipientCommentCmd(global *globalFlags) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "comment <recipient> <comment>",
+		Short: "Set a recipient comment",
+		Args:  exactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := secret.SetRecipientComment(global.ConfigPath, args[0], args[1]); err != nil {
+				return err
+			}
+			ui.Success("Updated recipient comment")
+			return nil
+		},
+	}
+	return cmd
+}

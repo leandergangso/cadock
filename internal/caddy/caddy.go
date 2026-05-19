@@ -4,17 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/leandergangso/cadock/internal/run"
 )
 
-// Caddy wraps the local Caddy Admin API on a host.
 type Caddy struct {
 	runner   run.Runner
 	AdminURL string
 }
 
-// RouteSpec describes a Caddy route managed by Cadock.
 type RouteSpec struct {
 	RouteID  string
 	ProxyID  string
@@ -22,7 +21,6 @@ type RouteSpec struct {
 	Upstream string
 }
 
-// New creates a Caddy wrapper.
 func New(runner run.Runner) Caddy {
 	return Caddy{
 		runner:   runner,
@@ -30,47 +28,73 @@ func New(runner run.Runner) Caddy {
 	}
 }
 
-// RouteID returns the deterministic route id for a service.
 func RouteID(project string, service string) string {
 	return "cadock-" + project + "-" + service + "-route"
 }
 
-// ProxyID returns the deterministic reverse proxy id for a service.
 func ProxyID(project string, service string) string {
 	return "cadock-" + project + "-" + service + "-proxy"
 }
 
-// EnsureRoute upserts a Cadock-owned route.
 func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 	body, err := json.Marshal(c.routeJSON(spec))
 	if err != nil {
 		return err
 	}
-	url := c.AdminURL + "/id/" + spec.RouteID
-	// NOTE: curl -sS --fail-with-body -X METHOD ...
-	script := fmt.Sprintf("curl -fsS -X PUT %s -H 'Content-Type: application/json' --data-binary @-", url)
+	idURL := c.AdminURL + "/id/" + spec.RouteID
+	routesURL := c.AdminURL + "/config/apps/http/servers/srv0/routes"
+	script := fmt.Sprintf(`
+body="$(cat)"
+if curl -fsS %s >/dev/null 2>&1; then
+	printf '%%s' "$body" | curl -fsS -X PUT %s -H 'Content-Type: application/json' --data-binary @-
+else
+	printf '%%s' "$body" | curl -fsS -X POST %s -H 'Content-Type: application/json' --data-binary @-
+fi
+`, shellQuote(idURL), shellQuote(idURL), shellQuote(routesURL))
 	script = run.PipePayload(body, script)
 	_, err = c.runner.Run(ctx, "caddy ensure route", script)
 	return err
 }
 
-// PatchUpstream changes the upstreams of a reverse_proxy handler by @id.
 func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream string) error {
 	body, err := json.Marshal([]map[string]string{{"dial": upstream}})
 	if err != nil {
 		return err
 	}
 	url := c.AdminURL + "/id/" + proxyID + "/upstreams"
-	script := fmt.Sprintf("curl -fsS -X PATCH %s -H 'Content-Type: application/json' --data-binary @-", url)
+	script := fmt.Sprintf("curl -fsS -X PATCH %s -H 'Content-Type: application/json' --data-binary @-", shellQuote(url))
 	script = run.PipePayload(body, script)
 	_, err = c.runner.Run(ctx, "caddy patch upstream", script)
 	return err
 }
 
-// Status verifies the Caddy Admin API is reachable.
+func (c Caddy) CurrentUpstream(ctx context.Context, proxyID string) (string, error) {
+	url := c.AdminURL + "/id/" + proxyID + "/upstreams/0/dial"
+	script := fmt.Sprintf("curl -fsS %s", shellQuote(url))
+	res, err := c.runner.Run(ctx, "caddy current upstream", script)
+	if err != nil {
+		return "", err
+	}
+	return strings.Trim(strings.TrimSpace(res.Stdout), `"`), nil
+}
+
+func (c Caddy) Config(ctx context.Context) (string, error) {
+	url := c.AdminURL + "/config/"
+	script := fmt.Sprintf("curl -fsS %s", shellQuote(url))
+	res, err := c.runner.Run(ctx, "caddy config", script)
+	return res.Stdout, err
+}
+
+func (c Caddy) Routes(ctx context.Context) (string, error) {
+	url := c.AdminURL + "/config/apps/http/servers/srv0/routes"
+	script := fmt.Sprintf("curl -fsS %s", shellQuote(url))
+	res, err := c.runner.Run(ctx, "caddy routes", script)
+	return res.Stdout, err
+}
+
 func (c Caddy) Status(ctx context.Context) error {
 	url := c.AdminURL + "/config/"
-	script := fmt.Sprintf("curl -fsS %s >/dev/null", url)
+	script := fmt.Sprintf("curl -fsS %s >/dev/null", shellQuote(url))
 	_, err := c.runner.Run(ctx, "caddy status", script)
 	return err
 }
@@ -143,4 +167,11 @@ curl -fsS http://127.0.0.1:2019/config/ >/dev/null
 
 	_, err := c.runner.Run(ctx, "caddy ensure installed", script)
 	return err
+}
+
+func shellQuote(value string) string {
+	if value == "" {
+		return "''"
+	}
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }

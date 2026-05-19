@@ -29,6 +29,7 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List encrypted secret keys",
+		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			keys, err := secret.ListKeys(global.ConfigPath)
 			if err != nil {
@@ -69,12 +70,9 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "remove <key>",
-		Short: "Add or update an encrypted secret",
+		Short: "Remove an encrypted secret",
+		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) != 1 {
-				ui.Warn("missing required argument")
-				return cmd.Usage()
-			}
 			key := args[0]
 
 			err := secret.Remove(global.ConfigPath, key)
@@ -92,6 +90,7 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "edit",
 		Short: "Edit encrypted secrets in $EDITOR",
+		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := secret.Edit(global.ConfigPath)
 			if err != nil {
@@ -108,6 +107,7 @@ func newSecretsRekeyCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rekey",
 		Short: "Re-encrypt secrets with the current recipients",
+		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := secret.Rekey(global.ConfigPath)
 			if err != nil {

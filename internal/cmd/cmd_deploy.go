@@ -17,7 +17,7 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 			if len(args) == 1 {
 				service = args[0]
 			}
-			reporter := newReporter(cmd, global)
+			reporter := newReporter(global)
 			defer reporter.Close()
 			reporter.Start("Deploying to servers")
 			err := workflow.New(reporter).RunDeploy(cmd.Context(), global.ConfigPath, service, opts)

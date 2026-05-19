@@ -47,8 +47,6 @@ func runInit(global *globalFlags, flags *initFlags) error {
 
 	content := `# yaml-language-server: $schema=.cadock/schema.json
 
-version: 0
-
 name: ` + flags.Name + `
 
 registry:
@@ -72,7 +70,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    hosts: [api, web]
+    servers: [api, web]
     caddy:
       domains: [api.example.com]
       upstream_port: 8080
@@ -100,8 +98,6 @@ services:
 	secretPath := filepath.Join(".cadock", "secrets.env.age")
 	_, err = os.Stat(secretPath)
 	if err != nil || flags.Force {
-		// FIX: set defalut value for init secret file
-		// content := []byte("# deploy secrets\nREGISTRY_PASSWORD=mysecret\n\n# app secrets\nSECRET=mysecret")
 		err = secret.Rekey(global.ConfigPath)
 		if err != nil {
 			return err

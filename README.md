@@ -8,61 +8,67 @@ cadock is intentionally narrow:
 - Caddy Admin API only
 - remote VPS execution over native SSH
 - age-encrypted dotenv secrets
-- zero-downtime blue/green deploys
+- blue/green service deploys
 - no daemon, no agent, no Compose compatibility
+- no mutable cadock state files on servers
 
 ## Commands
 
 ```bash
-cadock bootstrap vps --host root@203.0.113.10 --user deploy
-cadock deploy production
-cadock deploy --target production
-cadock deploy              # interactive target picker
-cadock status --target production --service web --server web-1
-cadock logs --target production --service web --server web-1 --tail 200 -f
-cadock restart --target production --service web --server web-1
-cadock schema > deploy.schema.json
+cadock init
+cadock config validate
+cadock deploy
+cadock deploy web --dirty
+cadock status web --server web-1
+cadock logs web --server web-1 --tail 200 -f
+cadock restart web --server web-1
+cadock rollback web --server web-1
+cadock accessory status redis
+cadock docker ps --server web-1 -a
+cadock caddy routes --server web-1
 ```
 
 ## Example deploy.yaml
 
-See [`examples/deploy.yaml`](examples/deploy.yaml).
+See [`deploy.example.yaml`](deploy.example.yaml).
 
-Important fields for routable services:
+Use this schema directive at the top of `deploy.yaml`:
+
+```yaml
+# yaml-language-server: $schema=.cadock/schema.json
+```
+
+Routable services use `caddy.upstream_port`; cadock publishes that container port on a random localhost host port and points Caddy at it:
 
 ```yaml
 services:
   web:
     image: ghcr.io/leander/myproject:latest
     servers: [web-1]
-    port: 3000
-    ports: [3001, 3002]
-    domains:
-      - app.example.com
+    caddy:
+      upstream_port: 3000
+      domains:
+        - app.example.com
     env_file: .env.production
     healthcheck:
       path: /health
 ```
 
-`ports` are the two host ports used for blue/green switching. Caddy points at one of them and cadock switches the upstream using Caddy `@id` paths.
+## State
+
+cadock does not write deployment state files to servers. It discovers managed resources from Docker labels and reads the active upstream from Caddy.
 
 ## Secrets
 
-cadock expects target secrets as age-encrypted dotenv files:
-
-```yaml
-targets:
-  production:
-    secrets:
-      file: .deploy/production.env.age
-      recipients_file: .deploy/production.recipients
-```
-
-Registry passwords are references, not raw literals:
+Registry passwords and runtime secrets are references, not raw literals:
 
 ```yaml
 registry:
   password: GHCR_TOKEN
+
+secrets:
+  file: .cadock/secrets.env.age
+  recipients: .cadock/recipients.txt
 ```
 
 Resolution order:
@@ -73,7 +79,7 @@ Resolution order:
 
 ## SSH
 
-Server `host` may be an IP, DNS name, or an OpenSSH config alias:
+Server `host` may be an IP, DNS name, or OpenSSH config alias:
 
 ```yaml
 servers:
@@ -81,7 +87,7 @@ servers:
     host: services
 ```
 
-Because cadock uses the native `ssh` binary, this supports `~/.ssh/config`, ssh-agent, hardware keys, ProxyJump, and normal OpenSSH behavior.
+cadock uses the native `ssh` binary, so `~/.ssh/config`, ssh-agent, hardware keys, ProxyJump, and known_hosts all work normally.
 
 ## Development
 
@@ -90,5 +96,3 @@ task tidy
 task check
 task build
 ```
-
-This scaffold may need `go mod tidy` locally to generate `go.sum`.

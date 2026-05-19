@@ -1,38 +1,40 @@
 # CLI structure
 
+```text
 cadock
-├── init [--name <name>] [--force] [-y|--yes]
-├── bootstrap [--host <ssh-host>] [--group <server-group>] [--caddy <auto|true|false>] [-y|--yes]
-├── deploy [service] [--tag <tag>] [--dirty] [--host <ssh-host>] [--group <server-group>] [--skip-healthcheck] [-y|--yes]
-├── rollback [service] [--host <ssh-host>] [--group <server-group>] [-y|--yes]
-├── status [service] [--host <ssh-host>] [--group <server-group>] [--json]
-├── logs [service] [--host <ssh-host>] [--group <server-group>] [--tail <lines>] [-f|--follow] [--since <duration>]
-├── start <service|--all> [--host <ssh-host>] [--group <server-group>] [-y|--yes]
-├── stop <service|--all> [--host <ssh-host>] [--group <server-group>] [-y|--yes]
-├── restart <service|--all> [--host <ssh-host>] [--group <server-group>] [-y|--yes]
-├── remove <service|--all> [--host <ssh-host>] [--group <server-group>] [--volumes] [-y|--yes]
-├── ? build [service] [--tag <tag>] [--no-cache] [--platform <platform>]
-├── ? push [service] [--tag <tag>]
+├── init [--name <name>] [--force]
+├── deploy [service] [--dirty]
+├── rollback <service> [--server <name>]
+├── status [service] [--server <name>] [--json]
+├── logs <service> [--server <name>] [--tail <lines>] [-f|--follow]
+├── start <service|--all> [--server <name>]
+├── stop <service|--all> [--server <name>]
+├── restart <service|--all> [--server <name>]
+├── remove <service|--all> [--server <name>] [--volumes]
 ├── accessory
-│   ├── logs <name> [--host <ssh-host>] [--group <server-group>] [--tail <lines>] [-f|--follow] [--since <duration>]
-│   ├── start <name> [--host <ssh-host>] [--group <server-group>] [-y|--yes]
-│   ├── stop <name> [--host <ssh-host>] [--group <server-group>] [-y|--yes]
-│   ├── restart <name> [--host <ssh-host>] [--group <server-group>] [-y|--yes]
-│   ├── status [name] [--host <ssh-host>] [--group <server-group>] [--json]
-│   └── remove <name> [--host <ssh-host>] [--group <server-group>] [--volumes] [-y|--yes]
+│   ├── status [name] [--server <name>] [--json]
+│   ├── logs <name> [--server <name>] [--tail <lines>] [-f|--follow]
+│   ├── start <name> [--server <name>]
+│   ├── stop <name> [--server <name>]
+│   ├── restart <name> [--server <name>]
+│   └── remove <name> [--server <name>] [--volumes]
 ├── config
-│   ├── ? render [--service <name>] [--redact] [--json]
-│   ├── validate [--strict]
+│   ├── validate
 │   └── schema [--output <path>]
 ├── caddy
-│   ├── status [--host <ssh-host>] [--group <server-group>] [--json]
-│   ├── routes [--host <ssh-host>] [--group <server-group>] [--json]
-│   ├── reload [--host <ssh-host>] [--group <server-group>] [-y|--yes]
-│   └── remove <service> [--host <ssh-host>] [--group <server-group>] [-y|--yes]
+│   ├── status [--server <name>]
+│   └── routes [--server <name>]
 ├── docker
-│   ├── ps [--host <ssh-host>] [--group <server-group>] [-a|--all] [--json]
-│   ├── images [--host <ssh-host>] [--group <server-group>] [--json]
-│   └── cleanup [--host <ssh-host>] [--group <server-group>] [--containers] [--images] [--volumes] [-y|--yes]
-└── ? doctor [--host <ssh-host>] [--group <server-group>] [--local] [--remote] [--json]
+│   ├── ps [--server <name>] [-a|--all]
+│   └── images [--server <name>]
+├── secret
+├── recipient
+├── server
+└── version
+```
 
-Global: cadock [-f|--file <path>] [-v|--verbose] [--no-color] <command>
+Global:
+
+```text
+cadock [-c|--config <path>] [-v|--verbose] [--no-color] <command>
+```

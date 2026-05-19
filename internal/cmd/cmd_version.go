@@ -11,7 +11,6 @@ func newVersionCmd(*globalFlags) *cobra.Command {
 		Use:   "version",
 		Short: "Show current version",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// NOTE: later add check for new version
 			info := version.Get()
 			ui.Line("%s %s", cmd.Name(), info.Version)
 			ui.Line("commit %s", info.Commit)

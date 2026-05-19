@@ -36,21 +36,20 @@ func NewRootCmd() *cobra.Command {
 		newServerCmd(flags),
 		newDeployCmd(flags),
 		newRollbackCmd(flags),
-		//&cobra.Command{Use: "status", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
-		//&cobra.Command{Use: "accessory", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
-		//&cobra.Command{Use: "start", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
-		//&cobra.Command{Use: "stop", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
-		//&cobra.Command{Use: "restart", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
-		//&cobra.Command{Use: "remove", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
-		//&cobra.Command{Use: "logs", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
-		//&cobra.Command{Use: "details", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
+		newStatusCmd(flags),
+		newLogsCmd(flags),
+		newStartCmd(flags),
+		newStopCmd(flags),
+		newRestartCmd(flags),
+		newRemoveCmd(flags),
+		newAccessoryCmd(flags),
 	)
 
 	groupID := addGroupCommand(root, "Utilities:",
 		newVersionCmd(flags),
+		newCaddyCmd(flags),
+		newDockerCmd(flags),
 		//&cobra.Command{Use: "update", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
-		//&cobra.Command{Use: "caddy", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
-		//&cobra.Command{Use: "docker", Short: "...", Run: func(cmd *cobra.Command, args []string) {}},
 	)
 	root.SetHelpCommandGroupID(groupID)
 	root.SetCompletionCommandGroupID(groupID)

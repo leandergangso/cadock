@@ -2,103 +2,74 @@
 
 ## Remote-first execution
 
-`cadock` is a local CLI. Deploys run against VPS hosts over the native `ssh` binary, not against local Docker.
+cadock is a local CLI. Deploys run over the native `ssh` binary, not through a server daemon or agent.
 
-This deliberately preserves OpenSSH behavior: `~/.ssh/config` aliases, ssh-agent, ProxyJump, hardware keys, known_hosts and user-specific SSH options all work without reimplementation.
-
-Remote Docker and Caddy operations are centralized in `internal/remote`. The deploy engine never builds raw shell commands directly.
+Remote operations are kept in small Docker and Caddy wrappers. Workflow code should call those wrappers instead of assembling command details inline.
 
 ## Bootstrap boundary
 
-`cadock bootstrap vps` is the only command expected to need elevated privileges. It should be run as a sudo-capable account and prepares the host for future passwordless deploys:
+Regular deploys should not need root. A prepared server needs:
 
-- install Docker
-- install Caddy
-- enable `caddy-api`
-- load a minimal JSON Caddy config
-- create/configure the deploy user
-- add deploy user to the `docker` group
-- create `/opt/<project>` and `.cadock` state directory
-- configure narrow passwordless sudo for selected Caddy service commands
-
-Regular deploys should run as the deploy user and should not require root.
+- Docker available to the deploy user
+- Caddy Admin API reachable at `127.0.0.1:2019`
+- `curl` available remotely
+- a working OpenSSH login from the local machine
 
 ## Caddy Admin API and `@id`
 
-Caddy is the only public proxy. The Admin API stays private on the VPS at `localhost:2019`; `cadock` calls it through SSH using remote `curl`.
+Caddy is the public proxy. The Admin API stays private on the VPS; cadock reaches it through SSH using remote `curl`.
 
-cadock owns deterministic Caddy objects:
+cadock owns deterministic Caddy IDs:
 
-- `cadock-<project>-<target>-<service>-route`
-- `cadock-<project>-<target>-<service>-proxy`
+- `cadock-<project>-<service>-route`
+- `cadock-<project>-<service>-proxy`
 
-First deploy inserts the route under `/config/apps/http/servers/srv0/routes`.
-Subsequent deploys patch `/id/<proxy-id>/upstreams` to switch traffic without reloading or rewriting the entire Caddy config.
+First deploy appends the route under `/config/apps/http/servers/srv0/routes`.
+Later deploys replace that route by ID and patch `/id/<proxy-id>/upstreams`.
 
-## Zero-downtime deployment
+## Deploy Model
 
-For routable services, each service defines two host ports:
+Deploy is stateless from cadock's perspective. There are no mutable cadock state files on servers.
 
-```yaml
-ports: [3001, 3002]
-```
+For a routable service:
 
-Deploy flow:
+1. build and push a tagged image locally
+2. pull the image remotely
+3. create a new labeled container
+4. publish `caddy.upstream_port` on a random localhost host port
+5. wait for the configured healthcheck
+6. patch Caddy to the new upstream
+7. stop older running containers with matching labels
+8. prune retained old containers
 
-1. read remote deploy state
-2. pick inactive slot
-3. pull image
-4. start new container on inactive port
-5. wait for healthcheck
-6. patch Caddy upstream by `@id`
-7. write remote state
-8. drain old container
-9. clean up retained containers
+Rollback starts the newest stopped labeled container and points Caddy back to its published localhost port.
 
-The old container is not stopped until the new container is healthy and Caddy has switched traffic.
+## Labels
 
-## State model
-
-State is split deliberately:
-
-- Docker labels are immutable ownership/index metadata.
-- A small remote JSON state file is mutable deployment state.
-
-Labels identify containers that cadock owns:
+Docker labels are the source of truth for cadock ownership and discovery:
 
 - `cadock.managed`
 - `cadock.project`
-- `cadock.target`
 - `cadock.service`
+- `cadock.accessory`
 - `cadock.server`
-- `cadock.slot`
+- `cadock.kind`
 - `cadock.generation`
 - `cadock.image`
 
-The remote state file stores the current active container per target/service/server:
+## Output
 
-```text
-/opt/<project>/.cadock/state-<target>.json
-```
+Workflow code returns errors and emits high-level reporter steps. Normal output hides command noise; `--verbose` shows command output.
 
-This avoids pretending Docker labels are mutable while still keeping the CLI stateless from the local machine's perspective.
+## Schema
 
-## Output model
+The YAML defines deployment topology:
 
-The deploy engine emits durable high-level steps. Normal output hides command noise; warnings/errors are persisted at the end. `--verbose` shows remote command output.
-
-The UI layer lives in `internal/ui`. Deploy logic returns structured errors and should not depend on terminal rendering details.
-
-## Schema philosophy
-
-The YAML defines deployment topology, not application behavior:
-
-- targets
+- registry
 - servers
 - services
 - accessories
-- ports
-- domains
+- Caddy domains/upstream port
 - env files
 - age-encrypted secrets
 - healthchecks
