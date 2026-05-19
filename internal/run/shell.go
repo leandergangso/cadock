@@ -28,7 +28,7 @@ func (w *streamWriter) Write(p []byte) (int, error) {
 	w.text.Write(p)
 
 	for _, b := range p {
-		if b == '\n' {
+		if b == '\r' || b == '\n' {
 			w.emitLineLocked()
 			continue
 		}

@@ -98,7 +98,7 @@ services:
 	secretPath := filepath.Join(".cadock", "secrets.env.age")
 	_, err = os.Stat(secretPath)
 	if err != nil || flags.Force {
-		err = secret.Rekey(global.ConfigPath)
+		err = secret.Rekey(deployPath)
 		if err != nil {
 			return err
 		}

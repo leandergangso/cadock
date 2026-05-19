@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"strings"
 )
 
 func (f File) Validate() error {
@@ -58,11 +59,21 @@ func (f File) Validate() error {
 			if len(service.Caddy.Domains) == 0 {
 				errs = append(errs, fmt.Errorf("services.%s.caddy.domains is required when caddy is configured", serviceName))
 			}
+			for i, domain := range service.Caddy.Domains {
+				if strings.TrimSpace(domain) == "" {
+					errs = append(errs, fmt.Errorf("services.%s.caddy.domains.%d is required when caddy is configured", serviceName, i))
+				}
+			}
 			if service.Caddy.UpstreamPort <= 0 {
 				errs = append(errs, fmt.Errorf("services.%s.caddy.upstream_port is required when caddy is configured", serviceName))
 			}
-			if service.Caddy.Healthcheck != nil && service.Caddy.Healthcheck.Path == "" {
-				errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.path is required when healthcheck is configured", serviceName))
+			if service.Caddy.Healthcheck != nil {
+				path := strings.TrimSpace(service.Caddy.Healthcheck.Path)
+				if path == "" {
+					errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.path is required when healthcheck is configured", serviceName))
+				} else if !strings.HasPrefix(path, "/") {
+					errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.path must start with /", serviceName))
+				}
 			}
 		}
 		for i, volume := range service.Volumes {

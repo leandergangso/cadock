@@ -5,6 +5,21 @@ VM="${VM:-vps-$(date +%s)}"
 CPU="${CPU:-2}"
 MEMORY="${MEMORY:-4GiB}"
 DISK="${DISK:-40GiB}"
+INCUS_NETWORK="${INCUS_NETWORK:-default}"
+
+ensure_network() {
+    if ! incus network show "$INCUS_NETWORK" >/dev/null 2>&1; then
+        incus network create "$INCUS_NETWORK" \
+            ipv4.address=10.42.0.1/24 \
+            ipv4.nat=true \
+            ipv4.dhcp=true \
+            ipv6.address=none
+    fi
+
+    if ! incus profile device set default eth0 network "$INCUS_NETWORK" >/dev/null 2>&1; then
+        incus profile device add default eth0 nic network="$INCUS_NETWORK" name=eth0
+    fi
+}
 
 start_vm() {
     [[ -f ~/.ssh/id_ed25519.pub ]] || ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519
@@ -43,6 +58,8 @@ runcmd:
   - chmod 700 /root/.ssh
   - systemctl enable --now ssh || systemctl enable --now sshd
 EOF
+
+    ensure_network
 
     incus launch "$IMAGE" "$VM" \
         --vm \

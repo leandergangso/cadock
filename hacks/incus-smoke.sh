@@ -9,6 +9,7 @@ APP_DOMAIN="${APP_DOMAIN:-app.test}"
 REGISTRY_PORT="${REGISTRY_PORT:-5000}"
 REGISTRY_USER="${REGISTRY_USER:-cadock}"
 REGISTRY_PASSWORD="${REGISTRY_PASSWORD:-cadock}"
+INCUS_NETWORK="${INCUS_NETWORK:-default}"
 WORKDIR="$(mktemp -d)"
 SSH_KEY="$WORKDIR/id_ed25519"
 SSH_OPTS=(
@@ -71,6 +72,20 @@ retry() {
   return 1
 }
 
+ensure_network() {
+  if ! incus network show "$INCUS_NETWORK" >/dev/null 2>&1; then
+    incus network create "$INCUS_NETWORK" \
+      ipv4.address=10.42.0.1/24 \
+      ipv4.nat=true \
+      ipv4.dhcp=true \
+      ipv6.address=none
+  fi
+
+  if ! incus profile device set default eth0 network "$INCUS_NETWORK" >/dev/null 2>&1; then
+    incus profile device add default eth0 nic network="$INCUS_NETWORK" name=eth0
+  fi
+}
+
 start_vm() {
   if [ ! -f "$SSH_KEY.pub" ]; then
     ssh-keygen -t ed25519 -N "" -f "$SSH_KEY" >/dev/null
@@ -103,6 +118,8 @@ runcmd:
   - [sh, -lc, "chmod 600 /root/.ssh/authorized_keys || true"]
   - [sh, -lc, "systemctl enable --now ssh || systemctl enable --now sshd"]
 EOF
+
+  ensure_network
 
   incus launch "$IMAGE" "$VM" \
     --vm \

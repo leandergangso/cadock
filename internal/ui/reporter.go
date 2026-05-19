@@ -115,9 +115,7 @@ func (r *Reporter) Success(format string, args ...any) {
 
 func (r *Reporter) Failed(err error) error {
 	if r.currentStep != nil {
-		//name := r.currentStep.name
 		err = r.currentStep.failed(err)
-		//fmt.Fprintf(r.out, "%s Failed to run: %s\n", r.theme.Failure.PaddingTop(1).Render(iconFailure), name)
 		fmt.Fprintf(r.out, "\n")
 		r.currentStep = nil
 	}

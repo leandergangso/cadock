@@ -25,11 +25,9 @@ type DeployOptions struct {
 }
 
 func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, opts DeployOptions) error {
-	var step *ui.Step
-
 	w.reporter.Section("Pre deployment")
 
-	step = w.reporter.Step("Prepare deploy environment")
+	step := w.reporter.Step("Prepare deploy environment")
 	localExec := run.NewLocal(step.Output)
 	localSys := system.New(localExec)
 	localGit := git.New(localExec)
@@ -88,7 +86,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 
 		step = w.reporter.Step("Build & push image for %q", name)
 		if !strings.Contains(service.Image, file.Registry.Server) {
-			step.Warn("image %q uses registry %q for this deploy", service.Image, file.Registry.Server)
+			step.Info("image %q uses registry %q for this deploy", service.Image, file.Registry.Server)
 		}
 
 		build := docker.BuildSpec{

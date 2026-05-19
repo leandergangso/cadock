@@ -10,17 +10,17 @@ import (
 )
 
 type Step struct {
-	reporter      *Reporter
-	name          string
-	started       time.Time
-	mu            sync.Mutex
-	logs          []string
-	warnings      []string
-	spinner       spinner.Model
-	stopCh        chan struct{}
-	doneCh        chan struct{}
-	stopped       bool
-	renderedLines int
+	reporter *Reporter
+	name     string
+	started  time.Time
+	mu       sync.Mutex
+	logs     []string
+	warnings []string
+	stopped  bool
+	spinner  spinner.Model
+	stopCh   chan struct{}
+	doneCh   chan struct{}
+	lines    int
 }
 
 func (s *Step) Output(line string) {
@@ -30,6 +30,9 @@ func (s *Step) Output(line string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.stopped {
+		return
+	}
 	s.logs = append(s.logs, line)
 	if len(s.logs) > s.reporter.logLines {
 		s.logs = s.logs[len(s.logs)-s.reporter.logLines:]
@@ -40,12 +43,14 @@ func (s *Step) Output(line string) {
 	}
 	if s.reporter.interactive {
 		s.render()
+		return
 	}
+	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Muted.Render(iconLog), s.reporter.Theme.Default.Render(line))
 }
 
 func (s *Step) Info(format string, args ...any) {
-	s.Output(fmt.Sprintf(format, args...))
-	time.Sleep(time.Millisecond * 500)
+	message := fmt.Sprintf(format, args...)
+	s.Output(message)
 }
 
 func (s *Step) Warn(format string, args ...any) {
@@ -54,7 +59,6 @@ func (s *Step) Warn(format string, args ...any) {
 	s.warnings = append(s.warnings, message)
 	s.mu.Unlock()
 	s.Output(s.reporter.Theme.Warning.Render("warn:") + " " + message)
-	time.Sleep(time.Millisecond * 500)
 }
 
 func (s *Step) success() {
@@ -70,11 +74,6 @@ func (s *Step) success() {
 		icon = s.reporter.Theme.Warning.Render(iconWarning)
 	}
 	fmt.Fprintf(s.reporter.out, "%s %s %s\n", icon, s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
-	if !s.reporter.verbose {
-		for _, warning := range s.warnings {
-			fmt.Fprintf(s.reporter.out, "  %s %s\n", s.reporter.Theme.Warning.Render("warn:"), warning)
-		}
-	}
 }
 
 func (s *Step) failed(err error) error {
@@ -91,13 +90,6 @@ func (s *Step) failed(err error) error {
 	}
 	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Failure.Render(iconFailure), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
 	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Failure.Render("  error:"), err)
-	if !s.reporter.verbose && len(s.logs) > 0 {
-		fmt.Fprintln(s.reporter.out)
-		fmt.Fprintln(s.reporter.out, s.reporter.Theme.Default.Bold(true).Render("last output:"))
-		for _, line := range s.logs {
-			fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Muted.Render(iconLog), s.reporter.Theme.Default.Render(line))
-		}
-	}
 	return &ReporterError{
 		Err:  err,
 		Code: 1,
@@ -125,23 +117,31 @@ func (s *Step) run() {
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	defer close(s.doneCh)
+
 	s.mu.Lock()
-	s.render()
+	s.renderLocked()
 	s.mu.Unlock()
+
 	for {
 		select {
 		case <-s.stopCh:
 			s.mu.Lock()
-			s.clear()
+			s.clearLocked()
 			showCursor(s.reporter.out)
 			s.mu.Unlock()
 			return
 		case <-ticker.C:
 			s.mu.Lock()
+			if s.stopped {
+				s.clearLocked()
+				showCursor(s.reporter.out)
+				s.mu.Unlock()
+				return
+			}
 			message := s.spinner.Tick()
 			model, _ := s.spinner.Update(message)
 			s.spinner = model
-			s.render()
+			s.renderLocked()
 			s.mu.Unlock()
 		}
 	}
@@ -149,33 +149,32 @@ func (s *Step) run() {
 
 func (s *Step) stop() {
 	s.mu.Lock()
-	if s.stopped || !s.reporter.interactive {
-		s.stopped = true
+	if s.stopped {
 		s.mu.Unlock()
 		return
 	}
 	s.stopped = true
+	if !s.reporter.interactive {
+		s.mu.Unlock()
+		return
+	}
 	close(s.stopCh)
 	s.mu.Unlock()
 	<-s.doneCh
 }
 
-func (s *Step) render() {
-	s.clear()
+func (s *Step) renderLocked() {
+	s.clearLocked()
 	duration := formatDuration(time.Since(s.started))
-	if duration != "" {
-		fmt.Fprintf(
-			s.reporter.out,
-			"%s %s %s\n",
-			s.spinner.View(),
-			s.name,
-			s.reporter.Theme.Muted.Render(duration),
-		)
-	} else {
-		fmt.Fprintf(s.reporter.out, "%s %s\n", s.spinner.View(), s.name)
-	}
+	fmt.Fprintf(
+		s.reporter.out,
+		"%s %s %s\n",
+		s.spinner.View(),
+		s.name,
+		s.reporter.Theme.Muted.Render(duration),
+	)
 
-	s.renderedLines = 1
+	s.lines = 1
 	for _, line := range s.logs {
 		fmt.Fprintf(
 			s.reporter.out,
@@ -183,13 +182,17 @@ func (s *Step) render() {
 			s.reporter.Theme.Muted.Render(iconLog),
 			s.reporter.Theme.Muted.Render(line),
 		)
-		s.renderedLines++
+		s.lines++
 	}
 }
 
-func (s *Step) clear() {
-	clearLines(s.reporter.out, s.renderedLines)
-	s.renderedLines = 0
+func (s *Step) render() {
+	s.renderLocked()
+}
+
+func (s *Step) clearLocked() {
+	clearLines(s.reporter.out, s.lines)
+	s.lines = 0
 }
 
 func formatDuration(duration time.Duration) string {
