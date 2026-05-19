@@ -10,7 +10,6 @@ import (
 
 func JSONSchema() ([]byte, error) {
 	reflector := jsonschema.Reflector{
-		//BaseSchemaID: jsonschema.ID("https://cadock.dev/schema/deploy.schema.json"),
 		Anonymous: true,
 	}
 	schema := reflector.Reflect(&File{})

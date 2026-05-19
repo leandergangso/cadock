@@ -198,13 +198,13 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, config
 		return err
 	}
 
-	env, err := accessoryEnv(configPath, accessory)
+	env, err := runtimeEnv(configPath, accessory.EnvFile, accessory.Env, accessory.Secrets)
 	if err != nil {
 		return err
 	}
 	volumes := config.ResolveVolumes(configFile.Name, "accessory", name, accessory.Volumes)
 
-	containerName := fmt.Sprintf("cadock-%s-%s-%s", configFile.Name, name, serverName)
+	containerName := docker.AccessoryContainerName(configFile.Name, name, serverName)
 	if err := sshDocker.Create(ctx, docker.ContainerSpec{
 		Name:       containerName,
 		Image:      accessory.Image,
@@ -214,15 +214,6 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, config
 		Command:    accessory.Command,
 		Env:        env,
 		Volumes:    volumes,
-		Labels: map[string]string{
-			"cadock.managed":    "true",
-			"cadock.project":    configFile.Name,
-			"cadock.accessory":  name,
-			"cadock.server":     serverName,
-			"cadock.kind":       "accessory",
-			"cadock.image":      accessory.Image,
-			"cadock.created-at": fmt.Sprintf("%d", time.Now().Unix()),
-		},
 	}); err != nil {
 		return err
 	}
@@ -259,13 +250,13 @@ func (w workflow) deployService(ctx context.Context, configPath string, configFi
 		return err
 	}
 
-	env, err := serviceEnv(configPath, service)
+	env, err := runtimeEnv(configPath, service.EnvFile, service.Env, service.Secrets)
 	if err != nil {
 		return err
 	}
 	volumes := config.ResolveVolumes(configFile.Name, "service", name, service.Volumes)
 
-	containerName := fmt.Sprintf("cadock-%s-%s-%s-%d", configFile.Name, name, generation, time.Now().Unix())
+	containerName := docker.ServiceContainerName(configFile.Name, name, serverName, fmt.Sprintf("%d-%s", time.Now().Unix(), generation))
 	port := 0
 	if service.Caddy != nil {
 		port = service.Caddy.UpstreamPort
@@ -280,16 +271,6 @@ func (w workflow) deployService(ctx context.Context, configPath string, configFi
 		Command:    service.Command,
 		Env:        env,
 		Volumes:    volumes,
-		Labels: map[string]string{
-			"cadock.managed":    "true",
-			"cadock.project":    configFile.Name,
-			"cadock.service":    name,
-			"cadock.server":     serverName,
-			"cadock.kind":       "service",
-			"cadock.generation": generation,
-			"cadock.image":      image,
-			"cadock.created-at": fmt.Sprintf("%d", time.Now().Unix()),
-		},
 	}); err != nil {
 		return err
 	}
@@ -354,14 +335,6 @@ func (w workflow) deployService(ctx context.Context, configPath string, configFi
 	}
 
 	return nil
-}
-
-func serviceEnv(configPath string, service *config.Service) (map[string]string, error) {
-	return runtimeEnv(configPath, service.EnvFile, service.Env, service.Secrets)
-}
-
-func accessoryEnv(configPath string, accessory *config.Accessory) (map[string]string, error) {
-	return runtimeEnv(configPath, accessory.EnvFile, accessory.Env, accessory.Secrets)
 }
 
 func runtimeEnv(configPath string, envFileRef string, inline map[string]string, secrets []string) (map[string]string, error) {

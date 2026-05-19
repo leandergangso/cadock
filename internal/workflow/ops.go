@@ -13,14 +13,13 @@ import (
 )
 
 type ServiceStatus struct {
-	Service    string   `json:"service"`
-	Server     string   `json:"server"`
-	Container  string   `json:"container"`
-	Image      string   `json:"image"`
-	State      string   `json:"state"`
-	Generation string   `json:"generation,omitempty"`
-	Upstream   string   `json:"upstream,omitempty"`
-	HostPorts  []string `json:"host_ports,omitempty"`
+	Service   string   `json:"service"`
+	Server    string   `json:"server"`
+	Container string   `json:"container"`
+	Image     string   `json:"image"`
+	State     string   `json:"state"`
+	Upstream  string   `json:"upstream,omitempty"`
+	HostPorts []string `json:"host_ports,omitempty"`
 }
 
 type AccessoryStatus struct {
@@ -62,14 +61,13 @@ func (w workflow) Status(ctx context.Context, file config.File, serviceName stri
 			}
 			for _, container := range containers {
 				out = append(out, ServiceStatus{
-					Service:    name,
-					Server:     serverName,
-					Container:  container.Name,
-					Image:      container.Image,
-					State:      container.State,
-					Generation: container.Labels["cadock.generation"],
-					Upstream:   upstream,
-					HostPorts:  container.HostPorts,
+					Service:   name,
+					Server:    serverName,
+					Container: container.Name,
+					Image:     container.Image,
+					State:     container.State,
+					Upstream:  upstream,
+					HostPorts: container.HostPorts,
 				})
 			}
 		}
@@ -101,9 +99,20 @@ func (w workflow) RunLogs(ctx context.Context, file config.File, serviceName str
 		step := w.reporter.Step("Logs for %q on %q", serviceName, serverName)
 		sshExec := run.NewSSH(server.Host, server.User, server.Port, step.Output)
 		sshDocker := docker.New(sshExec)
-		container, err := latestRunningContainer(ctx, sshDocker, file.Name, serviceName, serverName)
+		containers, err := sshDocker.ServiceContainers(ctx, file.Name, serviceName, serverName)
 		if err != nil {
 			return err
+		}
+		sortContainers(containers)
+		var container docker.ContainerInfo
+		for _, candidate := range containers {
+			if candidate.State == "running" {
+				container = candidate
+				break
+			}
+		}
+		if container.Name == "" {
+			return fmt.Errorf("no running container found for service %q on %q", serviceName, serverName)
 		}
 		if err := sshDocker.StreamLogs(ctx, container.Name, tail, follow); err != nil {
 			return err
@@ -211,9 +220,16 @@ func (w workflow) RunRollback(ctx context.Context, file config.File, serviceName
 		if err != nil {
 			return err
 		}
-		candidate, err := rollbackCandidate(containers)
-		if err != nil {
-			return err
+		sortContainers(containers)
+		var candidate docker.ContainerInfo
+		for _, container := range containers {
+			if container.State != "running" {
+				candidate = container
+				break
+			}
+		}
+		if candidate.Name == "" {
+			return fmt.Errorf("no stopped previous container found")
 		}
 		if err := sshDocker.Start(ctx, candidate.Name); err != nil {
 			return err
@@ -300,9 +316,20 @@ func (w workflow) RunAccessoryLogs(ctx context.Context, file config.File, access
 		step := w.reporter.Step("Logs for accessory %q on %q", accessoryName, serverName)
 		sshExec := run.NewSSH(server.Host, server.User, server.Port, step.Output)
 		sshDocker := docker.New(sshExec)
-		container, err := latestAccessoryContainer(ctx, sshDocker, file.Name, accessoryName, serverName)
+		containers, err := sshDocker.AccessoryContainers(ctx, file.Name, accessoryName, serverName)
 		if err != nil {
 			return err
+		}
+		sortContainers(containers)
+		var container docker.ContainerInfo
+		for _, candidate := range containers {
+			if candidate.State == "running" {
+				container = candidate
+				break
+			}
+		}
+		if container.Name == "" {
+			return fmt.Errorf("no running container found for accessory %q on %q", accessoryName, serverName)
 		}
 		if err := sshDocker.StreamLogs(ctx, container.Name, tail, follow); err != nil {
 			return err
@@ -369,51 +396,8 @@ func (w workflow) runAccessoryControl(ctx context.Context, file config.File, acc
 	return nil
 }
 
-func latestRunningContainer(ctx context.Context, d docker.Docker, project string, service string, server string) (docker.ContainerInfo, error) {
-	containers, err := d.ServiceContainers(ctx, project, service, server)
-	if err != nil {
-		return docker.ContainerInfo{}, err
-	}
-	sortContainers(containers)
-	for _, container := range containers {
-		if container.State == "running" {
-			return container, nil
-		}
-	}
-	return docker.ContainerInfo{}, fmt.Errorf("no running container found for service %q on %q", service, server)
-}
-
-func latestAccessoryContainer(ctx context.Context, d docker.Docker, project string, accessory string, server string) (docker.ContainerInfo, error) {
-	containers, err := d.AccessoryContainers(ctx, project, accessory, server)
-	if err != nil {
-		return docker.ContainerInfo{}, err
-	}
-	sortContainers(containers)
-	for _, container := range containers {
-		if container.State == "running" {
-			return container, nil
-		}
-	}
-	return docker.ContainerInfo{}, fmt.Errorf("no running container found for accessory %q on %q", accessory, server)
-}
-
-func rollbackCandidate(containers []docker.ContainerInfo) (docker.ContainerInfo, error) {
-	sortContainers(containers)
-	for _, container := range containers {
-		if container.State != "running" {
-			return container, nil
-		}
-	}
-	return docker.ContainerInfo{}, fmt.Errorf("no stopped previous container found")
-}
-
 func sortContainers(containers []docker.ContainerInfo) {
 	sort.SliceStable(containers, func(i, j int) bool {
-		left := containers[i].Created
-		right := containers[j].Created
-		if left == right {
-			return strings.Compare(containers[i].Name, containers[j].Name) < 0
-		}
-		return left > right
+		return strings.Compare(containers[i].Name, containers[j].Name) > 0
 	})
 }

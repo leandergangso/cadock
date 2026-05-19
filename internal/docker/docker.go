@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"sort"
 	"strings"
 	"time"
 
@@ -35,7 +36,6 @@ type ContainerSpec struct {
 	Env        map[string]string
 	EnvFiles   []string
 	Volumes    []*config.Volume
-	Labels     map[string]string
 }
 
 type ContainerInfo struct {
@@ -44,8 +44,6 @@ type ContainerInfo struct {
 	Image     string
 	State     string
 	Status    string
-	Created   string
-	Labels    map[string]string
 	HostPorts []string
 }
 
@@ -74,6 +72,18 @@ func FullImage(server string, image string, tag string) string {
 		return full
 	}
 	return full + ":" + tag
+}
+
+func ServiceContainerName(project string, service string, server string, generation string) string {
+	return strings.Join([]string{"cadock", project, service, server, generation}, "-")
+}
+
+func ServiceContainerPrefix(project string, service string, server string) string {
+	return strings.Join([]string{"cadock", project, service, server}, "-") + "-"
+}
+
+func AccessoryContainerName(project string, accessory string, server string) string {
+	return strings.Join([]string{"cadock", project, accessory, server}, "-")
 }
 
 func (d Docker) Push(ctx context.Context, server string, image string, tag string) error {
@@ -121,34 +131,11 @@ func (d Docker) ContainerHostPorts(ctx context.Context, name string) ([]string, 
 }
 
 func (d Docker) ServiceContainers(ctx context.Context, project string, service string, server string) ([]ContainerInfo, error) {
-	filters := []string{
-		"label=cadock.managed=true",
-		"label=cadock.project=" + project,
-		"label=cadock.service=" + service,
-	}
-	if server != "" {
-		filters = append(filters, "label=cadock.server="+server)
-	}
-	return d.containers(ctx, filters...)
+	return d.containersByNamePrefix(ctx, ServiceContainerPrefix(project, service, server))
 }
 
 func (d Docker) AccessoryContainers(ctx context.Context, project string, accessory string, server string) ([]ContainerInfo, error) {
-	filters := []string{
-		"label=cadock.managed=true",
-		"label=cadock.project=" + project,
-		"label=cadock.accessory=" + accessory,
-	}
-	if server != "" {
-		filters = append(filters, "label=cadock.server="+server)
-	}
-	return d.containers(ctx, filters...)
-}
-
-func (d Docker) ManagedContainers(ctx context.Context, project string) ([]ContainerInfo, error) {
-	return d.containers(ctx,
-		"label=cadock.managed=true",
-		"label=cadock.project="+project,
-	)
+	return d.containersByNamePrefix(ctx, AccessoryContainerName(project, accessory, server))
 }
 
 func (d Docker) PS(ctx context.Context, all bool) (string, error) {
@@ -163,38 +150,6 @@ func (d Docker) PS(ctx context.Context, all bool) (string, error) {
 func (d Docker) Images(ctx context.Context) (string, error) {
 	res, err := d.runner.Run(ctx, "docker images", "docker images")
 	return res.Stdout, err
-}
-
-func (d Docker) containers(ctx context.Context, filters ...string) ([]ContainerInfo, error) {
-	args := []string{"docker", "ps", "-aq"}
-	for _, filter := range filters {
-		args = append(args, "--filter", filter)
-	}
-	script := fmt.Sprintf(`
-ids="$(%s)"
-if [ -z "$ids" ]; then
-	exit 0
-fi
-docker inspect --format '{{json .}}' $ids
-`, appendShellArgs(args))
-	res, err := d.runner.Run(ctx, "docker inspect containers", script)
-	if err != nil {
-		return nil, err
-	}
-
-	var containers []ContainerInfo
-	for line := range strings.SplitSeq(strings.TrimSpace(res.Stdout), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var raw inspectContainer
-		if err := json.Unmarshal([]byte(line), &raw); err != nil {
-			return nil, err
-		}
-		containers = append(containers, raw.containerInfo())
-	}
-	return containers, nil
 }
 
 func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
@@ -223,9 +178,6 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 
 	for key, value := range spec.Env {
 		args = append(args, "--env", key+"="+value)
-	}
-	for key, value := range spec.Labels {
-		args = append(args, "--label", key+"="+value)
 	}
 	for _, volume := range spec.Volumes {
 		if volume == nil {
@@ -285,46 +237,41 @@ func (d Docker) RemoveWithVolumes(ctx context.Context, name string) error {
 }
 
 func (d Docker) StopOldServiceContainers(ctx context.Context, project string, service string, server string, keepName string) error {
-	script := fmt.Sprintf(`
-containers="$(docker ps -q \
-	--filter label=cadock.managed=true \
-	--filter label=cadock.project=%s \
-	--filter label=cadock.service=%s \
-	--filter label=cadock.server=%s)"
-
-if [ -z "$containers" ]; then
-	exit 0
-fi
-
-for id in $containers; do
-	name="$(docker inspect "$id" --format '{{.Name}}' | sed 's#^/##')"
-	if [ "$name" = %s ]; then
-		continue
-	fi
-	docker stop "$id" >/dev/null
-done
-`, shellQuote(project), shellQuote(service), shellQuote(server), shellQuote(keepName))
-	_, err := d.runner.Run(ctx, "docker stop old service containers", script)
-	return err
+	containers, err := d.ServiceContainers(ctx, project, service, server)
+	if err != nil {
+		return err
+	}
+	for _, container := range containers {
+		if container.Name == keepName {
+			continue
+		}
+		if err := d.Stop(ctx, container.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (d Docker) PruneServiceContainers(ctx context.Context, project string, service string, server string, keep int) error {
 	if keep < 1 {
 		keep = 1
 	}
-	script := fmt.Sprintf(`
-docker ps -a \
-	--filter label=cadock.managed=true \
-	--filter label=cadock.project=%s \
-	--filter label=cadock.service=%s \
-	--filter label=cadock.server=%s \
-	--format '{{.CreatedAt}}\t{{.ID}}' |
-	sort -r |
-	awk 'NR > %d { print $2 }' |
-	xargs -r docker rm -f >/dev/null
-`, shellQuote(project), shellQuote(service), shellQuote(server), keep)
-	_, err := d.runner.Run(ctx, "docker prune service containers", script)
-	return err
+	containers, err := d.ServiceContainers(ctx, project, service, server)
+	if err != nil {
+		return err
+	}
+	if len(containers) <= keep {
+		return nil
+	}
+	sort.SliceStable(containers, func(i, j int) bool {
+		return containers[i].Name > containers[j].Name
+	})
+	for _, container := range containers[keep:] {
+		if err := d.Remove(ctx, container.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (d Docker) MountedVolumes(ctx context.Context, name string) ([]string, error) {
@@ -346,6 +293,37 @@ func (d Docker) MountedVolumes(ctx context.Context, name string) ([]string, erro
 		}
 	}
 	return volumes, nil
+}
+
+func (d Docker) containersByNamePrefix(ctx context.Context, prefix string) ([]ContainerInfo, error) {
+	if prefix == "" {
+		return nil, fmt.Errorf("container prefix is required")
+	}
+	script := fmt.Sprintf(`
+ids="$(docker ps -aq --filter name=%s)"
+if [ -z "$ids" ]; then
+	exit 0
+fi
+docker inspect --format '{{json .}}' $ids
+`, shellQuote(prefix))
+	res, err := d.runner.Run(ctx, "docker inspect containers", script)
+	if err != nil {
+		return nil, err
+	}
+
+	var containers []ContainerInfo
+	for line := range strings.SplitSeq(strings.TrimSpace(res.Stdout), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var raw inspectContainer
+		if err := json.Unmarshal([]byte(line), &raw); err != nil {
+			return nil, err
+		}
+		containers = append(containers, raw.containerInfo())
+	}
+	return containers, nil
 }
 
 func (d Docker) WaitOnHealthy(ctx context.Context, endpoint string) (run.Result, error) {
@@ -488,15 +466,13 @@ func appendShellArgs(args []string) string {
 type inspectContainer struct {
 	ID              string `json:"Id"`
 	Name            string
-	Created         string
 	Config          inspectConfig
 	State           inspectState
 	NetworkSettings inspectNetworkSettings
 }
 
 type inspectConfig struct {
-	Image  string
-	Labels map[string]string
+	Image string
 }
 
 type inspectState struct {
@@ -534,8 +510,6 @@ func (c inspectContainer) containerInfo() ContainerInfo {
 		Image:     c.Config.Image,
 		State:     c.State.Status,
 		Status:    c.State.Status,
-		Created:   c.Created,
-		Labels:    c.Config.Labels,
 		HostPorts: hostPorts,
 	}
 }
