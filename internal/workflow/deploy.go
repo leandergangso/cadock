@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -72,7 +73,8 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 	step.Info("login successful")
 
 	builtImages := map[string]string{}
-	for name, service := range file.Services {
+	for _, name := range sortedKeys(file.Services) {
+		service := file.Services[name]
 		if serviceName != "" && serviceName != name {
 			continue
 		}
@@ -113,7 +115,8 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 	}
 
 	w.reporter.Section("Prepare servers")
-	for name, server := range file.Servers {
+	for _, name := range sortedKeys(file.Servers) {
+		server := file.Servers[name]
 		step = w.reporter.Step("Verify server %q", name)
 		sshExec := run.NewSSH(server.Host, server.User, server.Port, step.Output)
 		sshDocker := docker.New(sshExec)
@@ -129,7 +132,8 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 
 	if len(file.Accessories) > 0 {
 		w.reporter.Section("Deploy accessories")
-		for name, accessory := range file.Accessories {
+		for _, name := range sortedKeys(file.Accessories) {
+			accessory := file.Accessories[name]
 			for _, serverName := range accessory.Servers {
 				server, ok := file.Servers[serverName]
 				if !ok {
@@ -143,7 +147,8 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 	}
 
 	w.reporter.Section("Deploy services")
-	for name, service := range file.Services {
+	for _, name := range sortedKeys(file.Services) {
+		service := file.Services[name]
 		if serviceName != "" && serviceName != name {
 			continue
 		}
@@ -201,6 +206,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 		if container.Name == containerName {
 			if container.State != "running" {
 				if err := sshDocker.Start(ctx, container.Name); err != nil {
+					w.warnCleanup(step, "could not start existing container %q: %v", container.Name, err)
 					return err
 				}
 			}
@@ -208,12 +214,8 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 				if old.Name == containerName {
 					continue
 				}
-				if err := sshDocker.Remove(ctx, old.Name); err != nil {
-					return err
-				}
-				if err := sshDocker.RemoveImage(ctx, old.Image); err != nil {
-					step.Warn("could not remove old image %q: %v", old.Image, err)
-				}
+				w.cleanupContainer(ctx, step, sshDocker, old.Name)
+				w.cleanupImage(ctx, step, sshDocker, old.Image)
 			}
 			step.Info("accessory unchanged")
 			return nil
@@ -246,7 +248,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 		return err
 	}
 	if err := sshDocker.Start(ctx, containerName); err != nil {
-		_ = sshDocker.Remove(ctx, containerName)
+		w.cleanupContainer(ctx, step, sshDocker, containerName)
 		return err
 	}
 
@@ -254,12 +256,8 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 		if container.Name == containerName {
 			continue
 		}
-		if err := sshDocker.Remove(ctx, container.Name); err != nil {
-			return err
-		}
-		if err := sshDocker.RemoveImage(ctx, container.Image); err != nil {
-			step.Warn("could not remove old image %q: %v", container.Image, err)
-		}
+		w.cleanupContainer(ctx, step, sshDocker, container.Name)
+		w.cleanupImage(ctx, step, sshDocker, container.Image)
 	}
 
 	return nil
@@ -336,12 +334,8 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 				if old.Name == containerName {
 					continue
 				}
-				if err := sshDocker.Remove(ctx, old.Name); err != nil {
-					return err
-				}
-				if err := sshDocker.RemoveImage(ctx, old.Image); err != nil {
-					step.Warn("could not remove old image %q: %v", old.Image, err)
-				}
+				w.cleanupContainer(ctx, step, sshDocker, old.Name)
+				w.cleanupImage(ctx, step, sshDocker, old.Image)
 			}
 			step.Info("service unchanged")
 			return nil
@@ -371,19 +365,19 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 		return err
 	}
 	if err := sshDocker.Start(ctx, containerName); err != nil {
-		_ = sshDocker.Remove(ctx, containerName)
+		w.cleanupContainer(ctx, step, sshDocker, containerName)
 		return err
 	}
 
 	hostPorts, err := sshDocker.ContainerHostPorts(ctx, containerName)
 	if err != nil {
-		_ = sshDocker.Remove(ctx, containerName)
+		w.cleanupContainer(ctx, step, sshDocker, containerName)
 		return err
 	}
 
 	if service.Caddy != nil {
 		if len(hostPorts) == 0 {
-			_ = sshDocker.Remove(ctx, containerName)
+			w.cleanupContainer(ctx, step, sshDocker, containerName)
 			return fmt.Errorf("container %q did not publish a host port", containerName)
 		}
 
@@ -392,17 +386,17 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 			endpoint += service.Caddy.Healthcheck.Path
 			interval, timeout, err := healthcheckTiming(service.Caddy.Healthcheck)
 			if err != nil {
-				_ = sshDocker.Remove(ctx, containerName)
+				w.cleanupContainer(ctx, step, sshDocker, containerName)
 				return err
 			}
 			if _, err := sshDocker.WaitOnHTTP(ctx, endpoint, interval, timeout, 60); err != nil {
-				_ = sshDocker.Remove(ctx, containerName)
+				w.cleanupContainer(ctx, step, sshDocker, containerName)
 				return err
 			}
 		}
 
 		if err := w.ensureServiceRoute(ctx, sshCaddy, file, name, service, hostPorts[0], step); err != nil {
-			_ = sshDocker.Remove(ctx, containerName)
+			w.cleanupContainer(ctx, step, sshDocker, containerName)
 			return err
 		}
 	}
@@ -411,12 +405,8 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 		if container.Name == containerName {
 			continue
 		}
-		if err := sshDocker.Remove(ctx, container.Name); err != nil {
-			return err
-		}
-		if err := sshDocker.RemoveImage(ctx, container.Image); err != nil {
-			step.Warn("could not remove old image %q: %v", container.Image, err)
-		}
+		w.cleanupContainer(ctx, step, sshDocker, container.Name)
+		w.cleanupImage(ctx, step, sshDocker, container.Image)
 	}
 
 	return nil
@@ -489,4 +479,33 @@ func upstreamPort(service *config.Service) int {
 		return 0
 	}
 	return service.Caddy.UpstreamPort
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func (w workflow) cleanupContainer(ctx context.Context, step *ui.Step, sshDocker docker.Docker, name string) {
+	if err := sshDocker.Remove(ctx, name); err != nil {
+		w.warnCleanup(step, "could not remove container %q: %v", name, err)
+	}
+}
+
+func (w workflow) cleanupImage(ctx context.Context, step *ui.Step, sshDocker docker.Docker, name string) {
+	if err := sshDocker.RemoveImage(ctx, name); err != nil {
+		w.warnCleanup(step, "could not remove image %q: %v", name, err)
+	}
+}
+
+func (w workflow) warnCleanup(step *ui.Step, format string, args ...any) {
+	if step != nil {
+		step.Warn(format, args...)
+		return
+	}
+	ui.Warn(format, args...)
 }

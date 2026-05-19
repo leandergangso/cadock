@@ -47,6 +47,9 @@ func (f File) Validate() error {
 		if service.Image == "" {
 			errs = append(errs, fmt.Errorf("services.%s.image is required", serviceName))
 		}
+		if len(service.Entrypoint) > 1 {
+			errs = append(errs, fmt.Errorf("services.%s.entrypoint must contain at most one value", serviceName))
+		}
 		if len(service.Servers) == 0 {
 			errs = append(errs, fmt.Errorf("services.%s.servers is required", serviceName))
 		}
@@ -98,6 +101,9 @@ func (f File) Validate() error {
 		}
 		if accessory.Image == "" {
 			errs = append(errs, fmt.Errorf("accessories.%s.image is required", accessoryName))
+		}
+		if len(accessory.Entrypoint) > 1 {
+			errs = append(errs, fmt.Errorf("accessories.%s.entrypoint must contain at most one value", accessoryName))
 		}
 		if len(accessory.Servers) == 0 {
 			errs = append(errs, fmt.Errorf("accessories.%s.servers is required", accessoryName))

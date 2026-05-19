@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -140,8 +142,15 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 		}
 	}
 
-	for key, value := range spec.Env {
-		args = append(args, "--env", key+"="+value)
+	if len(spec.Env) > 0 {
+		keys := make([]string, 0, len(spec.Env))
+		for key := range spec.Env {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			args = append(args, "--env", key+"="+spec.Env[key])
+		}
 	}
 	for _, volume := range spec.Volumes {
 		if volume == nil {
@@ -152,8 +161,11 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 		}
 		args = append(args, "--volume", volume.Name+":"+volume.Target)
 	}
-	for _, entry := range spec.Entrypoint {
-		args = append(args, "--entrypoint", entry)
+	if len(spec.Entrypoint) > 1 {
+		return fmt.Errorf("entrypoint can contain at most one value for container %q", spec.Name)
+	}
+	if len(spec.Entrypoint) == 1 {
+		args = append(args, "--entrypoint", spec.Entrypoint[0])
 	}
 
 	args = append(args, spec.Image)
@@ -171,13 +183,13 @@ func (d Docker) Start(ctx context.Context, name string) error {
 }
 
 func (d Docker) Remove(ctx context.Context, name string) error {
-	script := "docker rm -f " + run.ShellQuote(name) + " >/dev/null 2>&1 || true"
+	script := "docker rm -f " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker remove", script)
 	return err
 }
 
 func (d Docker) RemoveImage(ctx context.Context, name string) error {
-	script := "docker image rm " + run.ShellQuote(name) + " >/dev/null 2>&1 || true"
+	script := "docker image rm " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker remove image", script)
 	return err
 }
@@ -186,13 +198,14 @@ func (d Docker) containersByNamePrefix(ctx context.Context, prefix string) ([]Co
 	if prefix == "" {
 		return nil, fmt.Errorf("container prefix is required")
 	}
+	filter := "^/" + regexp.QuoteMeta(prefix)
 	script := fmt.Sprintf(`
 ids="$(docker ps -aq --filter name=%s)"
 if [ -z "$ids" ]; then
 	exit 0
 fi
 docker inspect --format '{{json .}}' $ids
-`, run.ShellQuote(prefix))
+`, run.ShellQuote(filter))
 	res, err := d.runner.Run(ctx, "docker inspect containers", script)
 	if err != nil {
 		return nil, err

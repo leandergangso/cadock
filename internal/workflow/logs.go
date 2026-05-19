@@ -21,7 +21,10 @@ func (w workflow) RunLogs(ctx context.Context, file config.File, serviceName str
 		if serverFilter != "" && serverName != serverFilter {
 			continue
 		}
-		server := file.Servers[serverName]
+		server, ok := file.Servers[serverName]
+		if !ok {
+			return fmt.Errorf("services.%s.servers references unknown server %q", serviceName, serverName)
+		}
 		step := w.reporter.Step("Logs for %q on %q", serviceName, serverName)
 		sshExec := run.NewSSH(server.Host, server.User, server.Port, step.Output)
 		sshDocker := docker.New(sshExec)

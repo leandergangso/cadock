@@ -158,7 +158,9 @@ func (ssh ssh) controlPath() (string, error) {
 		return "", err
 	}
 
-	_ = os.Chmod(controlDir, 0700)
+	if err := os.Chmod(controlDir, 0700); err != nil {
+		return "", err
+	}
 
 	return filepath.Join(controlDir, "%C"), nil
 }

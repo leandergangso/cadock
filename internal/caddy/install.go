@@ -42,9 +42,14 @@ $SUDO chmod o+r /etc/apt/sources.list.d/caddy-stable.list
 $SUDO apt-get update
 $SUDO apt-get install -y caddy
 
-$SUDO systemctl disable --now caddy >/dev/null 2>&1 || true
+if ! $SUDO systemctl disable --now caddy >/dev/null 2>&1; then
+	echo "warning: could not disable caddy service" >&2
+fi
+
 $SUDO systemctl enable caddy-api
-$SUDO systemctl restart caddy-api
+if ! $SUDO systemctl restart caddy-api; then
+	echo "warning: caddy-api restart failed; verifying service state" >&2
+fi
 
 curl -fsS http://127.0.0.1:2019/config/ >/dev/null
 `

@@ -81,17 +81,25 @@ EOF
 
     echo "Checking SSH..."
     incus exec "$VM" -- bash -lc '
-    systemctl restart ssh || systemctl restart sshd || true
-    ss -tlnp | grep ":22"
-' || {
+        if ! systemctl restart ssh; then
+            if ! systemctl restart sshd; then
+                echo "warning: could not restart ssh or sshd" >&2
+            fi
+        fi
+        ss -tlnp | grep ":22"
+    ' || {
         echo "SSH is not listening."
+        echo "warning: remote SSH service restart or listener check failed" >&2
         echo "Use:"
         echo "  incus shell $VM"
         exit 1
     }
 
     for _ in {1..60}; do
-        IP="$(incus list "$VM" -c 4 --format csv | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | head -n1 || true)"
+        IP=""
+        if match="$(incus list "$VM" -c 4 --format csv | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | head -n1)"; then
+            IP="$match"
+        fi
         [[ -n "${IP:-}" ]] && break
         sleep 2
     done
