@@ -26,14 +26,14 @@ type DeployOptions struct {
 
 func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, opts DeployOptions) error {
 	var step *ui.Step
+
+	w.reporter.Section("Pre deployment")
+
+	step = w.reporter.Step("Prepare deploy environment")
 	localExec := run.NewLocal(step.Output)
 	localSys := system.New(localExec)
 	localGit := git.New(localExec)
 	localDocker := docker.New(localExec)
-
-	return nil
-
-	w.reporter.Section("Pre deployment")
 
 	step = w.reporter.Step("Check client system")
 	if err := localSys.Require(ctx, []string{"git", "ssh", "docker"}); err != nil {
@@ -289,23 +289,21 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 	}
 	volumes := config.ResolveVolumes(file.Name, "service", name, service.Volumes)
 	fingerprint, err := config.HashData(struct {
-		Image       string               `json:"image"`
-		Entrypoint  []string             `json:"entrypoint,omitempty"`
-		Command     []string             `json:"command,omitempty"`
-		Port        int                  `json:"port,omitempty"`
-		Caddy       *config.CaddyService `json:"caddy,omitempty"`
-		Healthcheck *config.Healthcheck  `json:"healthcheck,omitempty"`
-		Env         map[string]string    `json:"env,omitempty"`
-		Volumes     []*config.Volume     `json:"volumes,omitempty"`
+		Image      string               `json:"image"`
+		Entrypoint []string             `json:"entrypoint,omitempty"`
+		Command    []string             `json:"command,omitempty"`
+		Port       int                  `json:"port,omitempty"`
+		Caddy      *config.CaddyService `json:"caddy,omitempty"`
+		Env        map[string]string    `json:"env,omitempty"`
+		Volumes    []*config.Volume     `json:"volumes,omitempty"`
 	}{
-		Image:       image,
-		Entrypoint:  service.Entrypoint,
-		Command:     service.Command,
-		Port:        upstreamPort(service),
-		Caddy:       service.Caddy,
-		Healthcheck: service.Healthcheck,
-		Env:         env,
-		Volumes:     volumes,
+		Image:      image,
+		Entrypoint: service.Entrypoint,
+		Command:    service.Command,
+		Port:       upstreamPort(service),
+		Caddy:      service.Caddy,
+		Env:        env,
+		Volumes:    volumes,
 	})
 	if err != nil {
 		return err
@@ -392,9 +390,9 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 		}
 
 		endpoint := "http://127.0.0.1:" + hostPorts[0]
-		if service.Healthcheck != nil {
-			endpoint += service.Healthcheck.Path
-			interval, timeout, err := healthcheckTiming(service.Healthcheck)
+		if service.Caddy.Healthcheck != nil {
+			endpoint += service.Caddy.Healthcheck.Path
+			interval, timeout, err := healthcheckTiming(service.Caddy.Healthcheck)
 			if err != nil {
 				_ = sshDocker.Remove(ctx, containerName)
 				return err

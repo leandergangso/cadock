@@ -74,8 +74,8 @@ services:
     caddy:
       domains: [api.example.com]
       upstream_port: 8080
-    healthcheck:
-      path: /up
+      healthcheck:
+        path: /up
 `
 	err = os.WriteFile(deployPath, []byte(content), 0o644)
 	if err != nil {

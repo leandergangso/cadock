@@ -64,31 +64,6 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 	return err
 }
 
-func FullImage(server string, image string, tag string) string {
-	image = config.ResolveImage(image)
-	full := path.Join(server, image)
-	if tag == "" {
-		return full
-	}
-	return full + ":" + tag
-}
-
-func ServiceContainerName(project string, service string, server string, generation string) string {
-	return strings.Join([]string{"cadock", project, service, server, generation}, "-")
-}
-
-func ServiceContainerPrefix(project string, service string, server string) string {
-	return strings.Join([]string{"cadock", project, service, server}, "-") + "-"
-}
-
-func AccessoryContainerName(project string, accessory string, server string) string {
-	return strings.Join([]string{"cadock", project, accessory, server}, "-")
-}
-
-func AccessoryContainerPrefix(project string, accessory string, server string) string {
-	return AccessoryContainerName(project, accessory, server) + "-"
-}
-
 func (d Docker) Push(ctx context.Context, server string, image string, tag string) error {
 	fullImg := path.Join(server, image)
 	script := fmt.Sprintf("docker push %s\ndocker tag %s %s\ndocker push %s",

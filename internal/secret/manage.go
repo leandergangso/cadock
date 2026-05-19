@@ -187,7 +187,6 @@ func loadSecretContent(configFile string) ([]byte, error) {
 	_, err = os.Stat(paths.SecretsFile)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			//return []byte("# deploy secrets\nREGISTRY_PASSWORD=mysecret\n\n# application secrets\nSECRET=mysecret"), nil
 			return []byte{}, nil
 		}
 		return nil, err

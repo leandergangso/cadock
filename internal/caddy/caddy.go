@@ -25,14 +25,6 @@ func New(runner run.Runner) Caddy {
 	return Caddy{runner: runner}
 }
 
-func RouteID(project string, service string) string {
-	return "cadock-" + project + "-" + service + "-route"
-}
-
-func ProxyID(project string, service string) string {
-	return "cadock-" + project + "-" + service + "-proxy"
-}
-
 func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 	body, err := json.Marshal(c.routeJSON(spec))
 	if err != nil {

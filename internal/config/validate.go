@@ -61,9 +61,9 @@ func (f File) Validate() error {
 			if service.Caddy.UpstreamPort <= 0 {
 				errs = append(errs, fmt.Errorf("services.%s.caddy.upstream_port is required when caddy is configured", serviceName))
 			}
-		}
-		if service.Healthcheck != nil && service.Healthcheck.Path == "" {
-			errs = append(errs, fmt.Errorf("services.%s.healthcheck.path is required when healthcheck is configured", serviceName))
+			if service.Caddy.Healthcheck != nil && service.Caddy.Healthcheck.Path == "" {
+				errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.path is required when healthcheck is configured", serviceName))
+			}
 		}
 		for i, volume := range service.Volumes {
 			if volume == nil {

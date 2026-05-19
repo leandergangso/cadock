@@ -1,7 +1,7 @@
 package config
 
 type File struct {
-	Name        string                `json:"name" jsonschema:"title=Project name,description=Stable project identity used for Docker names Caddy IDs and labels.,minLength=1"`
+	Name        string                `json:"name" jsonschema:"title=Project name,description=Stable project identity used for Docker names and Caddy IDs.,minLength=1"`
 	Registry    Registry              `json:"registry" jsonschema:"title=Registry,description=Container registry used for build push and remote pulls."`
 	Servers     map[string]*Server    `json:"servers" jsonschema:"title=Servers,description=SSH server groups. Values may be plain IP or ~/.ssh/config aliases."`
 	Secrets     *Secrets              `json:"secrets,omitempty" jsonschema:"title=Secrets,description=Age encrypted secrets configuration."`
@@ -34,12 +34,11 @@ type Service struct {
 	Replicas   int      `json:"replicas,omitempty" jsonschema:"title=Replicas,description=Desired number of service containers spread across selected servers.,default=1"`
 	Servers    []string `json:"servers" jsonschema:"title=Servers,description=Server groups this service should run on.,minItems=1"`
 	//Ports       []*Port           `json:"ports,omitempty" jsonschema:"title=Ports,description=Container ports used by Caddy and healthchecks."`
-	EnvFile     string            `json:"env_file,omitempty" jsonschema:"title=Env file,description=Plain dotenv file with non-secret runtime env values."`
-	Env         map[string]string `json:"env,omitempty" jsonschema:"title=Inline env,description=Small non-secret runtime env overrides."`
-	Secrets     []string          `json:"secrets,omitempty" jsonschema:"title=Secrets,description=Secret keys to inject from the root secrets file."`
-	Volumes     []*Volume         `json:"volumes,omitempty" jsonschema:"title=Volumes,description=Docker volume mounts. Relative host paths are intentionally not supported."`
-	Caddy       *CaddyService     `json:"caddy,omitempty" jsonschema:"title=Caddy,description=Public Caddy routing for this service. Omit for private/background services."`
-	Healthcheck *Healthcheck      `json:"healthcheck,omitempty" jsonschema:"title=Healthcheck,description=Optional readiness check used before switching traffic."`
+	EnvFile string            `json:"env_file,omitempty" jsonschema:"title=Env file,description=Plain dotenv file with non-secret runtime env values."`
+	Env     map[string]string `json:"env,omitempty" jsonschema:"title=Inline env,description=Small non-secret runtime env overrides."`
+	Secrets []string          `json:"secrets,omitempty" jsonschema:"title=Secrets,description=Secret keys to inject from the root secrets file."`
+	Volumes []*Volume         `json:"volumes,omitempty" jsonschema:"title=Volumes,description=Docker volume mounts. Relative host paths are intentionally not supported."`
+	Caddy   *CaddyService     `json:"caddy,omitempty" jsonschema:"title=Caddy,description=Public Caddy routing for this service. Omit for private/background services."`
 }
 
 type Port struct {
@@ -54,9 +53,10 @@ type Build struct {
 }
 
 type CaddyService struct {
-	UpstreamPort  int      `json:"upstream_port,omitempty" jsonschema:"title=Upstream port,description=Container port used by Caddy and healthchecks.,minimum=1"`
-	Domains       []string `json:"domains" jsonschema:"title=Domains,description=Domains Caddy should route to this service.,minItems=1"`
-	HTTPSRedirect *bool    `json:"https_redirect,omitempty" jsonschema:"title=HTTPS redirect,description=Redirect HTTP to HTTPS. Defaults to true.,default=true"`
+	UpstreamPort  int          `json:"upstream_port,omitempty" jsonschema:"title=Upstream port,description=Container port used by Caddy and healthchecks.,minimum=1"`
+	Domains       []string     `json:"domains" jsonschema:"title=Domains,description=Domains Caddy should route to this service.,minItems=1"`
+	HTTPSRedirect *bool        `json:"https_redirect,omitempty" jsonschema:"title=HTTPS redirect,description=Redirect HTTP to HTTPS. Defaults to true.,default=true"`
+	Healthcheck   *Healthcheck `json:"healthcheck,omitempty" jsonschema:"title=Healthcheck,description=Optional readiness check used before switching traffic."`
 	//TrustedProxies  []string     `json:"trusted_proxies,omitempty" jsonschema:"title=Trusted proxies,description=Trusted proxy presets or CIDR ranges. Useful behind Cloudflare."`
 	//ResponseTimeout string       `json:"response_timeout,omitempty" jsonschema:"title=Response timeout,description=Optional upstream response timeout.,example=10s"`
 	OnDemandTLS *OnDemandTLS `json:"on_demand_tls,omitempty" jsonschema:"title=On-demand TLS,description=Advanced Caddy on-demand TLS settings for SaaS/custom domains."`

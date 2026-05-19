@@ -210,8 +210,8 @@ services:
         - ${APP_DOMAIN}
       upstream_port: 80
       https_redirect: false
-    healthcheck:
-      path: /
+      healthcheck:
+        path: /
 EOF
 }
 

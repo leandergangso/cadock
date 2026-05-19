@@ -35,10 +35,6 @@ func NewRootCmd() *cobra.Command {
 		newLogsCmd(flags),
 	)
 
-	groupID := addGroupCommand(root, "Utilities:")
-	root.SetHelpCommandGroupID(groupID)
-	root.SetCompletionCommandGroupID(groupID)
-
 	root.SetUsageTemplate(defaultUsageTemplate())
 
 	return root
