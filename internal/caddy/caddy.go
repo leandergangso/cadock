@@ -24,7 +24,7 @@ type RouteSpec struct {
 func New(runner run.Runner) Caddy {
 	return Caddy{
 		runner:   runner,
-		AdminURL: "http://127.0.0.1:2019",
+		AdminURL: "http://127.0.0.1:2019", // NOTE: should i allow custom adminURL or just only support the default is used?
 	}
 }
 

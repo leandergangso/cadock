@@ -12,6 +12,8 @@ import (
 	"github.com/leandergangso/cadock/internal/run"
 )
 
+// NOTE: this file should be splitup into more fine graided details. eg rollback.go and ... ops.go or similar named is fine for other none definite workflows, such as perhpas status and logs
+
 type ServiceStatus struct {
 	Service    string   `json:"service"`
 	Server     string   `json:"server"`

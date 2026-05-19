@@ -241,7 +241,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, configFi
 	sshDocker := docker.New(sshExec)
 	sshCaddy := caddy.New(sshExec)
 
-	password, err := secret.Get(configPath, configFile.Registry.Password)
+	password, err := secret.Get(configPath, configFile.Registry.Password) // NOTE: maybe this should use config.File instead directly or just the config.Secrets object?
 	if err != nil {
 		return err
 	}
