@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"time"
+
+	"github.com/leandergangso/cadock/internal/run"
 )
 
 type ReporterOptions struct {
@@ -27,6 +29,16 @@ func NewReporter(out io.Writer, opts ReporterOptions) *Reporter {
 		Theme: NewTheme(opts.NoColor),
 	}
 	return reporter
+}
+
+func (r *Reporter) Output() run.OutputFn {
+	return func(line string) {
+		if r.currentStep != nil {
+			r.currentStep.Output(line)
+			return
+		}
+		fmt.Fprintf(r.out, "%s %s\n", r.Theme.Muted.Render(iconLog), r.Theme.Default.Render(line))
+	}
 }
 
 func (r *Reporter) Close() {

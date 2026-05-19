@@ -28,20 +28,18 @@ type DeployOptions struct {
 func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, opts DeployOptions) error {
 	w.reporter.Section("Pre deployment")
 
-	localRunner := run.NewLocal()
+	localRunner := run.NewLocal(w.reporter)
 	localSys := system.New(localRunner)
 	localGit := git.New(localRunner)
 	localDocker := docker.New(localRunner)
 
 	step := w.reporter.Step("Check client system")
-	localRunner.SetOutput(step.Output)
 	if err := localSys.Require(ctx, []string{"git", "ssh", "docker"}); err != nil {
 		return err
 	}
 	step.Info("system looks good")
 
 	step = w.reporter.Step("Check GIT state")
-	localRunner.SetOutput(step.Output)
 	isDirty, err := localGit.IsDirty(ctx)
 	if err != nil {
 		return err
@@ -68,7 +66,6 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 	if err != nil {
 		return err
 	}
-	localRunner.SetOutput(step.Output)
 	if err := localDocker.Login(ctx, file.Registry.Server, file.Registry.Username, password); err != nil {
 		return err
 	}
@@ -89,7 +86,6 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		builtImages[name] = fullImage
 
 		step = w.reporter.Step("Build & push image for %q", name)
-		localRunner.SetOutput(step.Output)
 		if !strings.Contains(service.Image, file.Registry.Server) {
 			step.Info("image %q uses registry %q for this deploy", service.Image, file.Registry.Server)
 		}
@@ -121,8 +117,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 	for _, name := range sortedKeys(file.Servers) {
 		server := file.Servers[name]
 		step = w.reporter.Step("Verify server %q", name)
-		sshExec := run.NewSSH(server.Host, server.User, server.Port)
-		sshExec.SetOutput(step.Output)
+		sshExec := run.NewSSH(server.Host, server.User, server.Port, w.reporter)
 		sshDocker := docker.New(sshExec)
 		sshCaddy := caddy.New(sshExec)
 		if err := sshDocker.EnsureInstalled(ctx); err != nil {
@@ -173,8 +168,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 func (w workflow) deployAccessory(ctx context.Context, configPath string, file config.File, name string, accessory *config.Accessory, serverName string, server *config.Server) error {
 	step := w.reporter.Step("Deploy accessory %q on %q", name, serverName)
 
-	sshRunner := run.NewSSH(server.Host, server.User, server.Port)
-	sshRunner.SetOutput(step.Output)
+	sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter)
 	sshDocker := docker.New(sshRunner)
 
 	env, err := runtimeEnv(configPath, accessory.EnvFile, accessory.Env, accessory.Secrets)
@@ -271,8 +265,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 func (w workflow) deployService(ctx context.Context, configPath string, file config.File, name string, service *config.Service, serverName string, server *config.Server, image string) error {
 	step := w.reporter.Step("Deploy service %q on %q", name, serverName)
 
-	sshRunner := run.NewSSH(server.Host, server.User, server.Port)
-	sshRunner.SetOutput(step.Output)
+	sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter)
 	sshDocker := docker.New(sshRunner)
 	sshCaddy := caddy.New(sshRunner)
 

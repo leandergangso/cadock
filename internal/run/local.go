@@ -6,22 +6,16 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
-	"sync"
 )
 
-func NewLocal() *local {
-	return &local{}
+func NewLocal(output OutputProvider) *local {
+	return &local{
+		output: output,
+	}
 }
 
 type local struct {
-	mu     sync.RWMutex
-	output OutputFn
-}
-
-func (l *local) SetOutput(output OutputFn) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.output = output
+	output OutputProvider
 }
 
 func (l *local) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
@@ -44,9 +38,10 @@ func (l *local) Run(ctx context.Context, label string, script string, opts ...Op
 	cmd := exec.CommandContext(ctx, "bash", "-s")
 	cmd.Stdin = strings.NewReader(script)
 
-	l.mu.RLock()
-	output := l.output
-	l.mu.RUnlock()
+	var output OutputFn
+	if l.output != nil {
+		output = l.output.Output()
+	}
 
 	stdout := newStreamWriter(output)
 	stderr := newStreamWriter(output)

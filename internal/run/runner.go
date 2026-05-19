@@ -8,7 +8,10 @@ import (
 // Runner executes shell scripts either locally or over SSH.
 type Runner interface {
 	Run(ctx context.Context, label string, script string, opts ...Option) (Result, error)
-	SetOutput(output OutputFn)
+}
+
+type OutputProvider interface {
+	Output() OutputFn
 }
 
 type OutputFn func(line string)

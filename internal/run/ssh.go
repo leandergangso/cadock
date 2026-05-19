@@ -9,14 +9,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 )
 
-func NewSSH(host, user string, port int) *ssh {
+func NewSSH(host, user string, port int, output OutputProvider) *ssh {
 	return &ssh{
-		Host: host,
-		User: user,
-		Port: port,
+		Host:   host,
+		User:   user,
+		Port:   port,
+		output: output,
 	}
 }
 
@@ -29,14 +29,7 @@ type ssh struct {
 	ControlPersist      string
 	ControlDir          string
 
-	mu     sync.RWMutex
-	output OutputFn
-}
-
-func (ssh *ssh) SetOutput(output OutputFn) {
-	ssh.mu.Lock()
-	defer ssh.mu.Unlock()
-	ssh.output = output
+	output OutputProvider
 }
 
 func (ssh *ssh) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
@@ -71,9 +64,10 @@ func (ssh *ssh) Run(ctx context.Context, label string, script string, opts ...Op
 	cmd := exec.CommandContext(ctx, "ssh", args...)
 	cmd.Stdin = strings.NewReader(script)
 
-	ssh.mu.RLock()
-	output := ssh.output
-	ssh.mu.RUnlock()
+	var output OutputFn
+	if ssh.output != nil {
+		output = ssh.output.Output()
+	}
 
 	stdout := newStreamWriter(output)
 	stderr := newStreamWriter(output)
