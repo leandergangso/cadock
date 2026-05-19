@@ -37,11 +37,7 @@ func (w workflow) RunServerHarden(ctx context.Context, user string, host string,
 	}
 	step.Info("ssh client ok")
 
-	err = w.serverHarden(ctx, user, host, opts)
-	if err != nil {
-		return err
-	}
-	return nil
+	return w.serverHarden(ctx, user, host, opts)
 }
 
 func (w workflow) serverHarden(ctx context.Context, user string, host string, opts ServerHardenOptions) error {

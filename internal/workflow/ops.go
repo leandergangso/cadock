@@ -32,12 +32,7 @@ type AccessoryStatus struct {
 	HostPorts []string `json:"host_ports,omitempty"`
 }
 
-func (w workflow) Status(ctx context.Context, configPath string, serviceName string, serverFilter string) ([]ServiceStatus, error) {
-	file, err := config.Load(configPath)
-	if err != nil {
-		return nil, err
-	}
-
+func (w workflow) Status(ctx context.Context, file config.File, serviceName string, serverFilter string) ([]ServiceStatus, error) {
 	var out []ServiceStatus
 	for name, service := range file.Services {
 		if serviceName != "" && name != serviceName {
@@ -89,11 +84,7 @@ func (w workflow) Status(ctx context.Context, configPath string, serviceName str
 	return out, nil
 }
 
-func (w workflow) RunLogs(ctx context.Context, configPath string, serviceName string, serverFilter string, tail int, follow bool) error {
-	file, err := config.Load(configPath)
-	if err != nil {
-		return err
-	}
+func (w workflow) RunLogs(ctx context.Context, file config.File, serviceName string, serverFilter string, tail int, follow bool) error {
 	if serviceName == "" {
 		return fmt.Errorf("service is required")
 	}
@@ -123,20 +114,20 @@ func (w workflow) RunLogs(ctx context.Context, configPath string, serviceName st
 
 type containerOperation func(context.Context, docker.Docker, string) error
 
-func (w workflow) RunStart(ctx context.Context, configPath string, serviceName string, serverFilter string, all bool) error {
-	return w.runServiceControl(ctx, configPath, serviceName, serverFilter, "Start", all, func(ctx context.Context, d docker.Docker, name string) error {
+func (w workflow) RunStart(ctx context.Context, file config.File, serviceName string, serverFilter string, all bool) error {
+	return w.runServiceControl(ctx, file, serviceName, serverFilter, "Start", all, func(ctx context.Context, d docker.Docker, name string) error {
 		return d.Start(ctx, name)
 	})
 }
 
-func (w workflow) RunStop(ctx context.Context, configPath string, serviceName string, serverFilter string, all bool) error {
-	return w.runServiceControl(ctx, configPath, serviceName, serverFilter, "Stop", all, func(ctx context.Context, d docker.Docker, name string) error {
+func (w workflow) RunStop(ctx context.Context, file config.File, serviceName string, serverFilter string, all bool) error {
+	return w.runServiceControl(ctx, file, serviceName, serverFilter, "Stop", all, func(ctx context.Context, d docker.Docker, name string) error {
 		return d.Stop(ctx, name)
 	})
 }
 
-func (w workflow) RunRestart(ctx context.Context, configPath string, serviceName string, serverFilter string, all bool) error {
-	return w.runServiceControl(ctx, configPath, serviceName, serverFilter, "Restart", all, func(ctx context.Context, d docker.Docker, name string) error {
+func (w workflow) RunRestart(ctx context.Context, file config.File, serviceName string, serverFilter string, all bool) error {
+	return w.runServiceControl(ctx, file, serviceName, serverFilter, "Restart", all, func(ctx context.Context, d docker.Docker, name string) error {
 		if err := d.Stop(ctx, name); err != nil {
 			return err
 		}
@@ -144,8 +135,8 @@ func (w workflow) RunRestart(ctx context.Context, configPath string, serviceName
 	})
 }
 
-func (w workflow) RunRemove(ctx context.Context, configPath string, serviceName string, serverFilter string, all bool, volumes bool) error {
-	return w.runServiceControl(ctx, configPath, serviceName, serverFilter, "Remove", all, func(ctx context.Context, d docker.Docker, name string) error {
+func (w workflow) RunRemove(ctx context.Context, file config.File, serviceName string, serverFilter string, all bool, volumes bool) error {
+	return w.runServiceControl(ctx, file, serviceName, serverFilter, "Remove", all, func(ctx context.Context, d docker.Docker, name string) error {
 		if volumes {
 			return d.RemoveWithVolumes(ctx, name)
 		}
@@ -153,11 +144,7 @@ func (w workflow) RunRemove(ctx context.Context, configPath string, serviceName 
 	})
 }
 
-func (w workflow) runServiceControl(ctx context.Context, configPath string, serviceName string, serverFilter string, label string, all bool, op containerOperation) error {
-	file, err := config.Load(configPath)
-	if err != nil {
-		return err
-	}
+func (w workflow) runServiceControl(ctx context.Context, file config.File, serviceName string, serverFilter string, label string, all bool, op containerOperation) error {
 	if serviceName == "" && !all {
 		return fmt.Errorf("service is required unless --all is set")
 	}
@@ -198,11 +185,7 @@ func (w workflow) runServiceControl(ctx context.Context, configPath string, serv
 	return nil
 }
 
-func (w workflow) RunRollback(ctx context.Context, configPath string, serviceName string, serverFilter string) error {
-	file, err := config.Load(configPath)
-	if err != nil {
-		return err
-	}
+func (w workflow) RunRollback(ctx context.Context, file config.File, serviceName string, serverFilter string) error {
 	if serviceName == "" {
 		return fmt.Errorf("service is required")
 	}
@@ -264,12 +247,7 @@ func (w workflow) RunRollback(ctx context.Context, configPath string, serviceNam
 	return nil
 }
 
-func (w workflow) AccessoryStatus(ctx context.Context, configPath string, accessoryName string, serverFilter string) ([]AccessoryStatus, error) {
-	file, err := config.Load(configPath)
-	if err != nil {
-		return nil, err
-	}
-
+func (w workflow) AccessoryStatus(ctx context.Context, file config.File, accessoryName string, serverFilter string) ([]AccessoryStatus, error) {
 	var out []AccessoryStatus
 	for name, accessory := range file.Accessories {
 		if accessoryName != "" && name != accessoryName {
@@ -308,11 +286,7 @@ func (w workflow) AccessoryStatus(ctx context.Context, configPath string, access
 	return out, nil
 }
 
-func (w workflow) RunAccessoryLogs(ctx context.Context, configPath string, accessoryName string, serverFilter string, tail int, follow bool) error {
-	file, err := config.Load(configPath)
-	if err != nil {
-		return err
-	}
+func (w workflow) RunAccessoryLogs(ctx context.Context, file config.File, accessoryName string, serverFilter string, tail int, follow bool) error {
 	accessory, ok := file.Accessories[accessoryName]
 	if !ok {
 		return fmt.Errorf("accessory %q not found", accessoryName)
@@ -337,20 +311,20 @@ func (w workflow) RunAccessoryLogs(ctx context.Context, configPath string, acces
 	return nil
 }
 
-func (w workflow) RunAccessoryStart(ctx context.Context, configPath string, accessoryName string, serverFilter string) error {
-	return w.runAccessoryControl(ctx, configPath, accessoryName, serverFilter, "Start", func(ctx context.Context, d docker.Docker, name string) error {
+func (w workflow) RunAccessoryStart(ctx context.Context, file config.File, accessoryName string, serverFilter string) error {
+	return w.runAccessoryControl(ctx, file, accessoryName, serverFilter, "Start", func(ctx context.Context, d docker.Docker, name string) error {
 		return d.Start(ctx, name)
 	})
 }
 
-func (w workflow) RunAccessoryStop(ctx context.Context, configPath string, accessoryName string, serverFilter string) error {
-	return w.runAccessoryControl(ctx, configPath, accessoryName, serverFilter, "Stop", func(ctx context.Context, d docker.Docker, name string) error {
+func (w workflow) RunAccessoryStop(ctx context.Context, file config.File, accessoryName string, serverFilter string) error {
+	return w.runAccessoryControl(ctx, file, accessoryName, serverFilter, "Stop", func(ctx context.Context, d docker.Docker, name string) error {
 		return d.Stop(ctx, name)
 	})
 }
 
-func (w workflow) RunAccessoryRestart(ctx context.Context, configPath string, accessoryName string, serverFilter string) error {
-	return w.runAccessoryControl(ctx, configPath, accessoryName, serverFilter, "Restart", func(ctx context.Context, d docker.Docker, name string) error {
+func (w workflow) RunAccessoryRestart(ctx context.Context, file config.File, accessoryName string, serverFilter string) error {
+	return w.runAccessoryControl(ctx, file, accessoryName, serverFilter, "Restart", func(ctx context.Context, d docker.Docker, name string) error {
 		if err := d.Stop(ctx, name); err != nil {
 			return err
 		}
@@ -358,8 +332,8 @@ func (w workflow) RunAccessoryRestart(ctx context.Context, configPath string, ac
 	})
 }
 
-func (w workflow) RunAccessoryRemove(ctx context.Context, configPath string, accessoryName string, serverFilter string, volumes bool) error {
-	return w.runAccessoryControl(ctx, configPath, accessoryName, serverFilter, "Remove", func(ctx context.Context, d docker.Docker, name string) error {
+func (w workflow) RunAccessoryRemove(ctx context.Context, file config.File, accessoryName string, serverFilter string, volumes bool) error {
+	return w.runAccessoryControl(ctx, file, accessoryName, serverFilter, "Remove", func(ctx context.Context, d docker.Docker, name string) error {
 		if volumes {
 			return d.RemoveWithVolumes(ctx, name)
 		}
@@ -367,11 +341,7 @@ func (w workflow) RunAccessoryRemove(ctx context.Context, configPath string, acc
 	})
 }
 
-func (w workflow) runAccessoryControl(ctx context.Context, configPath string, accessoryName string, serverFilter string, label string, op containerOperation) error {
-	file, err := config.Load(configPath)
-	if err != nil {
-		return err
-	}
+func (w workflow) runAccessoryControl(ctx context.Context, file config.File, accessoryName string, serverFilter string, label string, op containerOperation) error {
 	accessory, ok := file.Accessories[accessoryName]
 	if !ok {
 		return fmt.Errorf("accessory %q not found", accessoryName)

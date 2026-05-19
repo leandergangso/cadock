@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
 )
@@ -17,10 +18,14 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 			if len(args) == 1 {
 				service = args[0]
 			}
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
 			reporter := newReporter(global)
 			defer reporter.Close()
 			reporter.Start("Deploying to servers")
-			err := workflow.New(reporter).RunDeploy(cmd.Context(), global.ConfigPath, service, opts)
+			err = workflow.New(reporter).RunDeploy(cmd.Context(), file, global.ConfigPath, service, opts)
 			if err != nil {
 				return reporter.Failed(err)
 			}

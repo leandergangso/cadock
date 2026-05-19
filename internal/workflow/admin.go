@@ -11,8 +11,8 @@ import (
 	"github.com/leandergangso/cadock/internal/run"
 )
 
-func (w workflow) DockerPS(ctx context.Context, configPath string, serverFilter string, all bool) error {
-	return w.forEachServer(ctx, configPath, serverFilter, func(serverName string, exec run.Runner) error {
+func (w workflow) DockerPS(ctx context.Context, file config.File, serverFilter string, all bool) error {
+	return w.forEachServer(file, serverFilter, func(serverName string, exec run.Runner) error {
 		out, err := docker.New(exec).PS(ctx, all)
 		if err != nil {
 			return err
@@ -22,8 +22,8 @@ func (w workflow) DockerPS(ctx context.Context, configPath string, serverFilter 
 	})
 }
 
-func (w workflow) DockerImages(ctx context.Context, configPath string, serverFilter string) error {
-	return w.forEachServer(ctx, configPath, serverFilter, func(serverName string, exec run.Runner) error {
+func (w workflow) DockerImages(ctx context.Context, file config.File, serverFilter string) error {
+	return w.forEachServer(file, serverFilter, func(serverName string, exec run.Runner) error {
 		out, err := docker.New(exec).Images(ctx)
 		if err != nil {
 			return err
@@ -33,8 +33,8 @@ func (w workflow) DockerImages(ctx context.Context, configPath string, serverFil
 	})
 }
 
-func (w workflow) CaddyStatus(ctx context.Context, configPath string, serverFilter string) error {
-	return w.forEachServer(ctx, configPath, serverFilter, func(serverName string, exec run.Runner) error {
+func (w workflow) CaddyStatus(ctx context.Context, file config.File, serverFilter string) error {
+	return w.forEachServer(file, serverFilter, func(serverName string, exec run.Runner) error {
 		if err := caddy.New(exec).Status(ctx); err != nil {
 			return err
 		}
@@ -43,8 +43,8 @@ func (w workflow) CaddyStatus(ctx context.Context, configPath string, serverFilt
 	})
 }
 
-func (w workflow) CaddyRoutes(ctx context.Context, configPath string, serverFilter string) error {
-	return w.forEachServer(ctx, configPath, serverFilter, func(serverName string, exec run.Runner) error {
+func (w workflow) CaddyRoutes(ctx context.Context, file config.File, serverFilter string) error {
+	return w.forEachServer(file, serverFilter, func(serverName string, exec run.Runner) error {
 		out, err := caddy.New(exec).Routes(ctx)
 		if err != nil {
 			return err
@@ -54,11 +54,7 @@ func (w workflow) CaddyRoutes(ctx context.Context, configPath string, serverFilt
 	})
 }
 
-func (w workflow) forEachServer(ctx context.Context, configPath string, serverFilter string, fn func(string, run.Runner) error) error {
-	file, err := config.Load(configPath)
-	if err != nil {
-		return err
-	}
+func (w workflow) forEachServer(file config.File, serverFilter string, fn func(string, run.Runner) error) error {
 	for serverName, server := range file.Servers {
 		if serverFilter != "" && serverName != serverFilter {
 			continue

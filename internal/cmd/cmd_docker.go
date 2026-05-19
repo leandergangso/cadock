@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
 )
@@ -24,7 +25,11 @@ func newDockerPSCmd(global *globalFlags) *cobra.Command {
 		Use:   "ps",
 		Short: "Show remote containers",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return workflow.New(newReporter(global)).DockerPS(cmd.Context(), global.ConfigPath, server, all)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			return workflow.New(newReporter(global)).DockerPS(cmd.Context(), file, server, all)
 		},
 	}
 	cmd.Flags().StringVar(&server, "server", "", "limit command to one server")
@@ -38,7 +43,11 @@ func newDockerImagesCmd(global *globalFlags) *cobra.Command {
 		Use:   "images",
 		Short: "Show remote images",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return workflow.New(newReporter(global)).DockerImages(cmd.Context(), global.ConfigPath, server)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			return workflow.New(newReporter(global)).DockerImages(cmd.Context(), file, server)
 		},
 	}
 	cmd.Flags().StringVar(&server, "server", "", "limit command to one server")

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
@@ -24,7 +25,11 @@ func newStatusCmd(global *globalFlags) *cobra.Command {
 			if len(args) == 1 {
 				service = args[0]
 			}
-			statuses, err := workflow.New(newReporter(global)).Status(cmd.Context(), global.ConfigPath, service, server)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			statuses, err := workflow.New(newReporter(global)).Status(cmd.Context(), file, service, server)
 			if err != nil {
 				return err
 			}
@@ -67,10 +72,14 @@ func newLogsCmd(global *globalFlags) *cobra.Command {
 		Short: "Show service logs",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
 			reporter := newReporter(global)
 			defer reporter.Close()
 			reporter.Start("Streaming logs")
-			err := workflow.New(reporter).RunLogs(cmd.Context(), global.ConfigPath, args[0], server, tail, follow)
+			err = workflow.New(reporter).RunLogs(cmd.Context(), file, args[0], server, tail, follow)
 			if err != nil {
 				return reporter.Failed(err)
 			}
@@ -95,7 +104,11 @@ func newStartCmd(global *globalFlags) *cobra.Command {
 		Short: "Start services",
 		Args:  serviceControlArgs(&all),
 		RunE: reportedRun(global, "Start services", "Start completed", func(cmd *cobra.Command, reporter *ui.Reporter, args []string) error {
-			return workflow.New(reporter).RunStart(cmd.Context(), global.ConfigPath, serviceArg(args), server, all)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			return workflow.New(reporter).RunStart(cmd.Context(), file, serviceArg(args), server, all)
 		}),
 	}
 	cmd.Flags().StringVar(&server, "server", "", "limit command to one server")
@@ -112,7 +125,11 @@ func newStopCmd(global *globalFlags) *cobra.Command {
 		Short: "Stop services",
 		Args:  serviceControlArgs(&all),
 		RunE: reportedRun(global, "Stop services", "Stop completed", func(cmd *cobra.Command, reporter *ui.Reporter, args []string) error {
-			return workflow.New(reporter).RunStop(cmd.Context(), global.ConfigPath, serviceArg(args), server, all)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			return workflow.New(reporter).RunStop(cmd.Context(), file, serviceArg(args), server, all)
 		}),
 	}
 	cmd.Flags().StringVar(&server, "server", "", "limit command to one server")
@@ -129,7 +146,11 @@ func newRestartCmd(global *globalFlags) *cobra.Command {
 		Short: "Restart services",
 		Args:  serviceControlArgs(&all),
 		RunE: reportedRun(global, "Restart services", "Restart completed", func(cmd *cobra.Command, reporter *ui.Reporter, args []string) error {
-			return workflow.New(reporter).RunRestart(cmd.Context(), global.ConfigPath, serviceArg(args), server, all)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			return workflow.New(reporter).RunRestart(cmd.Context(), file, serviceArg(args), server, all)
 		}),
 	}
 	cmd.Flags().StringVar(&server, "server", "", "limit command to one server")
@@ -147,7 +168,11 @@ func newRemoveCmd(global *globalFlags) *cobra.Command {
 		Short: "Remove services",
 		Args:  serviceControlArgs(&all),
 		RunE: reportedRun(global, "Remove services", "Remove completed", func(cmd *cobra.Command, reporter *ui.Reporter, args []string) error {
-			return workflow.New(reporter).RunRemove(cmd.Context(), global.ConfigPath, serviceArg(args), server, all, volumes)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			return workflow.New(reporter).RunRemove(cmd.Context(), file, serviceArg(args), server, all, volumes)
 		}),
 	}
 	cmd.Flags().StringVar(&server, "server", "", "limit command to one server")

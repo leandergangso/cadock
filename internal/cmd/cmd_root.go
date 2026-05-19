@@ -35,13 +35,7 @@ func NewRootCmd() *cobra.Command {
 		newRecipientCmd(flags),
 		newServerCmd(flags),
 		newDeployCmd(flags),
-		newRollbackCmd(flags),
-		newStatusCmd(flags),
-		newLogsCmd(flags),
-		newStartCmd(flags),
-		newStopCmd(flags),
-		newRestartCmd(flags),
-		newRemoveCmd(flags),
+		newServiceCmd(flags),
 		newAccessoryCmd(flags),
 	)
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
@@ -40,7 +41,11 @@ func newAccessoryStatusCmd(global *globalFlags) *cobra.Command {
 			if len(args) == 1 {
 				name = args[0]
 			}
-			statuses, err := workflow.New(newReporter(global)).AccessoryStatus(cmd.Context(), global.ConfigPath, name, server)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			statuses, err := workflow.New(newReporter(global)).AccessoryStatus(cmd.Context(), file, name, server)
 			if err != nil {
 				return err
 			}
@@ -78,10 +83,14 @@ func newAccessoryLogsCmd(global *globalFlags) *cobra.Command {
 		Short: "Show accessory logs",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
 			reporter := newReporter(global)
 			defer reporter.Close()
 			reporter.Start("Streaming accessory logs")
-			err := workflow.New(reporter).RunAccessoryLogs(cmd.Context(), global.ConfigPath, args[0], server, tail, follow)
+			err = workflow.New(reporter).RunAccessoryLogs(cmd.Context(), file, args[0], server, tail, follow)
 			if err != nil {
 				return reporter.Failed(err)
 			}
@@ -104,7 +113,11 @@ func newAccessoryStartCmd(global *globalFlags) *cobra.Command {
 		Short: "Start accessory",
 		Args:  exactArgs(1),
 		RunE: reportedRun(global, "Start accessory", "Start completed", func(cmd *cobra.Command, reporter *ui.Reporter, args []string) error {
-			return workflow.New(reporter).RunAccessoryStart(cmd.Context(), global.ConfigPath, args[0], server)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			return workflow.New(reporter).RunAccessoryStart(cmd.Context(), file, args[0], server)
 		}),
 	}
 	cmd.Flags().StringVar(&server, "server", "", "limit command to one server")
@@ -119,7 +132,11 @@ func newAccessoryStopCmd(global *globalFlags) *cobra.Command {
 		Short: "Stop accessory",
 		Args:  exactArgs(1),
 		RunE: reportedRun(global, "Stop accessory", "Stop completed", func(cmd *cobra.Command, reporter *ui.Reporter, args []string) error {
-			return workflow.New(reporter).RunAccessoryStop(cmd.Context(), global.ConfigPath, args[0], server)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			return workflow.New(reporter).RunAccessoryStop(cmd.Context(), file, args[0], server)
 		}),
 	}
 	cmd.Flags().StringVar(&server, "server", "", "limit command to one server")
@@ -134,7 +151,11 @@ func newAccessoryRestartCmd(global *globalFlags) *cobra.Command {
 		Short: "Restart accessory",
 		Args:  exactArgs(1),
 		RunE: reportedRun(global, "Restart accessory", "Restart completed", func(cmd *cobra.Command, reporter *ui.Reporter, args []string) error {
-			return workflow.New(reporter).RunAccessoryRestart(cmd.Context(), global.ConfigPath, args[0], server)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			return workflow.New(reporter).RunAccessoryRestart(cmd.Context(), file, args[0], server)
 		}),
 	}
 	cmd.Flags().StringVar(&server, "server", "", "limit command to one server")
@@ -150,7 +171,11 @@ func newAccessoryRemoveCmd(global *globalFlags) *cobra.Command {
 		Short: "Remove accessory",
 		Args:  exactArgs(1),
 		RunE: reportedRun(global, "Remove accessory", "Remove completed", func(cmd *cobra.Command, reporter *ui.Reporter, args []string) error {
-			return workflow.New(reporter).RunAccessoryRemove(cmd.Context(), global.ConfigPath, args[0], server, volumes)
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			return workflow.New(reporter).RunAccessoryRemove(cmd.Context(), file, args[0], server, volumes)
 		}),
 	}
 	cmd.Flags().StringVar(&server, "server", "", "limit command to one server")

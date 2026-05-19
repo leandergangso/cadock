@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
 )
@@ -13,10 +14,14 @@ func newRollbackCmd(global *globalFlags) *cobra.Command {
 		Short: "Rollback services to previous version",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			file, err := config.Load(global.ConfigPath)
+			if err != nil {
+				return err
+			}
 			reporter := newReporter(global)
 			defer reporter.Close()
 			reporter.Start("Rolling back service")
-			err := workflow.New(reporter).RunRollback(cmd.Context(), global.ConfigPath, args[0], server)
+			err = workflow.New(reporter).RunRollback(cmd.Context(), file, args[0], server)
 			if err != nil {
 				return reporter.Failed(err)
 			}

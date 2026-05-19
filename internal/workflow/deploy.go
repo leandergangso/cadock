@@ -24,7 +24,7 @@ type DeployOptions struct {
 	AllowDirty bool
 }
 
-func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName string, opts DeployOptions) error {
+func (w workflow) RunDeploy(ctx context.Context, configFile config.File, configPath string, serviceName string, opts DeployOptions) error {
 	var step *ui.Step
 
 	localExec := run.NewLocal(nil)
@@ -54,12 +54,8 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 		step.Info("git worktree is clean")
 	}
 
-	step = w.reporter.Step("Load config file: %s", configPath)
-	configFile, err := config.Load(configPath)
-	if err != nil {
-		return err
-	}
-	step.Info("config file loaded")
+	step = w.reporter.Step("Use config file: %s", configPath)
+	step.Info("config file ready")
 
 	tag, err := localGit.ShortSHA(ctx)
 	if err != nil {
@@ -101,12 +97,13 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 			build.ContextDir = service.Build.Context
 			build.Dockerfile = service.Build.Dockerfile
 		}
-		if err := localDocker.Build(ctx, docker.BuildSpec{
+		buildSpec := docker.BuildSpec{
 			Image:      fullImage,
 			Tag:        tag,
 			ContextDir: build.ContextDir,
 			Dockerfile: build.Dockerfile,
-		}); err != nil {
+		}
+		if err := localDocker.Build(ctx, buildSpec); err != nil {
 			return err
 		}
 		if err := localDocker.Push(ctx, configFile.Registry.Server, image, tag); err != nil {
