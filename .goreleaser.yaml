@@ -1,55 +1,41 @@
 version: 2
 
-before:
-  hooks:
-    - go mod tidy
-
 builds:
-  - id: mytool
-    main: ./cmd/mytool
-    binary: mytool
-
+  - id: cadock
+    main: ./cmd/cli
+    binary: cadock
     env:
       - CGO_ENABLED=0
-
     flags:
       - -trimpath
-
     ldflags:
-      - >-
-        -s -w
-        -X main.version={{ .Version }}
-        -X main.commit={{ .Commit }}
-        -X main.date={{ .CommitDate }}
-
+      - -s -w
+      - -X github.com/leandergangso/cadock/internal/version.version={{ .Version }}
+      - -X github.com/leandergangso/cadock/internal/version.commit={{ .Commit }}
+      - -X github.com/leandergangso/cadock/internal/version.date={{ .CommitDate }}
     goos:
       - linux
       - darwin
-
     goarch:
       - amd64
       - arm64
-
     mod_timestamp: "{{ .CommitTimestamp }}"
 
 archives:
-  - id: mytool
+  - id: cadock
     ids:
-      - mytool
-
+      - cadock
     formats:
       - tar.gz
-
     name_template: >-
-      {{ .ProjectName }}_
+      cadock_
       {{- .Version }}_
-      {{- title .Os }}_
+      {{- .Os }}_
       {{- if eq .Arch "amd64" }}x86_64
+      {{- else if eq .Arch "arm64" }}arm64
       {{- else }}{{ .Arch }}{{ end }}
-
     files:
       - LICENSE*
-      - README*
 
 checksum:
   name_template: checksums.txt
@@ -69,26 +55,5 @@ changelog:
       - "Merge branch"
 
 release:
-  github:
-    owner: YOUR_GITHUB_USERNAME_OR_ORG
-    name: YOUR_REPO_NAME
-
-homebrew_casks:
-  - name: mytool
-    ids:
-      - mytool
-    binaries:
-      - mytool
-
-    homepage: "https://github.com/YOUR_GITHUB_USERNAME_OR_ORG/YOUR_REPO_NAME"
-    description: "Short description of mytool."
-
-    repository:
-      owner: YOUR_GITHUB_USERNAME_OR_ORG
-      name: homebrew-tap
-      branch: main
-      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-
-    commit_author:
-      name: goreleaserbot
-      email: bot@example.com
+  draft: false
+  prerelease: auto

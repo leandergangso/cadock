@@ -10,12 +10,12 @@ tasks:
   build:
     desc: Build cadock
     cmds:
-      - CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o=./bin/cadock ./cmd/cli
+      - CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o=./bin/cadock ./cmd/cli
 
-  release:
-    desc: Relase new version
+  release:snapshot:
+    desc: Build a local release snapshot
     cmds:
-      - echo TODO
+      - goreleaser release --snapshot --clean
 
   test:
     desc: Run tests

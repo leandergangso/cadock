@@ -194,8 +194,8 @@ func ReadRecipientEntries(path string) ([]RecipientEntry, error) {
 			pending = nil
 			continue
 		}
-		if strings.HasPrefix(line, "#") {
-			text := strings.TrimSpace(strings.TrimPrefix(line, "#"))
+		if after, ok := strings.CutPrefix(line, "#"); ok {
+			text := strings.TrimSpace(after)
 			if text != "" {
 				pending = append(pending, text)
 			}
