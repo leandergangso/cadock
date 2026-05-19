@@ -18,11 +18,13 @@ func (s *Service) ApplyDefaults() {
 			s.Healthcheck.Timeout = "5s"
 		}
 	}
-	if s.Build.Context == "" && s.Build.Dockerfile != "" {
-		s.Build.Context = "."
-	}
-	if s.Build.Context != "" && s.Build.Dockerfile == "" {
-		s.Build.Dockerfile = "Dockerfile"
+	if s.Build != nil {
+		if s.Build.Context == "" && s.Build.Dockerfile != "" {
+			s.Build.Context = "."
+		}
+		if s.Build.Context != "" && s.Build.Dockerfile == "" {
+			s.Build.Dockerfile = "Dockerfile"
+		}
 	}
 	if s.Caddy != nil && s.Caddy.HTTPSRedirect == nil {
 		value := true

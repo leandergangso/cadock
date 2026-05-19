@@ -228,11 +228,13 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 		args = append(args, "--label", key+"="+value)
 	}
 	for _, volume := range spec.Volumes {
-		if volume.Name != "" {
-			args = append(args, "--volume", volume.Name+":"+volume.Target)
-		} else {
-			args = append(args, "--volume", volume.Target)
+		if volume == nil {
+			continue
 		}
+		if volume.Name == "" {
+			return fmt.Errorf("volume name is required for container %q", spec.Name)
+		}
+		args = append(args, "--volume", volume.Name+":"+volume.Target)
 	}
 	for _, entry := range spec.Entrypoint {
 		args = append(args, "--entrypoint", entry)
@@ -265,8 +267,20 @@ func (d Docker) Remove(ctx context.Context, name string) error {
 }
 
 func (d Docker) RemoveWithVolumes(ctx context.Context, name string) error {
-	script := "docker rm -fv " + shellQuote(name) + " >/dev/null 2>&1 || true"
-	_, err := d.runner.Run(ctx, "docker remove", script)
+	volumes, err := d.MountedVolumes(ctx, name)
+	if err != nil {
+		return err
+	}
+	if err := d.Remove(ctx, name); err != nil {
+		return err
+	}
+	if len(volumes) == 0 {
+		return nil
+	}
+
+	args := append([]string{"docker", "volume", "rm", "-f"}, volumes...)
+	script := appendShellArgs(args) + " >/dev/null 2>&1 || true"
+	_, err = d.runner.Run(ctx, "docker remove volumes", script)
 	return err
 }
 
@@ -311,6 +325,27 @@ docker ps -a \
 `, shellQuote(project), shellQuote(service), shellQuote(server), keep)
 	_, err := d.runner.Run(ctx, "docker prune service containers", script)
 	return err
+}
+
+func (d Docker) MountedVolumes(ctx context.Context, name string) ([]string, error) {
+	script := fmt.Sprintf("docker inspect %s --format '{{json .Mounts}}'", shellQuote(name))
+	res, err := d.runner.Run(ctx, "docker inspect mounted volumes", script)
+	if err != nil {
+		return nil, err
+	}
+
+	var mounts []inspectMount
+	if err := json.Unmarshal([]byte(strings.TrimSpace(res.Stdout)), &mounts); err != nil {
+		return nil, err
+	}
+
+	volumes := make([]string, 0, len(mounts))
+	for _, mount := range mounts {
+		if mount.Type == "volume" && mount.Name != "" {
+			volumes = append(volumes, mount.Name)
+		}
+	}
+	return volumes, nil
 }
 
 func (d Docker) WaitOnHealthy(ctx context.Context, endpoint string) (run.Result, error) {
@@ -470,6 +505,11 @@ type inspectState struct {
 
 type inspectNetworkSettings struct {
 	Ports map[string][]inspectPortBinding
+}
+
+type inspectMount struct {
+	Type string
+	Name string
 }
 
 type inspectPortBinding struct {

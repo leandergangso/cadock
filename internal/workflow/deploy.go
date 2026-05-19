@@ -96,11 +96,16 @@ func (w workflow) RunDeploy(ctx context.Context, configPath string, serviceName 
 		if !strings.Contains(service.Image, configFile.Registry.Server) {
 			step.Warn("image %q uses registry %q for this deploy", service.Image, configFile.Registry.Server)
 		}
+		build := docker.BuildSpec{}
+		if service.Build != nil {
+			build.ContextDir = service.Build.Context
+			build.Dockerfile = service.Build.Dockerfile
+		}
 		if err := localDocker.Build(ctx, docker.BuildSpec{
 			Image:      fullImage,
 			Tag:        tag,
-			ContextDir: service.Build.Context,
-			Dockerfile: service.Build.Dockerfile,
+			ContextDir: build.ContextDir,
+			Dockerfile: build.Dockerfile,
 		}); err != nil {
 			return err
 		}
@@ -200,6 +205,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, config
 	if err != nil {
 		return err
 	}
+	volumes := config.ResolveVolumes(configFile.Name, "accessory", name, accessory.Volumes)
 
 	containerName := fmt.Sprintf("cadock-%s-%s-%s", configFile.Name, name, serverName)
 	if err := sshDocker.Create(ctx, docker.ContainerSpec{
@@ -210,7 +216,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, config
 		Entrypoint: accessory.Entrypoint,
 		Command:    accessory.Command,
 		Env:        env,
-		Volumes:    accessory.Volumes,
+		Volumes:    volumes,
 		Labels: map[string]string{
 			"cadock.managed":    "true",
 			"cadock.project":    configFile.Name,
@@ -260,6 +266,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, configFi
 	if err != nil {
 		return err
 	}
+	volumes := config.ResolveVolumes(configFile.Name, "service", name, service.Volumes)
 
 	containerName := fmt.Sprintf("cadock-%s-%s-%s-%d", configFile.Name, name, generation, time.Now().Unix())
 	port := 0
@@ -275,7 +282,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, configFi
 		Entrypoint: service.Entrypoint,
 		Command:    service.Command,
 		Env:        env,
-		Volumes:    service.Volumes,
+		Volumes:    volumes,
 		Labels: map[string]string{
 			"cadock.managed":    "true",
 			"cadock.project":    configFile.Name,
