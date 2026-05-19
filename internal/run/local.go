@@ -6,28 +6,28 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"sync"
 )
 
-func NewLocal(defaultOutput OutputFn) local {
-	return local{
-		defaultOutput: defaultOutput,
-	}
+func NewLocal() *local {
+	return &local{}
 }
 
 type local struct {
-	defaultOutput OutputFn
+	mu     sync.RWMutex
+	output OutputFn
 }
 
-func (l local) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
+func (l *local) SetOutput(output OutputFn) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.output = output
+}
+
+func (l *local) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
 	var result Result
 
 	cmdCtx := newContext(opts...)
-	if cmdCtx.Stdout == nil && l.defaultOutput != nil {
-		cmdCtx.Stdout = l.defaultOutput
-	}
-	if cmdCtx.Stderr == nil && l.defaultOutput != nil {
-		cmdCtx.Stderr = l.defaultOutput
-	}
 
 	if cmdCtx.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -44,8 +44,12 @@ func (l local) Run(ctx context.Context, label string, script string, opts ...Opt
 	cmd := exec.CommandContext(ctx, "bash", "-s")
 	cmd.Stdin = strings.NewReader(script)
 
-	stdout := newStreamWriter(cmdCtx.Stdout)
-	stderr := newStreamWriter(cmdCtx.Stderr)
+	l.mu.RLock()
+	output := l.output
+	l.mu.RUnlock()
+
+	stdout := newStreamWriter(output)
+	stderr := newStreamWriter(output)
 
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr

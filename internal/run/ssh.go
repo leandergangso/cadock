@@ -9,14 +9,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 )
 
-func NewSSH(host, user string, port int, defaultOutput OutputFn) ssh {
-	return ssh{
-		Host:          host,
-		User:          user,
-		Port:          port,
-		defaultOutput: defaultOutput,
+func NewSSH(host, user string, port int) *ssh {
+	return &ssh{
+		Host: host,
+		User: user,
+		Port: port,
 	}
 }
 
@@ -29,10 +29,17 @@ type ssh struct {
 	ControlPersist      string
 	ControlDir          string
 
-	defaultOutput OutputFn
+	mu     sync.RWMutex
+	output OutputFn
 }
 
-func (ssh ssh) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
+func (ssh *ssh) SetOutput(output OutputFn) {
+	ssh.mu.Lock()
+	defer ssh.mu.Unlock()
+	ssh.output = output
+}
+
+func (ssh *ssh) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
 	var result Result
 
 	host, err := ssh.target()
@@ -41,12 +48,6 @@ func (ssh ssh) Run(ctx context.Context, label string, script string, opts ...Opt
 	}
 
 	cmdCtx := newContext(opts...)
-	if cmdCtx.Stdout == nil && ssh.defaultOutput != nil {
-		cmdCtx.Stdout = ssh.defaultOutput
-	}
-	if cmdCtx.Stderr == nil && ssh.defaultOutput != nil {
-		cmdCtx.Stderr = ssh.defaultOutput
-	}
 
 	if cmdCtx.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -70,8 +71,12 @@ func (ssh ssh) Run(ctx context.Context, label string, script string, opts ...Opt
 	cmd := exec.CommandContext(ctx, "ssh", args...)
 	cmd.Stdin = strings.NewReader(script)
 
-	stdout := newStreamWriter(cmdCtx.Stdout)
-	stderr := newStreamWriter(cmdCtx.Stderr)
+	ssh.mu.RLock()
+	output := ssh.output
+	ssh.mu.RUnlock()
+
+	stdout := newStreamWriter(output)
+	stderr := newStreamWriter(output)
 
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr

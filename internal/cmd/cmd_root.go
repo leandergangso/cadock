@@ -8,7 +8,6 @@ import (
 
 type globalFlags struct {
 	ConfigPath string
-	Verbose    bool
 	NoColor    bool
 }
 
@@ -23,7 +22,6 @@ func NewRootCmd() *cobra.Command {
 	}
 
 	root.PersistentFlags().StringVarP(&flags.ConfigPath, "config", "c", "deploy.yaml", "path to config file")
-	root.PersistentFlags().BoolVarP(&flags.Verbose, "verbose", "v", false, "show detailed logging")
 	root.PersistentFlags().BoolVar(&flags.NoColor, "no-color", false, "disable colored output")
 
 	addGroupCommand(root, "Commands:",
