@@ -24,14 +24,14 @@ func Get(configFile string, key string) (string, error) {
 	}
 	value, ok := values[key]
 	if ok {
-		if value == "" {
+		if strings.TrimSpace(value) == "" {
 			return "", fmt.Errorf("secret %q is empty", key)
 		}
 		return value, nil
 	}
 	value, ok = os.LookupEnv(key)
 	if ok {
-		if value == "" {
+		if strings.TrimSpace(value) == "" {
 			return "", fmt.Errorf("secret %q is empty", key)
 		}
 		return value, nil

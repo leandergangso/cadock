@@ -18,13 +18,9 @@ type Reporter struct {
 	Theme       Theme
 }
 
-func NewReporter(out io.Writer) *Reporter {
-	if out == nil {
-		out = os.Stderr
-	}
-
+func NewReporter() *Reporter {
 	reporter := &Reporter{
-		out:   out,
+		out:   os.Stderr,
 		Theme: NewTheme(),
 	}
 	return reporter
@@ -85,6 +81,14 @@ func (r *Reporter) Failed(err error) error {
 		err = step.failed(err)
 	}
 	return err
+}
+
+func (r *Reporter) clearCurrentStep(step *Step) {
+	r.mu.Lock()
+	if r.currentStep == step {
+		r.currentStep = nil
+	}
+	r.mu.Unlock()
 }
 
 type Step struct {
@@ -162,21 +166,6 @@ func (s *Step) stop() {
 	s.mu.Unlock()
 }
 
-func (r *Reporter) clearCurrentStep(step *Step) {
-	r.mu.Lock()
-	if r.currentStep == step {
-		r.currentStep = nil
-	}
-	r.mu.Unlock()
-}
-
-func formatDuration(duration time.Duration) string {
-	if duration < 0 {
-		duration = 0
-	}
-	return fmt.Sprintf("%.1fs", duration.Seconds())
-}
-
 type ReporterError struct {
 	Err  error
 	Code int
@@ -198,4 +187,11 @@ func (e *ReporterError) ExitCode() int {
 		return 1
 	}
 	return e.Code
+}
+
+func formatDuration(duration time.Duration) string {
+	if duration < 0 {
+		duration = 0
+	}
+	return fmt.Sprintf("%.1fs", duration.Seconds())
 }

@@ -2,45 +2,16 @@ package run
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"strings"
-	"time"
 )
 
 type Runner interface {
-	Run(ctx context.Context, label string, script string, opts ...Option) (Result, error)
+	Run(ctx context.Context, label string, script string) (Result, error)
+	RunSilent(ctx context.Context, label string, script string) (Result, error)
 }
 
 type OutputFn func(line string)
-type Option func(*commandCtx)
-
-type commandCtx struct {
-	Timeout   time.Duration
-	Output    OutputFn
-	hasOutput bool
-}
-
-func newContext(opts ...Option) commandCtx {
-	var ctx commandCtx
-	for _, opt := range opts {
-		opt(&ctx)
-	}
-	return ctx
-}
-
-func WithTimeout(timeout time.Duration) Option {
-	return func(ctx *commandCtx) {
-		ctx.Timeout = timeout
-	}
-}
-
-func WithOutput(output OutputFn) Option {
-	return func(ctx *commandCtx) {
-		ctx.Output = output
-		ctx.hasOutput = true
-	}
-}
 
 func normalizeScript(script string) (string, error) {
 	script = strings.TrimSpace(script)
@@ -57,13 +28,25 @@ func ShellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
-func PipePayload(payload []byte, command string) string {
-	encoded := base64.StdEncoding.EncodeToString(payload)
-	return fmt.Sprintf(`body="$(
-base64 -d <<'CADOCK_PAYLOAD'
-%s
-CADOCK_PAYLOAD
-)"
-%s
-`, encoded, command)
+func runScript(ctx context.Context, label string, target string, program string, args []string, script string, output OutputFn) (Result, error) {
+	var result Result
+
+	script, err := normalizeScript(script)
+	if err != nil {
+		return result, err
+	}
+
+	proc, err := StartCommand(ctx, CommandSpec{
+		Program: program,
+		Args:    args,
+		Stdin:   strings.NewReader(script),
+		Output:  output,
+		Label:   label,
+		Target:  target,
+	})
+	if err != nil {
+		return result, err
+	}
+
+	return proc.Wait()
 }

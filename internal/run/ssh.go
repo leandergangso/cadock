@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 )
 
 func NewSSH(host, user string, port int, output OutputFn) *SSH {
@@ -42,53 +41,28 @@ type SSH struct {
 	output OutputFn
 }
 
-func (ssh *SSH) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
-	var result Result
+func (ssh *SSH) Run(ctx context.Context, label string, script string) (Result, error) {
+	return ssh.run(ctx, label, script, ssh.output)
+}
 
+func (ssh *SSH) RunSilent(ctx context.Context, label string, script string) (Result, error) {
+	return ssh.run(ctx, label, script, nil)
+}
+
+func (ssh *SSH) run(ctx context.Context, label string, script string, output OutputFn) (Result, error) {
 	host, err := ssh.target()
 	if err != nil {
-		return result, err
-	}
-
-	cmdCtx := newContext(opts...)
-
-	if cmdCtx.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, cmdCtx.Timeout)
-		defer cancel()
-	}
-
-	output := ssh.output
-	if cmdCtx.hasOutput {
-		output = cmdCtx.Output
-	}
-
-	script, err = normalizeScript(script)
-	if err != nil {
-		return result, err
+		return Result{}, err
 	}
 
 	args, err := ssh.args(host)
 	if err != nil {
-		return result, err
+		return Result{}, err
 	}
 
 	args = append(args, "bash", "-s")
 
-	proc, err := StartCommand(ctx, CommandSpec{
-		Program: "ssh",
-		Args:    args,
-		Stdin:   strings.NewReader(script),
-		Output:  output,
-		Label:   label,
-		Target:  host,
-	})
-	if err != nil {
-		return result, err
-	}
-
-	result, err = proc.Wait()
-	return result, err
+	return runScript(ctx, label, host, "ssh", args, script, output)
 }
 
 func (ssh SSH) args(host string) ([]string, error) {

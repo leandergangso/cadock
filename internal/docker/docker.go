@@ -80,8 +80,10 @@ func (d Docker) Pull(ctx context.Context, image string) error {
 }
 
 func (d Docker) Login(ctx context.Context, server string, username string, password string) error {
-	script := fmt.Sprintf("docker login %s -u %s --password-stdin", run.ShellQuote(server), run.ShellQuote(username))
-	script = run.PipePayload([]byte(password+"\n"), script)
+	if strings.TrimSpace(password) == "" {
+		return fmt.Errorf("registry password is empty")
+	}
+	script := fmt.Sprintf("printf '%%s' %s | docker login %s -u %s --password-stdin", run.ShellQuote(password), run.ShellQuote(server), run.ShellQuote(username))
 	_, err := d.runner.Run(ctx, "docker login", script)
 	return err
 }
