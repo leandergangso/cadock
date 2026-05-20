@@ -15,10 +15,10 @@ type Caddy struct {
 const adminURL = "http://127.0.0.1:2019"
 
 type RouteSpec struct {
-	RouteID  string
-	ProxyID  string
-	Domains  []string
-	Upstream string
+	RouteID   string
+	ProxyID   string
+	Domains   []string
+	Upstreams []string
 }
 
 func New(runner run.Runner) Caddy {
@@ -46,14 +46,59 @@ fi
 }
 
 func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream string) error {
-	body, err := json.Marshal([]map[string]string{{"dial": upstream}})
+	return c.PatchUpstreams(ctx, proxyID, []string{upstream})
+}
+
+func (c Caddy) PatchUpstreams(ctx context.Context, proxyID string, upstreams []string) error {
+	body := make([]map[string]string, 0, len(upstreams))
+	for _, upstream := range upstreams {
+		body = append(body, map[string]string{"dial": upstream})
+	}
+	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
 	url := adminURL + "/id/" + proxyID + "/upstreams"
 	script := fmt.Sprintf("curl -fsS -X PATCH %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(url))
-	script = run.PipePayload(body, script)
+	script = run.PipePayload(data, script)
 	_, err = c.runner.Run(ctx, "caddy patch upstream", script)
+	return err
+}
+
+func (c Caddy) ConfigureOnDemandTLS(ctx context.Context, ask string) error {
+	policies := []map[string]any{{}}
+	automation := map[string]any{
+		"policies": policies,
+	}
+	if ask != "" {
+		automation["on_demand"] = map[string]string{
+			"ask": ask,
+		}
+		automation["policies"] = []map[string]any{
+			{"on_demand": true},
+			{},
+		}
+	}
+	body, err := json.Marshal(map[string]any{
+		"automation": automation,
+	})
+	if err != nil {
+		return err
+	}
+	script := fmt.Sprintf("curl -fsS -X PUT %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(adminURL+"/config/apps/tls"))
+	script = run.PipePayload(body, script)
+	_, err = c.runner.Run(ctx, "caddy configure on-demand tls", script)
+	return err
+}
+
+func (c Caddy) ConfigureHTTPSRedirect(ctx context.Context, enabled bool) error {
+	body := []byte(`{}`)
+	if !enabled {
+		body = []byte(`{"disable_redirects":true}`)
+	}
+	script := fmt.Sprintf("curl -fsS -X PUT %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(adminURL+"/config/apps/http/servers/srv0/automatic_https"))
+	script = run.PipePayload(body, script)
+	_, err := c.runner.Run(ctx, "caddy configure https redirect", script)
 	return err
 }
 
@@ -65,6 +110,10 @@ func (c Caddy) DeleteRoute(ctx context.Context, routeID string) error {
 }
 
 func (c Caddy) routeJSON(spec RouteSpec) map[string]any {
+	upstreams := spec.Upstreams
+	if len(upstreams) == 0 {
+		upstreams = []string{"127.0.0.1:1"}
+	}
 	return map[string]any{
 		"@id": spec.RouteID,
 		"match": []map[string]any{
@@ -72,12 +121,18 @@ func (c Caddy) routeJSON(spec RouteSpec) map[string]any {
 		},
 		"handle": []map[string]any{
 			{
-				"@id":     spec.ProxyID,
-				"handler": "reverse_proxy",
-				"upstreams": []map[string]string{
-					{"dial": spec.Upstream},
-				},
+				"@id":       spec.ProxyID,
+				"handler":   "reverse_proxy",
+				"upstreams": upstreamsJSON(upstreams),
 			},
 		},
 	}
+}
+
+func upstreamsJSON(upstreams []string) []map[string]string {
+	body := make([]map[string]string, 0, len(upstreams))
+	for _, upstream := range upstreams {
+		body = append(body, map[string]string{"dial": upstream})
+	}
+	return body
 }

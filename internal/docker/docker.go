@@ -30,12 +30,10 @@ type ContainerSpec struct {
 	Image      string
 	Network    string
 	Port       int
-	HostPort   int
 	Ports      []string
 	Entrypoint []string
 	Command    []string
 	Env        map[string]string
-	EnvFiles   []string
 	Volumes    []*config.Volume
 }
 
@@ -44,7 +42,6 @@ type ContainerInfo struct {
 	Name      string
 	Image     string
 	State     string
-	Status    string
 	HostPorts []string
 }
 
@@ -126,19 +123,11 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 	}
 	if spec.Port > 0 {
 		mapping := fmt.Sprintf("127.0.0.1::%d", spec.Port)
-		if spec.HostPort > 0 {
-			mapping = fmt.Sprintf("127.0.0.1:%d:%d", spec.HostPort, spec.Port)
-		}
 		args = append(args, "-p", mapping)
 	}
 	for _, mapping := range spec.Ports {
 		if mapping != "" {
 			args = append(args, "-p", mapping)
-		}
-	}
-	for _, envFile := range spec.EnvFiles {
-		if envFile != "" {
-			args = append(args, "--env-file", envFile)
 		}
 	}
 
@@ -224,10 +213,6 @@ docker inspect --format '{{json .}}' $ids
 		containers = append(containers, raw.containerInfo())
 	}
 	return containers, nil
-}
-
-func (d Docker) WaitOnHealthy(ctx context.Context, endpoint string) (run.Result, error) {
-	return d.WaitOnHTTP(ctx, endpoint, time.Second, time.Second*5, 60)
 }
 
 func (d Docker) WaitOnHTTP(ctx context.Context, endpoint string, interval time.Duration, timeout time.Duration, attempts int) (run.Result, error) {
@@ -321,7 +306,6 @@ func (c inspectContainer) containerInfo() ContainerInfo {
 		Name:      name,
 		Image:     c.Config.Image,
 		State:     c.State.Status,
-		Status:    c.State.Status,
 		HostPorts: hostPorts,
 	}
 }

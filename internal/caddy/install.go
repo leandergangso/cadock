@@ -52,6 +52,30 @@ if ! $SUDO systemctl restart caddy-api; then
 fi
 
 curl -fsS http://127.0.0.1:2019/config/ >/dev/null
+
+if ! curl -fsS http://127.0.0.1:2019/config/apps/http/servers/srv0 >/dev/null 2>&1; then
+	cat <<'JSON' | curl -fsS -X POST http://127.0.0.1:2019/load -H 'Content-Type: application/json' --data-binary @-
+{
+  "apps": {
+    "http": {
+      "servers": {
+        "srv0": {
+          "listen": [":80", ":443"],
+          "routes": [],
+          "tls_connection_policies": [{}],
+          "automatic_https": {}
+        }
+      }
+    },
+    "tls": {
+      "automation": {
+        "policies": [{}]
+      }
+    }
+  }
+}
+JSON
+fi
 `
 
 	_, err := c.runner.Run(ctx, "caddy ensure installed", script)

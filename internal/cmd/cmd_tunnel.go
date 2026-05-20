@@ -110,10 +110,10 @@ fi
 			proxyID := caddy.ProxyID("tunnel", routeName)
 
 			if err := sshCaddy.EnsureRoute(cmd.Context(), caddy.RouteSpec{
-				RouteID:  routeID,
-				ProxyID:  proxyID,
-				Domains:  normalizedDomains,
-				Upstream: remoteTarget,
+				RouteID:   routeID,
+				ProxyID:   proxyID,
+				Domains:   normalizedDomains,
+				Upstreams: []string{remoteTarget},
 			}); err != nil {
 				return err
 			}

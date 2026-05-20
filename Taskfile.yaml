@@ -12,11 +12,6 @@ tasks:
     cmds:
       - CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o=./bin/cadock ./cmd/cli
 
-  release:snapshot:
-    desc: Build a local release snapshot
-    cmds:
-      - goreleaser release --snapshot --clean
-
   incus:start:
     desc: Launch a bare Incus VM
     cmds:
@@ -26,11 +21,6 @@ tasks:
     desc: Stop all Cadock Incus VMs
     cmds:
       - bash hacks/incus.sh stop
-
-  test:
-    desc: Run tests
-    cmds:
-      - go test ./...
 
   check:
     desc: Check for any issues and apply fixes

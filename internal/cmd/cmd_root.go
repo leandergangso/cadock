@@ -32,11 +32,11 @@ func NewRootCmd() *cobra.Command {
 		newDeployCmd(flags),
 		newLogsCmd(flags),
 	)
-	gropuID := addGroupCommand(root, "Utilities:",
+	groupID := addGroupCommand(root, "Utilities:",
 		newTunnelCmd(flags),
 	)
-	root.SetHelpCommandGroupID(gropuID)
-	root.SetCompletionCommandGroupID(gropuID)
+	root.SetHelpCommandGroupID(groupID)
+	root.SetCompletionCommandGroupID(groupID)
 
 	root.SetUsageTemplate(defaultUsageTemplate())
 

@@ -7,6 +7,7 @@ VM="${VM:-cadock-vm-$(date +%s)}"
 CPU="${CPU:-2}"
 MEMORY="${MEMORY:-4GiB}"
 DISK="${DISK:-40GiB}"
+SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"
 
 fail() {
 	echo "error: $*" >&2
@@ -22,13 +23,14 @@ vm_ip() {
 }
 
 launch() {
-	if [[ ! -f ~/.ssh/id_ed25519.pub ]]; then
-		ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 >/dev/null
+	if [[ ! -f "$SSH_KEY.pub" ]]; then
+		ssh-keygen -t ed25519 -N "" -f "$SSH_KEY" >/dev/null
 	fi
 
 	local pubkey cloud ip
-	pubkey="$(cat ~/.ssh/id_ed25519.pub)"
+	pubkey="$(cat "$SSH_KEY.pub")"
 	cloud="$(mktemp)"
+	trap 'rm -f "$cloud"' EXIT
 
 	cat >"$cloud" <<EOF
 #cloud-config
@@ -67,6 +69,7 @@ EOF
 		-c cloud-init.user-data="$(cat "$cloud")"
 
 	rm -f "$cloud"
+	trap - EXIT
 
 	echo "Waiting for VM..."
 	for _ in $(seq 1 90); do
@@ -80,12 +83,13 @@ EOF
 	for _ in $(seq 1 90); do
 		ip="$(vm_ip)"
 		if [[ -n "$ip" ]] && ssh \
+			-i "$SSH_KEY" \
 			-o BatchMode=yes \
 			-o ConnectTimeout=5 \
 			-o StrictHostKeyChecking=no \
 			-o UserKnownHostsFile=/dev/null \
 			root@"$ip" true >/dev/null 2>&1; then
-			printf '\nVM: %s\nIP: %s\nSSH: ssh root@%s\n' "$VM" "$ip" "$ip"
+			printf '\nVM: %s\nIP: %s\nSSH: ssh -i %q root@%s\n' "$VM" "$ip" "$SSH_KEY" "$ip"
 			return
 		fi
 		sleep 2
@@ -95,11 +99,11 @@ EOF
 }
 
 stop_vms() {
-	incus list -c n --format csv | grep '^cadock-vm-' | xargs -r -n1 incus stop --force
+	incus list -c n --format csv | sed -n '/^cadock-vm-/p' | xargs -r -n1 incus stop --force
 }
 
 prune_vms() {
-	incus list -c n --format csv | grep '^cadock-vm-' | xargs -r -n1 incus delete --force
+	incus list -c n --format csv | sed -n '/^cadock-vm-/p' | xargs -r -n1 incus delete --force
 }
 
 main() {

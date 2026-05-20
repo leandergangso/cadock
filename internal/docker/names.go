@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"fmt"
 	"path"
 	"strings"
 
@@ -16,8 +17,8 @@ func FullImage(server string, image string, tag string) string {
 	return full + ":" + tag
 }
 
-func ServiceContainerName(project string, service string, server string, generation string) string {
-	return strings.Join([]string{"cadock", project, service, server, generation}, "-")
+func ServiceContainerName(project string, service string, server string, generation string, replica int) string {
+	return strings.Join([]string{"cadock", project, service, server, generation, fmt.Sprintf("%d", replica)}, "-")
 }
 
 func ServiceContainerPrefix(project string, service string, server string) string {

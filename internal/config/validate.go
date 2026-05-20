@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"time"
 )
 
 func (f File) Validate() error {
@@ -29,6 +30,11 @@ func (f File) Validate() error {
 		errs = append(errs, errors.New("services is required"))
 	}
 
+	httpsRedirectByServer := map[string]bool{}
+	httpsRedirectSeen := map[string]string{}
+	onDemandAskByServer := map[string]string{}
+	onDemandAskSeen := map[string]string{}
+
 	for serverName, server := range f.Servers {
 		if server == nil {
 			errs = append(errs, fmt.Errorf("servers.%s is required", serverName))
@@ -46,6 +52,9 @@ func (f File) Validate() error {
 		}
 		if service.Image == "" {
 			errs = append(errs, fmt.Errorf("services.%s.image is required", serviceName))
+		}
+		if service.Replicas < 1 {
+			errs = append(errs, fmt.Errorf("services.%s.replicas must be at least 1", serviceName))
 		}
 		if len(service.Entrypoint) > 1 {
 			errs = append(errs, fmt.Errorf("services.%s.entrypoint must contain at most one value", serviceName))
@@ -70,12 +79,42 @@ func (f File) Validate() error {
 			if service.Caddy.UpstreamPort <= 0 {
 				errs = append(errs, fmt.Errorf("services.%s.caddy.upstream_port is required when caddy is configured", serviceName))
 			}
+			if service.Caddy.OnDemandTLS != nil && strings.TrimSpace(service.Caddy.OnDemandTLS.Ask) == "" {
+				errs = append(errs, fmt.Errorf("services.%s.caddy.on_demand_tls.ask is required when on_demand_tls is configured", serviceName))
+			}
 			if service.Caddy.Healthcheck != nil {
 				path := strings.TrimSpace(service.Caddy.Healthcheck.Path)
 				if path == "" {
 					errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.path is required when healthcheck is configured", serviceName))
 				} else if !strings.HasPrefix(path, "/") {
 					errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.path must start with /", serviceName))
+				}
+				if _, err := time.ParseDuration(service.Caddy.Healthcheck.Interval); err != nil {
+					errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.interval is invalid: %w", serviceName, err))
+				}
+				if _, err := time.ParseDuration(service.Caddy.Healthcheck.Timeout); err != nil {
+					errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.timeout is invalid: %w", serviceName, err))
+				}
+			}
+			for _, serverName := range service.Servers {
+				redirect := true
+				if service.Caddy.HTTPSRedirect != nil {
+					redirect = *service.Caddy.HTTPSRedirect
+				}
+				if current, ok := httpsRedirectByServer[serverName]; ok && current != redirect {
+					errs = append(errs, fmt.Errorf("services.%s.caddy.https_redirect conflicts with services.%s on server %q", serviceName, httpsRedirectSeen[serverName], serverName))
+				} else {
+					httpsRedirectByServer[serverName] = redirect
+					httpsRedirectSeen[serverName] = serviceName
+				}
+				if service.Caddy.OnDemandTLS != nil {
+					ask := strings.TrimSpace(service.Caddy.OnDemandTLS.Ask)
+					if current, ok := onDemandAskByServer[serverName]; ok && current != ask {
+						errs = append(errs, fmt.Errorf("services.%s.caddy.on_demand_tls.ask conflicts with services.%s on server %q", serviceName, onDemandAskSeen[serverName], serverName))
+					} else {
+						onDemandAskByServer[serverName] = ask
+						onDemandAskSeen[serverName] = serviceName
+					}
 				}
 			}
 		}
