@@ -37,7 +37,7 @@ func (r *Reporter) Output() run.OutputFn {
 			r.currentStep.Output(line)
 			return
 		}
-		fmt.Fprintf(r.out, "%s %s\n", r.Theme.Muted.Render(iconLog), r.Theme.Default.Render(line))
+		fmt.Fprintf(r.out, "%s %s\n", r.Theme.Muted.Render(iconLog), r.Theme.Muted.Render(line))
 	}
 }
 
@@ -64,36 +64,20 @@ func (r *Reporter) Step(format string, args ...any) *Step {
 		started:  time.Now(),
 	}
 	r.currentStep = step
-	fmt.Fprintf(r.out, "%s %s\n", r.Theme.Pending.Render(iconPending), name)
+	fmt.Fprintln(r.out, r.Theme.Pending.Render(fmt.Sprintf("%s %s", iconPending, name)))
 	return step
 }
 
 func (r *Reporter) Start(format string, args ...any) {
 	r.completeCurrent()
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.Theme.Default.
-		MarginTop(1).
-		Underline(true).
-		Render(msg),
-	)
-}
-
-func (r *Reporter) Section(format string, args ...any) {
-	r.completeCurrent()
-	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.Theme.Pending.
-		PaddingTop(1).
-		Render(msg),
-	)
+	fmt.Fprintln(r.out, r.Theme.Pending.Render(fmt.Sprintf("%s %s", iconPending, msg)))
 }
 
 func (r *Reporter) Success(format string, args ...any) {
 	r.completeCurrent()
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.Theme.Success.
-		PaddingTop(1).
-		Render(fmt.Sprintf("%s %s", iconSuccess, msg)),
-	)
+	fmt.Fprintln(r.out, r.Theme.Success.Render(fmt.Sprintf("%s %s", iconSuccess, msg)))
 }
 
 func (r *Reporter) Failed(err error) error {

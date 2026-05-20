@@ -145,20 +145,50 @@ create_disk() {
 		"$DISK_SIZE" || fail "could not create VM disk"
 }
 
-ssh_base() {
-	ssh \
-		-i "$SSH_KEY" \
-		-o BatchMode=yes \
-		-o ConnectTimeout=2 \
-		-o StrictHostKeyChecking=no \
-		-o UserKnownHostsFile=/dev/null \
-		-p "$SSH_PORT" \
-		"$@"
+known_host_target() {
+	printf '[127.0.0.1]:%s\n' "$SSH_PORT"
+}
+
+reset_known_host() {
+	require ssh-keygen
+
+	mkdir -p "$HOME/.ssh"
+	touch "$HOME/.ssh/known_hosts"
+
+	ssh-keygen -R "$(known_host_target)" >/dev/null 2>&1
+}
+
+register_known_host() {
+	require ssh-keyscan
+
+	mkdir -p "$HOME/.ssh"
+	touch "$HOME/.ssh/known_hosts"
+
+	info "Registering SSH host key..."
+
+	for i in $(seq 1 60); do
+		KEYS="$(ssh-keyscan -p "$SSH_PORT" -H 127.0.0.1 2>/dev/null)"
+
+		if [ -n "$KEYS" ]; then
+			printf '%s\n' "$KEYS" >> "$HOME/.ssh/known_hosts"
+			return
+		fi
+
+		sleep 1
+	done
+
+	fail "could not scan SSH host key"
 }
 
 ssh_check_user() {
 	SSH_USER="$1"
-	ssh_base "$SSH_USER@127.0.0.1" true >/dev/null 2>&1
+
+	ssh \
+		-i "$SSH_KEY" \
+		-o BatchMode=yes \
+		-o ConnectTimeout=2 \
+		-p "$SSH_PORT" \
+		"$SSH_USER@127.0.0.1" true >/dev/null 2>&1
 }
 
 detect_ssh_user() {
@@ -206,7 +236,12 @@ stop_vm() {
 	SSH_USER="$(detect_ssh_user)"
 
 	if [ -n "$SSH_USER" ]; then
-		ssh_base "$SSH_USER@127.0.0.1" "poweroff" >/dev/null 2>&1
+		ssh \
+			-i "$SSH_KEY" \
+			-o BatchMode=yes \
+			-o ConnectTimeout=2 \
+			-p "$SSH_PORT" \
+			"$SSH_USER@127.0.0.1" "poweroff" >/dev/null 2>&1
 	fi
 
 	for i in $(seq 1 30); do
@@ -236,6 +271,7 @@ start_vm() {
 	require curl
 	require ssh
 	require ssh-keygen
+	require ssh-keyscan
 
 	if is_running; then
 		info "Existing VM is running. Stopping it first..."
@@ -250,6 +286,7 @@ start_vm() {
 	download_image
 	make_seed
 	create_disk
+	reset_known_host
 
 	rm -f "$SERIAL_LOG"
 
@@ -273,13 +310,15 @@ start_vm() {
 		-daemonize \
 		-pidfile "$PIDFILE" || fail "could not start VM"
 
+	register_known_host
+
 	SSH_USER="$(wait_for_ssh)"
 
 	echo
 	echo "VM ready."
 	echo
 	echo "SSH:"
-	echo "  ssh -i $SSH_KEY -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p $SSH_PORT $SSH_USER@127.0.0.1"
+	echo "  ssh -i $SSH_KEY -p $SSH_PORT $SSH_USER@127.0.0.1"
 	echo
 	echo "Deploy env:"
 	echo "  VPS_HOST=127.0.0.1"
@@ -291,8 +330,62 @@ start_vm() {
 clean_all() {
 	stop_vm
 	rm -rf "$BASE_DIR"
+	reset_known_host
 	echo "Cleaned all data:"
 	echo "  $BASE_DIR"
+}
+
+list_status() {
+	echo "Local Debian VPS status"
+	echo
+
+	if is_running; then
+		PID="$(cat "$PIDFILE")"
+		echo "Status: running"
+		echo "PID:    $PID"
+	else
+		echo "Status: stopped"
+	fi
+
+	echo
+	echo "Config:"
+	echo "  VM:        $VM"
+	echo "  Debian:    $DEBIAN_VERSION"
+	echo "  CPU:       $CPU"
+	echo "  Memory:    ${MEMORY}M"
+	echo "  Disk size: $DISK_SIZE"
+	echo "  SSH port:  $SSH_PORT"
+	echo "  SSH key:   $SSH_KEY"
+
+	echo
+	echo "Paths:"
+	echo "  Base:      $BASE_DIR"
+	echo "  Image dir: $IMAGE_DIR"
+	echo "  Run dir:   $VM_DIR"
+	echo "  Disk:      $DISK"
+	echo "  Log:       $SERIAL_LOG"
+
+	echo
+	echo "Disk usage:"
+	if [ -d "$BASE_DIR" ]; then
+		du -sh "$BASE_DIR" 2>/dev/null
+	else
+		echo "  none"
+	fi
+
+	echo
+	echo "Known host:"
+	ssh-keygen -F "$(known_host_target)" 2>/dev/null || echo "  none"
+
+	if is_running; then
+		SSH_USER="$(detect_ssh_user)"
+
+		if [ -n "$SSH_USER" ]; then
+			echo
+			echo "SSH:"
+			echo "  ssh -i $SSH_KEY -p $SSH_PORT $SSH_USER@127.0.0.1"
+		fi
+	fi
 }
 
 menu() {
@@ -301,6 +394,7 @@ menu() {
 	echo "1) Start new VM"
 	echo "2) Stop VM"
 	echo "3) Clean all data"
+	echo "4) List/status"
 	echo
 	read -r -p "Choose: " choice
 
@@ -313,6 +407,9 @@ menu() {
 			;;
 		3)
 			clean_all
+			;;
+		4)
+			list_status
 			;;
 		*)
 			echo "Invalid choice"

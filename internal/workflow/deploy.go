@@ -26,8 +26,6 @@ type DeployOptions struct {
 }
 
 func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, opts DeployOptions) error {
-	w.reporter.Section("Pre deployment")
-
 	localRunner := run.NewLocal(w.reporter.Output())
 	localSys := system.New(localRunner)
 	localGit := git.New(localRunner)
@@ -113,7 +111,6 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		}
 	}
 
-	w.reporter.Section("Prepare servers")
 	for _, name := range sortedKeys(file.Servers) {
 		server := file.Servers[name]
 		step = w.reporter.Step("Verify server %q", name)
@@ -159,7 +156,6 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 	}
 
 	if len(file.Accessories) > 0 {
-		w.reporter.Section("Deploy accessories")
 		for _, name := range sortedKeys(file.Accessories) {
 			accessory := file.Accessories[name]
 			for _, serverName := range accessory.Servers {
@@ -174,7 +170,6 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		}
 	}
 
-	w.reporter.Section("Deploy services")
 	for _, name := range sortedKeys(file.Services) {
 		service := file.Services[name]
 		if serviceName != "" && serviceName != name {
