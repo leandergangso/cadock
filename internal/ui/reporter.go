@@ -44,7 +44,7 @@ func (r *Reporter) Close() {
 	step := r.currentStep
 	r.mu.Unlock()
 	if step != nil {
-		step.aborted()
+		step.complete()
 	}
 }
 
@@ -147,13 +147,6 @@ func (s *Step) failed(err error) error {
 		Err:  err,
 		Code: 1,
 	}
-}
-
-func (s *Step) aborted() {
-	s.stop()
-	duration := time.Since(s.started)
-	s.reporter.clearCurrentStep(s)
-	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Warning.Render(iconAborted), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
 }
 
 func (s *Step) stop() {

@@ -12,7 +12,6 @@ const (
 	iconSuccess = "✓"
 	iconWarning = "!"
 	iconFailure = "✗"
-	iconAborted = "◌"
 	iconLog     = "│"
 )
 

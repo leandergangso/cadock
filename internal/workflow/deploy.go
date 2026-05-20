@@ -47,8 +47,6 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 	}
 	if isDirty {
 		step.Warn("git worktree is dirty")
-	} else {
-		step.Info("git worktree is clean")
 	}
 
 	tag, err := localGit.ShortSHA(ctx)
@@ -82,10 +80,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		fullImage := docker.FullImage(file.Registry.Server, image, tag)
 		builtImages[name] = fullImage
 
-		step = w.reporter.Step("Build & push image for %q", name)
-		if !strings.Contains(service.Image, file.Registry.Server) {
-			step.Info("image %q uses registry %q for this deploy", service.Image, file.Registry.Server)
-		}
+		w.reporter.Step("Build & push image for %q", name)
 
 		build := docker.BuildSpec{
 			Image:      fullImage,
@@ -111,7 +106,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 
 	for _, name := range sortedKeys(file.Servers) {
 		server := file.Servers[name]
-		step = w.reporter.Step("Verify server %q", name)
+		w.reporter.Step("Verify server %q", name)
 		sshExec := run.NewSSH(server.Host, server.User, server.Port, w.reporter.Output())
 		sshDocker := docker.New(sshExec)
 		sshCaddy := caddy.New(sshExec)
@@ -144,7 +139,6 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		if err := sshCaddy.ConfigureOnDemandTLS(ctx, onDemandAsk); err != nil {
 			return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", name, err)
 		}
-		step.Info("server is deploy-ready")
 	}
 
 	if len(file.Accessories) > 0 {
@@ -220,6 +214,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 	for _, container := range containers {
 		if container.Name == containerName {
 			if container.State != "running" {
+				step = w.reporter.Step("Start accessory %q on %q", name, serverName)
 				if err := sshDocker.Start(ctx, container.Name); err != nil {
 					step.Warn("could not start existing container %q: %v", container.Name, err)
 					return err
@@ -231,11 +226,11 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 				}
 				w.cleanupDeployment(ctx, step, sshDocker, old.Name, old.Image)
 			}
-			step.Info("accessory unchanged")
 			return nil
 		}
 	}
 
+	w.reporter.Step("Prepare accessory %q on %q", name, serverName)
 	if err := sshDocker.Pull(ctx, accessory.Image); err != nil {
 		return err
 	}
@@ -243,10 +238,6 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 	networkName := fmt.Sprintf("cadock-%s", file.Name)
 	if err := sshDocker.EnsureNetwork(ctx, networkName); err != nil {
 		return err
-	}
-
-	if len(containers) > 0 {
-		step.Info("accessory changed, recreating")
 	}
 
 	if err := sshDocker.Create(ctx, docker.ContainerSpec{
@@ -261,6 +252,8 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 	}); err != nil {
 		return err
 	}
+
+	step = w.reporter.Step("Start accessory %q on %q", name, serverName)
 	if err := sshDocker.Start(ctx, containerName); err != nil {
 		w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
 		return err
@@ -290,7 +283,6 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 	if err := sshDocker.Login(ctx, file.Registry.Server, file.Registry.Username, password); err != nil {
 		return err
 	}
-	step.Info("registry login successful")
 
 	env, err := runtimeEnv(configPath, service.EnvFile, service.Env, service.Secrets)
 	if err != nil {
@@ -342,6 +334,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 
 		if container, ok := existing[containerName]; ok {
 			if container.State != "running" {
+				step = w.reporter.Step("Start service %q on %q", name, serverName)
 				if err := sshDocker.Start(ctx, container.Name); err != nil {
 					return err
 				}
@@ -356,6 +349,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 			continue
 		}
 
+		step = w.reporter.Step("Prepare service %q on %q", name, serverName)
 		if !pulled {
 			if err := sshDocker.Pull(ctx, image); err != nil {
 				return err
@@ -392,6 +386,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 			continue
 		}
 
+		step = w.reporter.Step("Wait for service %q on %q", name, serverName)
 		hostPort, err := sshDocker.ContainerHostPort(ctx, containerName, port)
 		if err != nil {
 			w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
@@ -416,7 +411,8 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 	}
 
 	if service.Caddy != nil {
-		if err := w.ensureServiceRoute(ctx, sshCaddy, file, name, service, upstreams, step); err != nil {
+		step = w.reporter.Step("Switch traffic for %q on %q", name, serverName)
+		if err := w.ensureServiceRoute(ctx, sshCaddy, file, name, service, upstreams); err != nil {
 			for _, name := range created {
 				w.cleanupDeployment(ctx, step, sshDocker, name, "")
 			}
@@ -434,7 +430,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 	return nil
 }
 
-func (w workflow) ensureServiceRoute(ctx context.Context, sshCaddy caddy.Caddy, file config.File, name string, service *config.Service, upstreams []string, step *ui.Step) error {
+func (w workflow) ensureServiceRoute(ctx context.Context, sshCaddy caddy.Caddy, file config.File, name string, service *config.Service, upstreams []string) error {
 	routeID := caddy.RouteID(file.Name, name)
 	if err := sshCaddy.EnsureRoute(ctx, caddy.RouteSpec{
 		RouteID:   routeID,
@@ -443,7 +439,6 @@ func (w workflow) ensureServiceRoute(ctx context.Context, sshCaddy caddy.Caddy, 
 	}); err != nil {
 		return err
 	}
-	step.Info("caddy upstreams switched to %s", strings.Join(upstreams, ", "))
 	return nil
 }
 
