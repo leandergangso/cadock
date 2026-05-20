@@ -205,7 +205,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 		if container.Name == containerName {
 			if container.State != "running" {
 				if err := sshDocker.Start(ctx, container.Name); err != nil {
-					w.warnCleanup(step, "could not start existing container %q: %v", container.Name, err)
+					step.Warn("could not start existing container %q: %v", container.Name, err)
 					return err
 				}
 			}
@@ -213,8 +213,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 				if old.Name == containerName {
 					continue
 				}
-				w.cleanupContainer(ctx, step, sshDocker, old.Name)
-				w.cleanupImage(ctx, step, sshDocker, old.Image)
+				w.cleanupDeployment(ctx, step, sshDocker, old.Name, old.Image)
 			}
 			step.Info("accessory unchanged")
 			return nil
@@ -247,7 +246,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 		return err
 	}
 	if err := sshDocker.Start(ctx, containerName); err != nil {
-		w.cleanupContainer(ctx, step, sshDocker, containerName)
+		w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
 		return err
 	}
 
@@ -255,8 +254,8 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 		if container.Name == containerName {
 			continue
 		}
-		w.cleanupContainer(ctx, step, sshDocker, container.Name)
-		w.cleanupImage(ctx, step, sshDocker, container.Image)
+		w.cleanupDeployment(ctx, step, sshDocker, container.Name, "")
+		w.cleanupDeployment(ctx, step, sshDocker, container.Name, container.Image)
 	}
 
 	return nil
@@ -333,8 +332,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 				if old.Name == containerName {
 					continue
 				}
-				w.cleanupContainer(ctx, step, sshDocker, old.Name)
-				w.cleanupImage(ctx, step, sshDocker, old.Image)
+				w.cleanupDeployment(ctx, step, sshDocker, old.Name, old.Image)
 			}
 			step.Info("service unchanged")
 			return nil
@@ -364,19 +362,19 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 		return err
 	}
 	if err := sshDocker.Start(ctx, containerName); err != nil {
-		w.cleanupContainer(ctx, step, sshDocker, containerName)
+		w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
 		return err
 	}
 
 	hostPorts, err := sshDocker.ContainerHostPorts(ctx, containerName)
 	if err != nil {
-		w.cleanupContainer(ctx, step, sshDocker, containerName)
+		w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
 		return err
 	}
 
 	if service.Caddy != nil {
 		if len(hostPorts) == 0 {
-			w.cleanupContainer(ctx, step, sshDocker, containerName)
+			w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
 			return fmt.Errorf("container %q did not publish a host port", containerName)
 		}
 
@@ -385,17 +383,17 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 			endpoint += service.Caddy.Healthcheck.Path
 			interval, timeout, err := healthcheckTiming(service.Caddy.Healthcheck)
 			if err != nil {
-				w.cleanupContainer(ctx, step, sshDocker, containerName)
+				w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
 				return err
 			}
 			if _, err := sshDocker.WaitOnHTTP(ctx, endpoint, interval, timeout, 60); err != nil {
-				w.cleanupContainer(ctx, step, sshDocker, containerName)
+				w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
 				return err
 			}
 		}
 
 		if err := w.ensureServiceRoute(ctx, sshCaddy, file, name, service, hostPorts[0], step); err != nil {
-			w.cleanupContainer(ctx, step, sshDocker, containerName)
+			w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
 			return err
 		}
 	}
@@ -404,8 +402,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 		if container.Name == containerName {
 			continue
 		}
-		w.cleanupContainer(ctx, step, sshDocker, container.Name)
-		w.cleanupImage(ctx, step, sshDocker, container.Image)
+		w.cleanupDeployment(ctx, step, sshDocker, container.Name, container.Image)
 	}
 
 	return nil
@@ -489,22 +486,14 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-func (w workflow) cleanupContainer(ctx context.Context, step *ui.Step, sshDocker docker.Docker, name string) {
-	if err := sshDocker.Remove(ctx, name); err != nil {
-		w.warnCleanup(step, "could not remove container %q: %v", name, err)
+func (w workflow) cleanupDeployment(ctx context.Context, step *ui.Step, sshDocker docker.Docker, containerName string, imageName string) {
+	if err := sshDocker.Remove(ctx, containerName); err != nil {
+		step.Warn("could not remove container %q: %v", containerName, err)
 	}
-}
-
-func (w workflow) cleanupImage(ctx context.Context, step *ui.Step, sshDocker docker.Docker, name string) {
-	if err := sshDocker.RemoveImage(ctx, name); err != nil {
-		w.warnCleanup(step, "could not remove image %q: %v", name, err)
-	}
-}
-
-func (w workflow) warnCleanup(step *ui.Step, format string, args ...any) {
-	if step != nil {
-		step.Warn(format, args...)
+	if imageName == "" {
 		return
 	}
-	ui.Warn(format, args...)
+	if err := sshDocker.RemoveImage(ctx, imageName); err != nil {
+		step.Warn("could not remove image %q: %v", imageName, err)
+	}
 }

@@ -227,7 +227,7 @@ docker inspect --format '{{json .}}' $ids
 }
 
 func (d Docker) WaitOnHealthy(ctx context.Context, endpoint string) (run.Result, error) {
-	return d.WaitOnHTTP(ctx, endpoint, time.Second, 5*time.Second, 60)
+	return d.WaitOnHTTP(ctx, endpoint, time.Second, time.Second*5, 60)
 }
 
 func (d Docker) WaitOnHTTP(ctx context.Context, endpoint string, interval time.Duration, timeout time.Duration, attempts int) (run.Result, error) {
@@ -235,7 +235,7 @@ func (d Docker) WaitOnHTTP(ctx context.Context, endpoint string, interval time.D
 		interval = time.Second
 	}
 	if timeout <= 0 {
-		timeout = 5 * time.Second
+		timeout = time.Second * 5
 	}
 	if attempts <= 0 {
 		attempts = 60

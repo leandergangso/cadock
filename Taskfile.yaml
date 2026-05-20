@@ -17,10 +17,15 @@ tasks:
     cmds:
       - goreleaser release --snapshot --clean
 
-  smoke:incus:
-    desc: Run an Incus deploy smoke test
+  incus:start:
+    desc: Launch a bare Incus VM
     cmds:
-      - bash hacks/incus-smoke.sh
+      - bash hacks/incus.sh
+
+  incus:stop:
+    desc: Stop all Cadock Incus VMs
+    cmds:
+      - bash hacks/incus.sh stop
 
   test:
     desc: Run tests

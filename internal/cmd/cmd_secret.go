@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/spf13/cobra"
 
 	"github.com/leandergangso/cadock/internal/secret"
@@ -50,14 +53,16 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 
 func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "add <key> <value>",
-		Short: "Add or update an encrypted secret",
-		Args:  exactArgs(2),
+		Use:     "add",
+		Short:   "Add or update an encrypted secret",
+		Example: "cadock secret add REGISTRY_PASSWORD=supersecret",
+		Args:    exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			key := args[0]
-			val := args[1]
-			err := secret.Set(global.ConfigPath, key, val)
-			if err != nil {
+			key, value, ok := strings.Cut(args[0], "=")
+			if !ok || strings.TrimSpace(key) == "" {
+				return fmt.Errorf("expected key=value")
+			}
+			if err := secret.Set(global.ConfigPath, key, value); err != nil {
 				return err
 			}
 			ui.Success("Saved secret: %s", key)

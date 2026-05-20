@@ -3,18 +3,15 @@ module github.com/leandergangso/cadock
 go 1.26.2
 
 require (
-	charm.land/bubbles/v2 v2.1.0
 	charm.land/lipgloss/v2 v2.0.3
 	filippo.io/age v1.3.1
 	github.com/goccy/go-yaml v1.19.2
 	github.com/invopop/jsonschema v0.14.0
 	github.com/joho/godotenv v1.5.1
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/term v0.43.0
 )
 
 require (
-	charm.land/bubbletea/v2 v2.0.2 // indirect
 	filippo.io/hpke v0.4.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/buger/jsonparser v1.1.2 // indirect

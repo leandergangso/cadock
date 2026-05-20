@@ -26,6 +26,7 @@ func (w workflow) RunLogs(ctx context.Context, file config.File, serviceName str
 			return fmt.Errorf("services.%s.servers references unknown server %q", serviceName, serverName)
 		}
 		step := w.reporter.Step("Logs for %q on %q", serviceName, serverName)
+		step.Info("streaming logs")
 		sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter)
 		sshDocker := docker.New(sshRunner)
 
