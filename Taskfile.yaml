@@ -12,15 +12,10 @@ tasks:
     cmds:
       - CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o=./bin/cadock ./cmd/cli
 
-  incus:start:
-    desc: Launch a bare Incus VM
+  vps:
+    desc: Manage local VPS
     cmds:
-      - bash hacks/incus.sh
-
-  incus:stop:
-    desc: Stop all Cadock Incus VMs
-    cmds:
-      - bash hacks/incus.sh stop
+      - bash hacks/vps.sh
 
   check:
     desc: Check for any issues and apply fixes
