@@ -7,9 +7,17 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-type Theme struct {
-	NoColor bool
+const (
+	iconPending = "→"
+	iconSuccess = "✓"
+	iconWarning = "!"
+	iconFailure = "✗"
+	iconAborted = "◌"
+	//iconSkipped = "○"
+	iconLog = "│"
+)
 
+type Theme struct {
 	ColorPending color.Color
 	ColorSuccess color.Color
 	ColorWarning color.Color
@@ -25,12 +33,10 @@ type Theme struct {
 	Default lipgloss.Style
 }
 
-func NewTheme(noColor bool) Theme {
-	noColor = noColor || os.Getenv("NO_COLOR") != ""
+func NewTheme() Theme {
+	noColor := os.Getenv("NO_COLOR") != ""
 
-	t := Theme{
-		NoColor: noColor,
-	}
+	t := Theme{}
 
 	if noColor {
 		no := lipgloss.NoColor{}

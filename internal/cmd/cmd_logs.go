@@ -7,9 +7,11 @@ import (
 )
 
 func newLogsCmd(global *globalFlags) *cobra.Command {
-	var server string
-	var tail int
-	var follow bool
+	var flags struct {
+		server string
+		tail   int
+		follow bool
+	}
 
 	cmd := &cobra.Command{
 		Use:   "logs <service>",
@@ -22,7 +24,7 @@ func newLogsCmd(global *globalFlags) *cobra.Command {
 			}
 			reporter := newReporter(global)
 			defer reporter.Close()
-			err = workflow.New(reporter).RunLogs(cmd.Context(), file, args[0], server, tail, follow)
+			err = workflow.New(reporter).RunLogs(cmd.Context(), file, args[0], flags.server, flags.tail, flags.follow)
 			if err != nil {
 				return reporter.Failed(err)
 			}
@@ -30,9 +32,9 @@ func newLogsCmd(global *globalFlags) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&server, "server", "", "limit logs to one server")
-	cmd.Flags().IntVar(&tail, "tail", 200, "number of log lines")
-	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "follow logs")
+	cmd.Flags().StringVar(&flags.server, "server", "", "limit logs to one server")
+	cmd.Flags().IntVar(&flags.tail, "tail", 200, "number of log lines")
+	cmd.Flags().BoolVarP(&flags.follow, "follow", "f", false, "follow logs")
 
 	return cmd
 }

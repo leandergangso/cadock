@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 
 	"github.com/leandergangso/cadock/internal/run"
 )
@@ -31,13 +32,17 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 		return err
 	}
 	idURL := adminURL + "/id/" + spec.RouteID
-	routesURL := adminURL + "/config/apps/http/servers/srv0/routes"
+	serverName, err := c.HTTPServerName(ctx)
+	if err != nil {
+		return err
+	}
+	routesURL := adminURL + "/config/apps/http/servers/" + serverName + "/routes"
 	script := fmt.Sprintf(`
 body="$(cat)"
 if curl -fsS %s >/dev/null 2>&1; then
-	printf '%%s' "$body" | curl -fsS -X PUT %s -H 'Content-Type: application/json' --data-binary @-
+	printf '%%s' "$body" | curl -fsS -o /dev/null -X PUT %s -H 'Content-Type: application/json' --data-binary @-
 else
-	printf '%%s' "$body" | curl -fsS -X POST %s -H 'Content-Type: application/json' --data-binary @-
+	printf '%%s' "$body" | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-
 fi
 `, run.ShellQuote(idURL), run.ShellQuote(idURL), run.ShellQuote(routesURL))
 	script = run.PipePayload(body, script)
@@ -59,7 +64,7 @@ func (c Caddy) PatchUpstreams(ctx context.Context, proxyID string, upstreams []s
 		return err
 	}
 	url := adminURL + "/id/" + proxyID + "/upstreams"
-	script := fmt.Sprintf("curl -fsS -X PATCH %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(url))
+	script := fmt.Sprintf("curl -fsS -o /dev/null -X PATCH %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(url))
 	script = run.PipePayload(data, script)
 	_, err = c.runner.Run(ctx, "caddy patch upstream", script)
 	return err
@@ -85,7 +90,7 @@ func (c Caddy) ConfigureOnDemandTLS(ctx context.Context, ask string) error {
 	if err != nil {
 		return err
 	}
-	script := fmt.Sprintf("curl -fsS -X PUT %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(adminURL+"/config/apps/tls"))
+	script := fmt.Sprintf("curl -fsS -o /dev/null -X PUT %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(adminURL+"/config/apps/tls"))
 	script = run.PipePayload(body, script)
 	_, err = c.runner.Run(ctx, "caddy configure on-demand tls", script)
 	return err
@@ -96,9 +101,13 @@ func (c Caddy) ConfigureHTTPSRedirect(ctx context.Context, enabled bool) error {
 	if !enabled {
 		body = []byte(`{"disable_redirects":true}`)
 	}
-	script := fmt.Sprintf("curl -fsS -X PUT %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(adminURL+"/config/apps/http/servers/srv0/automatic_https"))
+	serverName, err := c.HTTPServerName(ctx)
+	if err != nil {
+		return err
+	}
+	script := fmt.Sprintf("curl -fsS -o /dev/null -X PUT %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(adminURL+"/config/apps/http/servers/"+serverName+"/automatic_https"))
 	script = run.PipePayload(body, script)
-	_, err := c.runner.Run(ctx, "caddy configure https redirect", script)
+	_, err = c.runner.Run(ctx, "caddy configure https redirect", script)
 	return err
 }
 
@@ -135,4 +144,32 @@ func upstreamsJSON(upstreams []string) []map[string]string {
 		body = append(body, map[string]string{"dial": upstream})
 	}
 	return body
+}
+
+func (c Caddy) HTTPServerName(ctx context.Context) (string, error) {
+	script := "curl -fsS " + run.ShellQuote(adminURL+"/config/apps/http/servers")
+	res, err := c.runner.Run(ctx, "caddy list http servers", script, run.WithOutput(nil))
+	if err != nil {
+		return "", err
+	}
+
+	servers := map[string]json.RawMessage{}
+	if err := json.Unmarshal([]byte(res.Stdout), &servers); err != nil {
+		return "", err
+	}
+
+	if len(servers) == 0 {
+		return "srv0", nil
+	}
+	if _, ok := servers["srv0"]; ok {
+		return "srv0", nil
+	}
+
+	names := make([]string, 0, len(servers))
+	for name := range servers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	return names[0], nil
 }

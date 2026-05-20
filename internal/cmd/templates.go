@@ -8,7 +8,7 @@ import (
 )
 
 func defaultUsageTemplate() string {
-	t := ui.NewTheme(false)
+	t := ui.NewTheme()
 	s := t.Pending.Underline(true)
 
 	cobra.AddTemplateFunc("styleFn", func(v any) string {

@@ -2,17 +2,15 @@ package run
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 )
 
-func NewSSH(host, user string, port int, output OutputFn) *ssh {
-	return &ssh{
+func NewSSH(host, user string, port int, output OutputFn) *SSH {
+	return &SSH{
 		Host:   host,
 		User:   user,
 		Port:   port,
@@ -20,15 +18,16 @@ func NewSSH(host, user string, port int, output OutputFn) *ssh {
 	}
 }
 
-func NewSSHTarget(target string, output OutputFn) *ssh {
-	return &ssh{
+func NewSSHTarget(target string, port int, output OutputFn) *SSH {
+	return &SSH{
 		Target:    target,
+		Port:      port,
 		rawTarget: true,
 		output:    output,
 	}
 }
 
-type ssh struct {
+type SSH struct {
 	Host string
 	User string
 	Port int
@@ -43,7 +42,7 @@ type ssh struct {
 	output OutputFn
 }
 
-func (ssh *ssh) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
+func (ssh *SSH) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
 	var result Result
 
 	host, err := ssh.target()
@@ -59,11 +58,15 @@ func (ssh *ssh) Run(ctx context.Context, label string, script string, opts ...Op
 		defer cancel()
 	}
 
-	script = strings.TrimSpace(script)
-	if script == "" {
-		return result, fmt.Errorf("script is empty")
+	output := ssh.output
+	if cmdCtx.hasOutput {
+		output = cmdCtx.Output
 	}
-	script = "set -euo pipefail\n" + script + "\n"
+
+	script, err = normalizeScript(script)
+	if err != nil {
+		return result, err
+	}
 
 	args, err := ssh.args(host)
 	if err != nil {
@@ -72,43 +75,23 @@ func (ssh *ssh) Run(ctx context.Context, label string, script string, opts ...Op
 
 	args = append(args, "bash", "-s")
 
-	cmd := exec.CommandContext(ctx, "ssh", args...)
-	cmd.Stdin = strings.NewReader(script)
-
-	stdout := newStreamWriter(ssh.output)
-	stderr := newStreamWriter(ssh.output)
-
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-
-	waitErr := cmd.Run()
-
-	stdout.Flush()
-	stderr.Flush()
-
-	result = Result{
-		Target:   host,
-		Label:    label,
-		Stdout:   stdout.Text(),
-		Stderr:   stderr.Text(),
-		ExitCode: exitCode(waitErr),
+	proc, err := StartCommand(ctx, CommandSpec{
+		Program: "ssh",
+		Args:    args,
+		Stdin:   strings.NewReader(script),
+		Output:  output,
+		Label:   label,
+		Target:  host,
+	})
+	if err != nil {
+		return result, err
 	}
 
-	if ctx.Err() != nil {
-		if errors.Is(ctx.Err(), context.Canceled) {
-			return result, fmt.Errorf("interrupted")
-		}
-		return result, ctx.Err()
-	}
-
-	if waitErr != nil {
-		return result, &ExitError{Result: result, Err: waitErr}
-	}
-
-	return result, nil
+	result, err = proc.Wait()
+	return result, err
 }
 
-func (ssh ssh) args(host string) ([]string, error) {
+func (ssh SSH) args(host string) ([]string, error) {
 	args := []string{
 		"-o", "BatchMode=yes",
 		"-o", "ConnectTimeout=10",
@@ -120,6 +103,8 @@ func (ssh ssh) args(host string) ([]string, error) {
 			port = 22
 		}
 		args = append(args, "-p", strconv.Itoa(port))
+	} else if ssh.Port > 0 {
+		args = append(args, "-p", strconv.Itoa(ssh.Port))
 	}
 
 	if !ssh.DisableMultiplexing {
@@ -145,7 +130,7 @@ func (ssh ssh) args(host string) ([]string, error) {
 	return args, nil
 }
 
-func (ssh ssh) target() (string, error) {
+func (ssh SSH) target() (string, error) {
 	if ssh.rawTarget {
 		if ssh.Target == "" {
 			return "", fmt.Errorf("missing target")
@@ -161,7 +146,7 @@ func (ssh ssh) target() (string, error) {
 	return ssh.Host, nil
 }
 
-func (ssh ssh) controlPath() (string, error) {
+func (ssh SSH) controlPath() (string, error) {
 	controlDir := ssh.ControlDir
 	if controlDir == "" {
 		controlDir = filepath.Join(os.TempDir(), "cadock-ssh")

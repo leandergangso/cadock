@@ -2,23 +2,20 @@ package run
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"os/exec"
 	"strings"
 )
 
-func NewLocal(output OutputFn) *local {
-	return &local{
+func NewLocal(output OutputFn) *Local {
+	return &Local{
 		output: output,
 	}
 }
 
-type local struct {
+type Local struct {
 	output OutputFn
 }
 
-func (l *local) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
+func (l *Local) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
 	var result Result
 
 	cmdCtx := newContext(opts...)
@@ -29,44 +26,28 @@ func (l *local) Run(ctx context.Context, label string, script string, opts ...Op
 		defer cancel()
 	}
 
-	script = strings.TrimSpace(script)
-	if script == "" {
-		return result, fmt.Errorf("script is empty")
-	}
-	script = "set -euo pipefail\n" + script + "\n"
-
-	cmd := exec.CommandContext(ctx, "bash", "-s")
-	cmd.Stdin = strings.NewReader(script)
-
-	stdout := newStreamWriter(l.output)
-	stderr := newStreamWriter(l.output)
-
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-
-	waitErr := cmd.Run()
-
-	stdout.Flush()
-	stderr.Flush()
-
-	result = Result{
-		Target:   "local",
-		Label:    label,
-		Stdout:   stdout.Text(),
-		Stderr:   stderr.Text(),
-		ExitCode: exitCode(waitErr),
+	script, err := normalizeScript(script)
+	if err != nil {
+		return result, err
 	}
 
-	if ctx.Err() != nil {
-		if errors.Is(ctx.Err(), context.Canceled) {
-			return result, fmt.Errorf("interrupted")
-		}
-		return result, ctx.Err()
+	output := l.output
+	if cmdCtx.hasOutput {
+		output = cmdCtx.Output
 	}
 
-	if waitErr != nil {
-		return result, &ExitError{Result: result, Err: waitErr}
+	proc, err := StartCommand(ctx, CommandSpec{
+		Program: "bash",
+		Args:    []string{"-s"},
+		Stdin:   strings.NewReader(script),
+		Output:  output,
+		Label:   label,
+		Target:  "local",
+	})
+	if err != nil {
+		return result, err
 	}
 
-	return result, nil
+	result, err = proc.Wait()
+	return result, err
 }

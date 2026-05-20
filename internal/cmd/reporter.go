@@ -7,7 +7,5 @@ import (
 )
 
 func newReporter(global *globalFlags) *ui.Reporter {
-	return ui.NewReporter(os.Stderr, ui.ReporterOptions{
-		NoColor: global.NoColor,
-	})
+	return ui.NewReporter(os.Stderr)
 }

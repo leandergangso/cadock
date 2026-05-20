@@ -4,14 +4,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/leandergangso/cadock/internal/run"
 )
-
-type ReporterOptions struct {
-	NoColor bool
-}
 
 type Reporter struct {
 	out         io.Writer
@@ -19,14 +17,14 @@ type Reporter struct {
 	Theme       Theme
 }
 
-func NewReporter(out io.Writer, opts ReporterOptions) *Reporter {
+func NewReporter(out io.Writer) *Reporter {
 	if out == nil {
 		out = os.Stderr
 	}
 
 	reporter := &Reporter{
 		out:   out,
-		Theme: NewTheme(opts.NoColor),
+		Theme: NewTheme(),
 	}
 	return reporter
 }
@@ -75,4 +73,121 @@ func (r *Reporter) Failed(err error) error {
 		r.currentStep = nil
 	}
 	return err
+}
+
+type Step struct {
+	reporter *Reporter
+	name     string
+	started  time.Time
+	mu       sync.Mutex
+	stopped  bool
+}
+
+func (s *Step) Output(line string) {
+	line = strings.TrimRight(line, "\n")
+	if strings.TrimSpace(line) == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopped {
+		return
+	}
+	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Muted.Render(iconLog), s.reporter.Theme.Muted.Render(line))
+}
+
+func (s *Step) Info(format string, args ...any) {
+	message := fmt.Sprintf(format, args...)
+	s.Output(message)
+}
+
+func (s *Step) Warn(format string, args ...any) {
+	message := fmt.Sprintf(format, args...)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopped {
+		return
+	}
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Muted.Render(iconLog), s.reporter.Theme.Warning.Render(iconWarning), message)
+}
+
+func (s *Step) complete() {
+	s.stop()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reporter.currentStep == s {
+		s.reporter.currentStep = nil
+	}
+	fmt.Fprintf(s.reporter.out, "%s\n", s.reporter.Theme.Pending.Render(iconSuccess))
+}
+
+func (s *Step) failed(err error) error {
+	if err == nil {
+		s.complete()
+		return nil
+	}
+	s.stop()
+	duration := time.Since(s.started)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reporter.currentStep == s {
+		s.reporter.currentStep = nil
+	}
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Failure.Render(iconFailure), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
+	fmt.Fprintf(s.reporter.out, "%s %v\n", s.reporter.Theme.Failure.Render("  error:"), err)
+	return &ReporterError{
+		Err:  err,
+		Code: 1,
+	}
+}
+
+func (s *Step) aborted() {
+	s.stop()
+	duration := time.Since(s.started)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reporter.currentStep == s {
+		s.reporter.currentStep = nil
+	}
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Warning.Render(iconAborted), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
+}
+
+func (s *Step) stop() {
+	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+		return
+	}
+	s.stopped = true
+	s.mu.Unlock()
+}
+
+func formatDuration(duration time.Duration) string {
+	if duration < 0 {
+		duration = 0
+	}
+	return fmt.Sprintf("%.1fs", duration.Seconds())
+}
+
+type ReporterError struct {
+	Err  error
+	Code int
+}
+
+func (e *ReporterError) Error() string {
+	if e.Err == nil {
+		return "reported error"
+	}
+	return e.Err.Error()
+}
+
+func (e *ReporterError) Unwrap() error {
+	return e.Err
+}
+
+func (e *ReporterError) ExitCode() int {
+	if e.Code == 0 {
+		return 1
+	}
+	return e.Code
 }

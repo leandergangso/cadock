@@ -11,19 +11,17 @@ import (
 	"github.com/spf13/cobra"
 )
 
-type initFlags struct {
-	Name  string
-	Force bool
-}
-
 func newInitCmd(global *globalFlags) *cobra.Command {
-	flags := new(initFlags)
+	var flags struct {
+		Name  string
+		Force bool
+	}
 
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Create deploy.yaml and .cadock files",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runInit(global, flags)
+			return runInit(global, flags.Name, flags.Force)
 		},
 	}
 
@@ -33,7 +31,7 @@ func newInitCmd(global *globalFlags) *cobra.Command {
 	return cmd
 }
 
-func runInit(global *globalFlags, flags *initFlags) error {
+func runInit(global *globalFlags, name string, force bool) error {
 	err := os.MkdirAll(".cadock", 0o755)
 	if err != nil {
 		return err
@@ -41,13 +39,13 @@ func runInit(global *globalFlags, flags *initFlags) error {
 
 	deployPath := "deploy.yaml"
 	_, err = os.Stat(deployPath)
-	if err == nil && !flags.Force {
+	if err == nil && !force {
 		return errors.New("files already exists; use --force to overwrite")
 	}
 
 	content := `# yaml-language-server: $schema=.cadock/schema.json
 
-name: ` + flags.Name + `
+name: ` + name + `
 
 registry:
   server: ghcr.io
@@ -84,7 +82,7 @@ services:
 	ui.Success("Created deploy.yaml config file")
 
 	recipientsPath := filepath.Join(".cadock", "recipients.txt")
-	result, err := secret.EnsureRecipientsFile(recipientsPath, flags.Force)
+	result, err := secret.EnsureRecipientsFile(recipientsPath, force)
 	if err != nil {
 		return err
 	}
@@ -97,7 +95,7 @@ services:
 
 	secretPath := filepath.Join(".cadock", "secrets.env.age")
 	_, err = os.Stat(secretPath)
-	if err != nil || flags.Force {
+	if err != nil || force {
 		err = secret.Rekey(deployPath)
 		if err != nil {
 			return err
@@ -107,7 +105,7 @@ services:
 
 	schemaPath := filepath.Join(".cadock", "schema.json")
 	_, err = os.Stat(schemaPath)
-	if err != nil || flags.Force {
+	if err != nil || force {
 		err = config.WriteJSONSchema(schemaPath)
 		if err != nil {
 			return err
@@ -116,7 +114,7 @@ services:
 
 	gitignorePath := filepath.Join(".cadock", ".gitignore")
 	_, err = os.Stat(gitignorePath)
-	if err != nil || flags.Force {
+	if err != nil || force {
 		content = `# Plaintext secrets
 *.env
 *.env.local
