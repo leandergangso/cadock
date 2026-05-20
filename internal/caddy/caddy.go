@@ -59,7 +59,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 	payload := run.ShellQuote(string(body))
 	script := fmt.Sprintf(`
 if curl -fsS %s >/dev/null 2>&1; then
-	printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-
+	printf '%%s' %s | curl -fsS -o /dev/null -X PATCH %s -H 'Content-Type: application/json' --data-binary @-
 else
 	printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-
 fi
