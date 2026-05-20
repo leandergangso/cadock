@@ -62,7 +62,13 @@ func (f File) Validate() error {
 		if len(service.Servers) == 0 {
 			errs = append(errs, fmt.Errorf("services.%s.servers is required", serviceName))
 		}
+		seenServers := map[string]struct{}{}
 		for _, serverName := range service.Servers {
+			if _, ok := seenServers[serverName]; ok {
+				errs = append(errs, fmt.Errorf("services.%s.servers contains duplicate server %q", serviceName, serverName))
+				continue
+			}
+			seenServers[serverName] = struct{}{}
 			if _, ok := f.Servers[serverName]; !ok {
 				errs = append(errs, fmt.Errorf("services.%s.servers references unknown server %q", serviceName, serverName))
 			}
@@ -147,7 +153,13 @@ func (f File) Validate() error {
 		if len(accessory.Servers) == 0 {
 			errs = append(errs, fmt.Errorf("accessories.%s.servers is required", accessoryName))
 		}
+		seenServers := map[string]struct{}{}
 		for _, serverName := range accessory.Servers {
+			if _, ok := seenServers[serverName]; ok {
+				errs = append(errs, fmt.Errorf("accessories.%s.servers contains duplicate server %q", accessoryName, serverName))
+				continue
+			}
+			seenServers[serverName] = struct{}{}
 			if _, ok := f.Servers[serverName]; !ok {
 				errs = append(errs, fmt.Errorf("accessories.%s.servers references unknown server %q", accessoryName, serverName))
 			}

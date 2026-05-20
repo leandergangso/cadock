@@ -38,6 +38,10 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		if err := localSys.Require(ctx, []string{"git", "ssh", "docker"}); err != nil {
 			return err
 		}
+		w.reporter.Step("Check local docker daemon")
+		if _, err := localRunner.RunSilent(ctx, "check local docker daemon", "docker info"); err != nil {
+			return err
+		}
 	} else if err := localSys.Require(ctx, []string{"ssh"}); err != nil {
 		return err
 	}
@@ -529,13 +533,17 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 func (w workflow) cleanupDeployment(ctx context.Context, step *ui.Step, sshDocker docker.Docker, containerName string, imageName string) {
-	if err := sshDocker.Remove(ctx, containerName); err != nil {
+	cleanupCtx := ctx
+	if cleanupCtx == nil || cleanupCtx.Err() != nil {
+		cleanupCtx = context.Background()
+	}
+	if err := sshDocker.Remove(cleanupCtx, containerName); err != nil {
 		step.Warn("could not remove container %q: %v", containerName, err)
 	}
 	if imageName == "" {
 		return
 	}
-	if err := sshDocker.RemoveImage(ctx, imageName); err != nil {
+	if err := sshDocker.RemoveImage(cleanupCtx, imageName); err != nil {
 		step.Warn("could not remove image %q: %v", imageName, err)
 	}
 }

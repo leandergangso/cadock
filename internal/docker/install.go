@@ -11,6 +11,10 @@ fi
 
 . /etc/os-release
 
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+	exit 0
+fi
+
 case "$ID" in
 	ubuntu|debian)
 		;;
@@ -34,16 +38,6 @@ if [ -n "$SUDO" ]; then
 	if ! sudo -n true >/dev/null 2>&1; then
 		echo "passwordless sudo is required for Docker install" >&2
 		exit 1
-	fi
-fi
-
-if command -v docker >/dev/null 2>&1; then
-	if [ -n "$SUDO" ]; then
-		if $SUDO docker info >/dev/null 2>&1; then
-			exit 0
-		fi
-	elif docker info >/dev/null 2>&1; then
-		exit 0
 	fi
 fi
 
@@ -81,10 +75,12 @@ $SUDO apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plu
 $SUDO systemctl enable docker
 $SUDO systemctl start docker
 
-if [ -n "$SUDO" ]; then
-	$SUDO docker info >/dev/null
-else
-	docker info >/dev/null
+if ! docker info >/dev/null 2>&1; then
+	if [ -n "$SUDO" ]; then
+		$SUDO docker info >/dev/null
+	else
+		docker info >/dev/null
+	fi
 fi
 `
 

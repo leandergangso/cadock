@@ -46,6 +46,7 @@ if [ -n "$SUDO" ]; then
 	fi
 fi
 
+export SUDO
 export DEBIAN_FRONTEND=noninteractive
 `
 
@@ -90,7 +91,7 @@ func newHardenCmd(*globalFlags) *cobra.Command {
 				} else if fi.Mode()&os.ModeCharDevice == 0 {
 					return fmt.Errorf("hardening requires --yes when stdin is not a terminal")
 				}
-				ui.Line("Continue? [y/N] ")
+				fmt.Fprint(os.Stdout, "Continue? [y/N] ")
 				reader := bufio.NewReader(os.Stdin)
 				answer, err := reader.ReadString('\n')
 				if err != nil {
@@ -137,15 +138,6 @@ cat <<'EOF' | $SUDO tee /etc/ssh/sshd_config.d/99-cadock-hardening.conf >/dev/nu
 %sEOF
 
 $SUDO sshd -t
-
-if systemctl list-unit-files ssh.service >/dev/null 2>&1; then
-	$SUDO systemctl restart ssh
-elif systemctl list-unit-files sshd.service >/dev/null 2>&1; then
-	$SUDO systemctl restart sshd
-else
-	echo "could not find ssh service" >&2
-	exit 1
-fi
 `, sshConfig)); err != nil {
 				return err
 			}
@@ -207,8 +199,25 @@ fi
 				return err
 			}
 
+			ui.Info("Scheduling SSH restart")
+			if _, err := sshRunner.Run(cmd.Context(), "hardening schedule ssh restart", hardenPrelude+`
+nohup sh -c '
+sleep 5
+if systemctl list-unit-files ssh.service >/dev/null 2>&1; then
+	$SUDO systemctl restart ssh
+elif systemctl list-unit-files sshd.service >/dev/null 2>&1; then
+	$SUDO systemctl restart sshd
+else
+	echo "could not find ssh service" >&2
+	exit 1
+fi
+' >/dev/null 2>&1 &
+`); err != nil {
+				return err
+			}
+
 			ui.Line("")
-			ui.Success("Hardening complete")
+			ui.Success("Hardening complete; SSH restart scheduled")
 			return nil
 		},
 	}
