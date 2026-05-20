@@ -17,6 +17,15 @@ func (w workflow) RunLogs(ctx context.Context, file config.File, serviceName str
 	if !ok {
 		return fmt.Errorf("service %q not found", serviceName)
 	}
+	if serverFilter == "" {
+		switch len(service.Servers) {
+		case 0:
+			return fmt.Errorf("service %q is not deployed on any servers", serviceName)
+		case 1:
+		default:
+			return fmt.Errorf("service %q runs on multiple servers; use --server", serviceName)
+		}
+	}
 
 	matched := false
 	for _, serverName := range service.Servers {

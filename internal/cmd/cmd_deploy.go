@@ -34,6 +34,7 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&opts.AllowDirty, "dirty", false, "allow deploying a dirty git working tree")
+	cmd.Flags().StringVar(&opts.ImageTag, "tag", "", "deploy an existing registry image tag instead of building a new one")
 
 	return cmd
 }

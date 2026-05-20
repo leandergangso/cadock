@@ -33,6 +33,17 @@ else
 	SUDO=""
 fi
 
+if [ -n "$SUDO" ]; then
+	if ! command -v sudo >/dev/null 2>&1; then
+		echo "sudo is required for Caddy install" >&2
+		exit 1
+	fi
+	if ! sudo -n true >/dev/null 2>&1; then
+		echo "passwordless sudo is required for Caddy install" >&2
+		exit 1
+	fi
+fi
+
 $SUDO apt-get update
 $SUDO apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gpg
 

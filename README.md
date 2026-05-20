@@ -40,6 +40,28 @@ It is intentionally narrow:
    cadock deploy
    ```
 
+## Commands
+
+- `cadock init` create `deploy.yaml` and the `.cadock` files
+- `cadock config validate` validate `deploy.yaml`
+- `cadock config schema` write the JSON Schema for `deploy.yaml`
+- `cadock secret list` list encrypted secret keys
+- `cadock secret add KEY=value` add or update a secret
+- `cadock secret remove <key>` remove a secret
+- `cadock secret edit` edit encrypted secrets in `$EDITOR`
+- `cadock secret rekey` re-encrypt secrets with the current recipients
+- `cadock recipient list` list recipients
+- `cadock recipient add <recipient>` add a recipient
+- `cadock recipient remove <recipient>` remove a recipient
+- `cadock deploy [service]` build, push, and deploy all services or one service
+- `cadock deploy --tag latest [service]` redeploy an existing registry image tag without building
+- `cadock logs <service>` stream logs for a deployed service
+
+## Utilities
+
+- `cadock harden --ssh root@server --ssh-port 22` apply a VPS hardening baseline
+- `cadock tunnel --ssh vps --domain example.com --local 3000 --remote 8080` expose a local app through a reverse SSH tunnel and Caddy
+
 ## Example Config
 
 `cadock init` creates a starter `deploy.yaml`. A minimal hand-written example looks like this:
@@ -125,14 +147,16 @@ servers:
 
 Cadock uses the native `ssh` binary, so `~/.ssh/config`, ssh-agent, hardware keys, ProxyJump, and known_hosts all work normally.
 
-`cadock bootstrap` and `cadock tunnel` both accept `--ssh` and optional `--ssh-port`.
+`cadock harden` and `cadock tunnel` both accept `--ssh`; `tunnel` also accepts optional `--ssh-port`, while `harden` uses `--ssh-port` as the port to protect.
 
 ## Notes
 
 - Cadock does not keep deployment state on the server.
 - Redeploys are idempotent through Docker labels and the live Caddy config.
 - `cadock logs` defaults to `--tail 200`.
-- `cadock bootstrap` is intentionally minimal and does not try to be a general server-hardening tool.
+- `cadock harden` handles the opinionated OS baseline: update, timezone, SSH, firewall, fail2ban, unattended upgrades, and time sync.
+- `cadock harden` expects root access or passwordless `sudo` on the target server.
+- `cadock deploy --tag` skips the local build/push path and uses the specified registry tag instead.
 
 ## Development
 

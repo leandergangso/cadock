@@ -4,10 +4,6 @@ import "context"
 
 func (d Docker) EnsureInstalled(ctx context.Context) error {
 	script := `
-if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-	exit 0
-fi
-
 if [ ! -r /etc/os-release ]; then
 	echo "cannot detect operating system: /etc/os-release not found" >&2
 	exit 1
@@ -28,6 +24,27 @@ if [ "$(id -u)" -ne 0 ]; then
 	SUDO="sudo"
 else
 	SUDO=""
+fi
+
+if [ -n "$SUDO" ]; then
+	if ! command -v sudo >/dev/null 2>&1; then
+		echo "sudo is required for Docker install" >&2
+		exit 1
+	fi
+	if ! sudo -n true >/dev/null 2>&1; then
+		echo "passwordless sudo is required for Docker install" >&2
+		exit 1
+	fi
+fi
+
+if command -v docker >/dev/null 2>&1; then
+	if [ -n "$SUDO" ]; then
+		if $SUDO docker info >/dev/null 2>&1; then
+			exit 0
+		fi
+	elif docker info >/dev/null 2>&1; then
+		exit 0
+	fi
 fi
 
 $SUDO apt-get update
@@ -64,7 +81,11 @@ $SUDO apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plu
 $SUDO systemctl enable docker
 $SUDO systemctl start docker
 
-docker info >/dev/null
+if [ -n "$SUDO" ]; then
+	$SUDO docker info >/dev/null
+else
+	docker info >/dev/null
+fi
 `
 
 	_, err := d.runner.Run(ctx, "docker ensure installed", script)

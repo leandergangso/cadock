@@ -24,46 +24,60 @@ import (
 
 type DeployOptions struct {
 	AllowDirty bool
+	ImageTag   string
 }
 
 func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, opts DeployOptions) error {
+	imageTag := strings.TrimSpace(opts.ImageTag)
+	buildMode := imageTag == ""
 	localRunner := run.NewLocal(w.reporter.Output())
 	localSys := system.New(localRunner)
-	localGit := git.New(localRunner)
-	localDocker := docker.New(localRunner)
 
 	w.reporter.Step("Check client system")
-	if err := localSys.Require(ctx, []string{"git", "ssh", "docker"}); err != nil {
+	if buildMode {
+		if err := localSys.Require(ctx, []string{"git", "ssh", "docker"}); err != nil {
+			return err
+		}
+	} else if err := localSys.Require(ctx, []string{"ssh"}); err != nil {
 		return err
 	}
 
-	step := w.reporter.Step("Check GIT state")
-	isDirty, err := localGit.IsDirty(ctx)
-	if err != nil {
-		return err
-	}
-	if isDirty && !opts.AllowDirty {
-		return fmt.Errorf("git worktree is dirty, stash or commit changes")
-	}
-	if isDirty {
-		step.Warn("git worktree is dirty")
-	}
+	var tag string
+	var localDocker docker.Docker
+	if buildMode {
+		localGit := git.New(localRunner)
+		localDocker = docker.New(localRunner)
 
-	tag, err := localGit.ShortSHA(ctx)
-	if err != nil {
-		return err
-	}
-	if isDirty {
-		tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
-	}
+		step := w.reporter.Step("Check GIT state")
+		isDirty, err := localGit.IsDirty(ctx)
+		if err != nil {
+			return err
+		}
+		if isDirty && !opts.AllowDirty {
+			return fmt.Errorf("git worktree is dirty, stash or commit changes")
+		}
+		if isDirty {
+			step.Warn("git worktree is dirty")
+		}
 
-	w.reporter.Step("Login to registry")
-	password, err := secret.Get(configPath, file.Registry.Password)
-	if err != nil {
-		return err
-	}
-	if err := localDocker.Login(ctx, file.Registry.Server, file.Registry.Username, password); err != nil {
-		return err
+		tag, err = localGit.ShortSHA(ctx)
+		if err != nil {
+			return err
+		}
+		if isDirty {
+			tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
+		}
+
+		w.reporter.Step("Login to registry")
+		password, err := secret.Get(configPath, file.Registry.Password)
+		if err != nil {
+			return err
+		}
+		if err := localDocker.Login(ctx, file.Registry.Server, file.Registry.Username, password); err != nil {
+			return err
+		}
+	} else {
+		tag = imageTag
 	}
 
 	builtImages := map[string]string{}
@@ -80,22 +94,24 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		fullImage := docker.FullImage(file.Registry.Server, image, tag)
 		builtImages[name] = fullImage
 
-		w.reporter.Step("Build & push image for %q", name)
+		if buildMode {
+			w.reporter.Step("Build & push image for %q", name)
 
-		build := docker.BuildSpec{
-			Image:      fullImage,
-			ContextDir: ".",
-			Dockerfile: "Dockerfile",
-		}
-		if service.Build != nil {
-			build.ContextDir = service.Build.Context
-			build.Dockerfile = service.Build.Dockerfile
-		}
-		if err := localDocker.Build(ctx, build); err != nil {
-			return err
-		}
-		if err := localDocker.Push(ctx, file.Registry.Server, image, tag); err != nil {
-			return err
+			build := docker.BuildSpec{
+				Image:      fullImage,
+				ContextDir: ".",
+				Dockerfile: "Dockerfile",
+			}
+			if service.Build != nil {
+				build.ContextDir = service.Build.Context
+				build.Dockerfile = service.Build.Dockerfile
+			}
+			if err := localDocker.Build(ctx, build); err != nil {
+				return err
+			}
+			if err := localDocker.Push(ctx, file.Registry.Server, image, tag); err != nil {
+				return err
+			}
 		}
 	}
 	if serviceName != "" {
