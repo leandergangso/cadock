@@ -1,11 +1,8 @@
 package run
 
 import (
-	"errors"
-	"os/exec"
 	"strings"
 	"sync"
-	"syscall"
 )
 
 type streamWriter struct {
@@ -60,21 +57,4 @@ func (w *streamWriter) emitLineLocked() {
 		w.output(w.line.String())
 	}
 	w.line.Reset()
-}
-
-func exitCode(err error) int {
-	if err == nil {
-		return 0
-	}
-
-	var exitErr *exec.ExitError
-	ok := errors.As(err, &exitErr)
-	if ok {
-		status, statusOK := exitErr.Sys().(syscall.WaitStatus)
-		if statusOK {
-			return status.ExitStatus()
-		}
-	}
-
-	return 1
 }

@@ -162,9 +162,5 @@ func (p *Process) wait() processOutcome {
 		return processOutcome{result: result, err: fmt.Errorf("interrupted")}
 	}
 
-	if waitErr != nil {
-		return processOutcome{result: result, err: &ExitError{Result: result, Err: waitErr}}
-	}
-
-	return processOutcome{result: result}
+	return processOutcome{result: result, err: &ExitError{Result: result, Err: waitErr}}
 }

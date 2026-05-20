@@ -27,26 +27,3 @@ func ShellQuote(value string) string {
 	}
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
-
-func runScript(ctx context.Context, label string, target string, program string, args []string, script string, output OutputFn) (Result, error) {
-	var result Result
-
-	script, err := normalizeScript(script)
-	if err != nil {
-		return result, err
-	}
-
-	proc, err := StartCommand(ctx, CommandSpec{
-		Program: program,
-		Args:    args,
-		Stdin:   strings.NewReader(script),
-		Output:  output,
-		Label:   label,
-		Target:  target,
-	})
-	if err != nil {
-		return result, err
-	}
-
-	return proc.Wait()
-}

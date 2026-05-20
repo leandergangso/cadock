@@ -32,13 +32,12 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 	localGit := git.New(localRunner)
 	localDocker := docker.New(localRunner)
 
-	step := w.reporter.Step("Check client system")
+	w.reporter.Step("Check client system")
 	if err := localSys.Require(ctx, []string{"git", "ssh", "docker"}); err != nil {
 		return err
 	}
-	step.Info("system looks good")
 
-	step = w.reporter.Step("Check GIT state")
+	step := w.reporter.Step("Check GIT state")
 	isDirty, err := localGit.IsDirty(ctx)
 	if err != nil {
 		return err
@@ -60,15 +59,14 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
 	}
 
+	w.reporter.Step("Login to registry")
 	password, err := secret.Get(configPath, file.Registry.Password)
 	if err != nil {
 		return err
 	}
-	step = w.reporter.Step("Login to registry")
 	if err := localDocker.Login(ctx, file.Registry.Server, file.Registry.Username, password); err != nil {
 		return err
 	}
-	step.Info("registry login successful")
 
 	builtImages := map[string]string{}
 	for _, name := range sortedKeys(file.Services) {

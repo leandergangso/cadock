@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"strings"
 )
 
 func NewLocal(output OutputFn) *Local {
@@ -15,9 +16,47 @@ type Local struct {
 }
 
 func (l *Local) Run(ctx context.Context, label string, script string) (Result, error) {
-	return runScript(ctx, label, "local", "bash", []string{"-s"}, script, l.output)
+	var result Result
+
+	script, err := normalizeScript(script)
+	if err != nil {
+		return result, err
+	}
+
+	proc, err := StartCommand(ctx, CommandSpec{
+		Program: "bash",
+		Args:    []string{"-s"},
+		Stdin:   strings.NewReader(script),
+		Output:  l.output,
+		Label:   label,
+		Target:  "local",
+	})
+	if err != nil {
+		return result, err
+	}
+
+	return proc.Wait()
 }
 
 func (l *Local) RunSilent(ctx context.Context, label string, script string) (Result, error) {
-	return runScript(ctx, label, "local", "bash", []string{"-s"}, script, nil)
+	var result Result
+
+	script, err := normalizeScript(script)
+	if err != nil {
+		return result, err
+	}
+
+	proc, err := StartCommand(ctx, CommandSpec{
+		Program: "bash",
+		Args:    []string{"-s"},
+		Stdin:   strings.NewReader(script),
+		Output:  nil,
+		Label:   label,
+		Target:  "local",
+	})
+	if err != nil {
+		return result, err
+	}
+
+	return proc.Wait()
 }
