@@ -76,15 +76,18 @@ func EnsureRecipientsFile(path string, force bool) (RecipientsFileResult, error)
 }
 
 func readRecipients(path string) ([]age.Recipient, error) {
-	file, err := os.Open(path)
+	entries, err := ReadRecipientEntries(path)
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
 
-	recipients, err := age.ParseRecipients(file)
-	if err != nil {
-		return nil, err
+	recipients := make([]age.Recipient, 0, len(entries))
+	for i, entry := range entries {
+		parsed, err := age.ParseRecipients(strings.NewReader(entry.Recipient + "\n"))
+		if err != nil {
+			return nil, fmt.Errorf("error at recipient %d: %w", i+1, err)
+		}
+		recipients = append(recipients, parsed...)
 	}
 
 	return recipients, nil
@@ -98,7 +101,7 @@ func ListRecipients(configFile string) ([]RecipientEntry, error) {
 	return ReadRecipientEntries(paths.RecipientsFile)
 }
 
-func AddRecipient(configFile string, recipient string, comment string) error {
+func AddRecipient(configFile string, recipient string) error {
 	paths, err := ResolvePaths(configFile)
 	if err != nil {
 		return err
@@ -120,7 +123,7 @@ func AddRecipient(configFile string, recipient string, comment string) error {
 	}
 	entries = append(entries, RecipientEntry{
 		Recipient: recipient,
-		Comment:   strings.TrimSpace(comment),
+		Comment:   defaultRecipientComment(),
 	})
 	return WriteRecipientEntries(paths.RecipientsFile, entries)
 }
@@ -153,30 +156,6 @@ func RemoveRecipient(configFile string, recipient string) error {
 	return WriteRecipientEntries(paths.RecipientsFile, kept)
 }
 
-func SetRecipientComment(configFile string, recipient string, comment string) error {
-	paths, err := ResolvePaths(configFile)
-	if err != nil {
-		return err
-	}
-	entries, err := ReadRecipientEntries(paths.RecipientsFile)
-	if err != nil {
-		return err
-	}
-	recipient = strings.TrimSpace(recipient)
-	found := false
-	for i := range entries {
-		if entries[i].Recipient == recipient {
-			entries[i].Comment = strings.TrimSpace(comment)
-			found = true
-			break
-		}
-	}
-	if !found {
-		return fmt.Errorf("recipient not found")
-	}
-	return WriteRecipientEntries(paths.RecipientsFile, entries)
-}
-
 func ReadRecipientEntries(path string) ([]RecipientEntry, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
@@ -184,31 +163,26 @@ func ReadRecipientEntries(path string) ([]RecipientEntry, error) {
 	}
 
 	var entries []RecipientEntry
-	var pending []string
 	scanner := bufio.NewScanner(bytes.NewReader(content))
 	lineNumber := 0
 	for scanner.Scan() {
 		lineNumber++
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" {
-			pending = nil
 			continue
 		}
-		if after, ok := strings.CutPrefix(line, "#"); ok {
-			text := strings.TrimSpace(after)
-			if text != "" {
-				pending = append(pending, text)
-			}
+		if strings.HasPrefix(line, "#") {
 			continue
 		}
-		if err := validateRecipient(line); err != nil {
+		recipient, comment, _ := strings.Cut(line, "#")
+		recipient = strings.TrimSpace(recipient)
+		if err := validateRecipient(recipient); err != nil {
 			return nil, fmt.Errorf("error at line %d: %w", lineNumber, err)
 		}
 		entries = append(entries, RecipientEntry{
-			Recipient: line,
-			Comment:   strings.Join(pending, " "),
+			Recipient: recipient,
+			Comment:   normalizeRecipientComment(comment),
 		})
-		pending = nil
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, err
@@ -239,12 +213,11 @@ func recipientsFileContent(entries []RecipientEntry) []byte {
 `)
 	for _, entry := range entries {
 		comment := normalizeRecipientComment(entry.Comment)
-		if comment != "" {
-			builder.WriteString("# ")
-			builder.WriteString(comment)
-			builder.WriteString("\n")
-		}
 		builder.WriteString(entry.Recipient)
+		if comment != "" {
+			builder.WriteString(" # ")
+			builder.WriteString(comment)
+		}
 		builder.WriteString("\n\n")
 	}
 	return []byte(builder.String())
@@ -264,13 +237,15 @@ func normalizeRecipientComment(comment string) string {
 }
 
 func defaultRecipientComment() string {
+	if user := strings.TrimSpace(os.Getenv("USER")); user != "" {
+		return user
+	}
 	current, err := user.Current()
 	if err != nil || current.Username == "" {
-		return ""
+		if user := strings.TrimSpace(os.Getenv("USERNAME")); user != "" {
+			return user
+		}
+		return "user"
 	}
-	hostname, err := os.Hostname()
-	if err != nil || hostname == "" {
-		return current.Username
-	}
-	return current.Username + "@" + hostname
+	return current.Username
 }
