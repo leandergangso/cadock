@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -129,13 +130,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 			if service == nil || service.Caddy == nil {
 				continue
 			}
-			targetsServer := false
-			for _, serviceServer := range service.Servers {
-				if serviceServer == name {
-					targetsServer = true
-					break
-				}
-			}
+			targetsServer := slices.Contains(service.Servers, name)
 			if !targetsServer {
 				continue
 			}
