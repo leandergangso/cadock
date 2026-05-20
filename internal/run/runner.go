@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// Runner executes shell scripts either locally or over SSH.
 type Runner interface {
 	Run(ctx context.Context, label string, script string, opts ...Option) (Result, error)
 }
@@ -36,7 +35,6 @@ func WithTimeout(timeout time.Duration) Option {
 	}
 }
 
-// WithOutput overrides the runner output stream for a single command.
 func WithOutput(output OutputFn) Option {
 	return func(ctx *commandCtx) {
 		ctx.Output = output
@@ -44,7 +42,6 @@ func WithOutput(output OutputFn) Option {
 	}
 }
 
-// normalizeScript trims and wraps shell scripts with strict shell options.
 func normalizeScript(script string) (string, error) {
 	script = strings.TrimSpace(script)
 	if script == "" {
@@ -53,7 +50,6 @@ func normalizeScript(script string) (string, error) {
 	return "set -euo pipefail\n" + script + "\n", nil
 }
 
-// ShellQuote returns a single-quoted shell string.
 func ShellQuote(value string) string {
 	if value == "" {
 		return "''"
@@ -61,7 +57,6 @@ func ShellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
-// PipePayload returns a shell snippet that decodes payload bytes and pipes them to a command.
 func PipePayload(payload []byte, command string) string {
 	encoded := base64.StdEncoding.EncodeToString(payload)
 	return fmt.Sprintf(`body="$(

@@ -10,7 +10,6 @@ import (
 	"filippo.io/age"
 )
 
-// DecryptFile decrypts an age file with the provided identity path.
 func DecryptFile(path string, identityPath string) ([]byte, error) {
 	identityFile, err := os.Open(identityPath)
 	if err != nil {

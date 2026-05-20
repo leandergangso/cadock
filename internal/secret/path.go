@@ -15,10 +15,6 @@ type Paths struct {
 	RecipientsFile string
 }
 
-// ResolvePaths returns the secret file paths configured by deploy.yaml.
-//
-// It intentionally parses only the secrets section instead of loading the full
-// deploy file, so secret commands still work while deploy.yaml is incomplete.
 func ResolvePaths(configFile string) (Paths, error) {
 	paths := Paths{
 		SecretsFile:    DefaultSecretsFile,

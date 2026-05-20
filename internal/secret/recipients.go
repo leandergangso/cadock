@@ -13,7 +13,6 @@ import (
 	"filippo.io/age"
 )
 
-// RecipientsFileResult describes the created or existing recipients file.
 type RecipientsFileResult struct {
 	Path     string
 	Created  bool
@@ -25,10 +24,6 @@ type RecipientEntry struct {
 	Comment   string
 }
 
-// EnsureRecipientsFile creates a recipients file if it does not exist.
-//
-// If force is true, the file is overwritten with the local Cadock recipient.
-// The recipients file is public and should be committed to git.
 func EnsureRecipientsFile(path string, force bool) (RecipientsFileResult, error) {
 	if path == "" {
 		return RecipientsFileResult{}, errors.New("recipients path is required")

@@ -13,7 +13,6 @@ import (
 
 const defaultGracePeriod = time.Second * 5
 
-// CommandSpec describes a local command or remote process to launch.
 type CommandSpec struct {
 	Program      string
 	Args         []string
@@ -24,7 +23,6 @@ type CommandSpec struct {
 	CancelSignal os.Signal
 }
 
-// Process wraps a started command and captures its output and exit status.
 type Process struct {
 	cmd          *exec.Cmd
 	target       string
@@ -42,7 +40,6 @@ type processOutcome struct {
 	err    error
 }
 
-// StartCommand starts an OS command and streams stdout/stderr to the provided output function.
 func StartCommand(ctx context.Context, spec CommandSpec) (*Process, error) {
 	if spec.Program == "" {
 		return nil, fmt.Errorf("program is required")
@@ -86,13 +83,11 @@ func StartCommand(ctx context.Context, spec CommandSpec) (*Process, error) {
 	return p, nil
 }
 
-// Wait blocks until the process exits and returns the captured result.
 func (p *Process) Wait() (Result, error) {
 	outcome := <-p.done
 	return outcome.result, outcome.err
 }
 
-// Signal forwards a signal to the underlying process.
 func (p *Process) Signal(sig os.Signal) error {
 	if p == nil || p.cmd == nil || p.cmd.Process == nil {
 		return nil
@@ -100,7 +95,6 @@ func (p *Process) Signal(sig os.Signal) error {
 	return p.cmd.Process.Signal(sig)
 }
 
-// Kill terminates the underlying process immediately.
 func (p *Process) Kill() error {
 	if p == nil || p.cmd == nil || p.cmd.Process == nil {
 		return nil

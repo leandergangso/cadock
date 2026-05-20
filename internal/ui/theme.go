@@ -13,8 +13,7 @@ const (
 	iconWarning = "!"
 	iconFailure = "✗"
 	iconAborted = "◌"
-	//iconSkipped = "○"
-	iconLog = "│"
+	iconLog     = "│"
 )
 
 type Theme struct {

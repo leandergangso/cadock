@@ -13,10 +13,6 @@ import (
 const configDirName = "cadock"
 const identityFileName = "identity.txt"
 
-// IdentityInfo describes the local age identity used by Cadock.
-//
-// The identity is stored outside the project directory because it is a private
-// key and should never be committed to git.
 type IdentityInfo struct {
 	Path      string
 	Identity  *age.X25519Identity
@@ -24,7 +20,6 @@ type IdentityInfo struct {
 	Created   bool
 }
 
-// DefaultIdentityPath returns the default local age identity path.
 func DefaultIdentityPath() (string, error) {
 	configDir, err := os.UserConfigDir()
 	if err != nil {
@@ -33,7 +28,6 @@ func DefaultIdentityPath() (string, error) {
 	return filepath.Join(configDir, configDirName, identityFileName), nil
 }
 
-// EnsureIdentity loads the default local age identity or creates one.
 func EnsureIdentity() (IdentityInfo, error) {
 	path, err := DefaultIdentityPath()
 	if err != nil {
@@ -42,7 +36,6 @@ func EnsureIdentity() (IdentityInfo, error) {
 	return EnsureIdentityAt(path)
 }
 
-// EnsureIdentityAt loads an age identity from path or creates one.
 func EnsureIdentityAt(path string) (IdentityInfo, error) {
 	if path == "" {
 		return IdentityInfo{}, errors.New("identity path is required")

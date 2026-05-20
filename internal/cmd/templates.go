@@ -48,8 +48,8 @@ Use "{{.CommandPath}} [command] --help" for more information about a command.{{e
 		s.Render("Usage:"),
 		s.Render("Aliases:"),
 		s.Render("Examples:"),
-		s.Render("Commands:"),            // default: Available Commands:
-		s.Render("Additional Commands:"), // default: Additional Commands:
+		s.Render("Commands:"),
+		s.Render("Additional Commands:"),
 		s.Render("Flags:"),
 		s.Render("Global Flags:"),
 		s.Render("Additional help topics:"),

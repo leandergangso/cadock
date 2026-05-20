@@ -22,7 +22,6 @@ func newSecretCmd(global *globalFlags) *cobra.Command {
 		newSecretsRemoveCmd(global),
 		newSecretsEditCmd(global),
 		newSecretsRekeyCmd(global),
-		//newSecretsRotateCmd(global),
 	)
 
 	return cmd

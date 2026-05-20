@@ -13,10 +13,6 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// Get returns a secret value by key.
-//
-// It first looks in the encrypted Cadock secrets file, then falls back to the
-// local environment. The env fallback is useful for CI or one-off local usage.
 func Get(configFile string, key string) (string, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
@@ -37,7 +33,6 @@ func Get(configFile string, key string) (string, error) {
 	return "", fmt.Errorf("secret %q not found", key)
 }
 
-// ListKeys returns sorted secret keys from the encrypted secrets file.
 func ListKeys(configFile string) ([]string, error) {
 	values, err := loadSecrets(configFile)
 	if err != nil {
@@ -54,7 +49,6 @@ func ListKeys(configFile string) ([]string, error) {
 	return keys, nil
 }
 
-// Set adds or updates one encrypted secret.
 func Set(configFile string, key string, value string) error {
 	if !isEnvKey(key) {
 		return fmt.Errorf("invalid secret key %q", key)
@@ -84,7 +78,6 @@ func Remove(configFile string, key string) error {
 	return saveSecrets(configFile, values)
 }
 
-// Edit opens the decrypted secrets in $EDITOR and re-encrypts after editing.
 func Edit(configFile string) error {
 	content, err := loadSecretContent(configFile)
 	if err != nil {
@@ -145,7 +138,6 @@ func Edit(configFile string) error {
 	return saveSecretContent(configFile, editedContent)
 }
 
-// Rekey re-encrypts the secrets file with the current recipients file.
 func Rekey(configFile string) error {
 	content, err := loadSecretContent(configFile)
 	if err != nil {
