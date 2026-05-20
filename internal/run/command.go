@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -33,6 +34,7 @@ type Process struct {
 	done         chan processOutcome
 	finished     chan struct{}
 	cancelSignal os.Signal
+	canceled     atomic.Bool
 }
 
 type processOutcome struct {
@@ -43,6 +45,12 @@ type processOutcome struct {
 func StartCommand(ctx context.Context, spec CommandSpec) (*Process, error) {
 	if spec.Program == "" {
 		return nil, fmt.Errorf("program is required")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	if spec.Target == "" {
 		spec.Target = spec.Program
@@ -84,6 +92,9 @@ func StartCommand(ctx context.Context, spec CommandSpec) (*Process, error) {
 }
 
 func (p *Process) Wait() (Result, error) {
+	if p == nil {
+		return Result{}, fmt.Errorf("process is nil")
+	}
 	outcome := <-p.done
 	return outcome.result, outcome.err
 }
@@ -103,17 +114,23 @@ func (p *Process) Kill() error {
 }
 
 func (p *Process) watchContext() {
+	if p == nil || p.ctx == nil {
+		return
+	}
 	select {
+	case <-p.finished:
+		return
 	case <-p.ctx.Done():
+		p.canceled.Store(true)
 		_ = p.Signal(p.cancelSignal)
 		timer := time.NewTimer(defaultGracePeriod)
 		defer timer.Stop()
 		select {
+		case <-p.finished:
+			return
 		case <-timer.C:
 			_ = p.Kill()
-		case <-p.finished:
 		}
-	case <-p.finished:
 	}
 }
 
@@ -131,11 +148,14 @@ func (p *Process) wait() processOutcome {
 		ExitCode: exitCode(waitErr),
 	}
 
-	if p.ctx.Err() != nil {
-		if errors.Is(p.ctx.Err(), context.Canceled) {
-			return processOutcome{result: result, err: fmt.Errorf("interrupted")}
+	if p.canceled.Load() {
+		if ctxErr := p.ctx.Err(); ctxErr != nil {
+			if errors.Is(ctxErr, context.Canceled) {
+				return processOutcome{result: result, err: fmt.Errorf("interrupted")}
+			}
+			return processOutcome{result: result, err: ctxErr}
 		}
-		return processOutcome{result: result, err: p.ctx.Err()}
+		return processOutcome{result: result, err: fmt.Errorf("interrupted")}
 	}
 
 	if waitErr != nil {

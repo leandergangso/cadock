@@ -20,7 +20,6 @@ type Docker struct {
 
 type BuildSpec struct {
 	Image      string
-	Tag        string
 	ContextDir string
 	Dockerfile string
 }

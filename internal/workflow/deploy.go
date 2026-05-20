@@ -90,7 +90,6 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 
 		build := docker.BuildSpec{
 			Image:      fullImage,
-			Tag:        tag,
 			ContextDir: ".",
 			Dockerfile: "Dockerfile",
 		}

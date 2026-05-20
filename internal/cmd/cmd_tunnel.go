@@ -125,7 +125,6 @@ fi
 
 			if err := sshCaddy.EnsureRoute(cmd.Context(), caddy.RouteSpec{
 				RouteID:   routeID,
-				ProxyID:   caddy.ProxyID("tunnel", routeName),
 				Domains:   normalizedDomains,
 				Upstreams: []string{remoteTarget},
 			}); err != nil {
@@ -145,8 +144,6 @@ fi
 			if len(normalizedDomains) > 1 {
 				ui.Line("  domains: %s", strings.Join(normalizedDomains, ", "))
 			}
-			ui.Line("  caddy server: %s", serverName)
-			ui.Line("  caddy route: %s", routeID)
 			ui.Line("  ssh target: %s", flags.sshTarget)
 			ui.Line("  local app: %s", localTarget)
 			ui.Line("  caddy upstream: %s", remoteTarget)
@@ -212,8 +209,8 @@ fi
 				}
 				return err
 			case <-cmd.Context().Done():
-				_, _ = fmt.Fprint(os.Stdout, "\r\033[K")
-				ui.Info("Stopping tunnel")
+				_, _ = fmt.Fprint(os.Stdout, ui.ClearCurrentLine())
+				ui.Info("Stopping tunnel...")
 				<-doneCh
 				ui.Success("Tunnel stopped")
 				return nil

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/leandergangso/cadock/internal/run"
 )
@@ -27,7 +28,27 @@ func New(runner run.Runner) Caddy {
 }
 
 func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
-	body, err := json.Marshal(c.routeJSON(spec))
+	upstreams := spec.Upstreams
+	if len(upstreams) == 0 {
+		upstreams = []string{"127.0.0.1:1"}
+	}
+	upstreamBodies := make([]map[string]string, 0, len(upstreams))
+	for _, upstream := range upstreams {
+		upstreamBodies = append(upstreamBodies, map[string]string{"dial": upstream})
+	}
+	body, err := json.Marshal(map[string]any{
+		"@id": spec.RouteID,
+		"match": []map[string]any{
+			{"host": spec.Domains},
+		},
+		"handle": []map[string]any{
+			{
+				"@id":       spec.ProxyID,
+				"handler":   "reverse_proxy",
+				"upstreams": upstreamBodies,
+			},
+		},
+	})
 	if err != nil {
 		return err
 	}
@@ -38,7 +59,6 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 	}
 	routesURL := adminURL + "/config/apps/http/servers/" + serverName + "/routes"
 	script := fmt.Sprintf(`
-body="$(cat)"
 if curl -fsS %s >/dev/null 2>&1; then
 	printf '%%s' "$body" | curl -fsS -o /dev/null -X PUT %s -H 'Content-Type: application/json' --data-binary @-
 else
@@ -118,34 +138,6 @@ func (c Caddy) DeleteRoute(ctx context.Context, routeID string) error {
 	return err
 }
 
-func (c Caddy) routeJSON(spec RouteSpec) map[string]any {
-	upstreams := spec.Upstreams
-	if len(upstreams) == 0 {
-		upstreams = []string{"127.0.0.1:1"}
-	}
-	return map[string]any{
-		"@id": spec.RouteID,
-		"match": []map[string]any{
-			{"host": spec.Domains},
-		},
-		"handle": []map[string]any{
-			{
-				"@id":       spec.ProxyID,
-				"handler":   "reverse_proxy",
-				"upstreams": upstreamsJSON(upstreams),
-			},
-		},
-	}
-}
-
-func upstreamsJSON(upstreams []string) []map[string]string {
-	body := make([]map[string]string, 0, len(upstreams))
-	for _, upstream := range upstreams {
-		body = append(body, map[string]string{"dial": upstream})
-	}
-	return body
-}
-
 func (c Caddy) HTTPServerName(ctx context.Context) (string, error) {
 	script := "curl -fsS " + run.ShellQuote(adminURL+"/config/apps/http/servers")
 	res, err := c.runner.Run(ctx, "caddy list http servers", script, run.WithOutput(nil))
@@ -160,6 +152,14 @@ func (c Caddy) HTTPServerName(ctx context.Context) (string, error) {
 
 	if len(servers) == 0 {
 		return "srv0", nil
+	}
+	if len(servers) > 1 {
+		names := make([]string, 0, len(servers))
+		for name := range servers {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		return "", fmt.Errorf("multiple caddy http servers found: %s", strings.Join(names, ", "))
 	}
 	if _, ok := servers["srv0"]; ok {
 		return "srv0", nil
