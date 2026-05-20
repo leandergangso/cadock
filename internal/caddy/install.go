@@ -4,8 +4,9 @@ import "context"
 
 func (c Caddy) EnsureInstalled(ctx context.Context) error {
 	script := `
+installed=false
 if systemctl is-active --quiet caddy-api 2>/dev/null && curl -fsS http://127.0.0.1:2019/config/ >/dev/null 2>&1; then
-	exit 0
+	installed=true
 fi
 
 if [ ! -r /etc/os-release ]; then
@@ -47,11 +48,13 @@ if ! $SUDO systemctl disable --now caddy >/dev/null 2>&1; then
 fi
 
 $SUDO systemctl enable caddy-api
-if ! $SUDO systemctl restart caddy-api; then
-	echo "warning: caddy-api restart failed; verifying service state" >&2
-fi
+if ! $installed; then
+	if ! $SUDO systemctl restart caddy-api; then
+		echo "warning: caddy-api restart failed; verifying service state" >&2
+	fi
 
-curl -fsS http://127.0.0.1:2019/config/ >/dev/null
+	curl -fsS http://127.0.0.1:2019/config/ >/dev/null
+fi
 
 servers="$(curl -fsS http://127.0.0.1:2019/config/apps/http/servers 2>/dev/null || true)"
 if [ -z "$servers" ] || [ "$servers" = "{}" ]; then

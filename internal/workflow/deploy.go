@@ -333,7 +333,8 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 		desired[containerName] = struct{}{}
 
 		if container, ok := existing[containerName]; ok {
-			if container.State != "running" {
+			started := container.State != "running"
+			if started {
 				step = w.reporter.Step("Start service %q on %q", name, serverName)
 				if err := sshDocker.Start(ctx, container.Name); err != nil {
 					return err
@@ -343,6 +344,16 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 				hostPort, err := sshDocker.ContainerHostPort(ctx, container.Name, port)
 				if err != nil {
 					return err
+				}
+				if started && service.Caddy.Healthcheck != nil {
+					endpoint := "http://127.0.0.1:" + hostPort + service.Caddy.Healthcheck.Path
+					interval, timeout, err := healthcheckTiming(service.Caddy.Healthcheck)
+					if err != nil {
+						return err
+					}
+					if _, err := sshDocker.WaitOnHTTP(ctx, endpoint, interval, timeout, 60); err != nil {
+						return err
+					}
 				}
 				upstreams = append(upstreams, "127.0.0.1:"+hostPort)
 			}

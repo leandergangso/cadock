@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newInitCmd(global *globalFlags) *cobra.Command {
+func newInitCmd(*globalFlags) *cobra.Command {
 	var flags struct {
 		Name  string
 		Force bool
