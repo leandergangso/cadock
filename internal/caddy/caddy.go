@@ -59,7 +59,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 	payload := run.ShellQuote(string(body))
 	script := fmt.Sprintf(`
 if curl -fsS %s >/dev/null 2>&1; then
-	printf '%%s' %s | curl -fsS -o /dev/null -X PUT %s -H 'Content-Type: application/json' --data-binary @-
+	printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-
 else
 	printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-
 fi
@@ -88,7 +88,7 @@ func (c Caddy) ConfigureOnDemandTLS(ctx context.Context, ask string) error {
 	if err != nil {
 		return err
 	}
-	script := fmt.Sprintf("printf '%%s' %s | curl -fsS -o /dev/null -X PUT %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(string(body)), run.ShellQuote(adminURL+"/config/apps/tls"))
+	script := fmt.Sprintf("printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(string(body)), run.ShellQuote(adminURL+"/config/apps/tls"))
 	_, err = c.runner.Run(ctx, "caddy configure on-demand tls", script)
 	return err
 }
@@ -102,7 +102,7 @@ func (c Caddy) ConfigureHTTPSRedirect(ctx context.Context, enabled bool) error {
 	if err != nil {
 		return err
 	}
-	script := fmt.Sprintf("printf '%%s' %s | curl -fsS -o /dev/null -X PUT %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(string(body)), run.ShellQuote(adminURL+"/config/apps/http/servers/"+serverName+"/automatic_https"))
+	script := fmt.Sprintf("printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(string(body)), run.ShellQuote(adminURL+"/config/apps/http/servers/"+serverName+"/automatic_https"))
 	_, err = c.runner.Run(ctx, "caddy configure https redirect", script)
 	return err
 }
