@@ -114,6 +114,12 @@ func (d Docker) ContainerHostPort(ctx context.Context, name string, containerPor
 	}
 
 	bindings := ports[fmt.Sprintf("%d/tcp", containerPort)]
+	if len(bindings) == 0 {
+		return "", fmt.Errorf("container %q did not publish port %d", name, containerPort)
+	}
+	if len(bindings) > 1 {
+		return "", fmt.Errorf("container %q published port %d more than once", name, containerPort)
+	}
 	for _, binding := range bindings {
 		if binding.HostPort != "" {
 			return binding.HostPort, nil
