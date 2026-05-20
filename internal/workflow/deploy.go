@@ -60,7 +60,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
 	}
 
-	step = w.reporter.Step("Login to registry")
+	w.reporter.Step("Login to registry")
 	password, err := secret.Get(configPath, file.Registry.Password)
 	if err != nil {
 		return err
@@ -68,7 +68,6 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 	if err := localDocker.Login(ctx, file.Registry.Server, file.Registry.Username, password); err != nil {
 		return err
 	}
-	step.Info("login successful")
 
 	builtImages := map[string]string{}
 	for _, name := range sortedKeys(file.Services) {
