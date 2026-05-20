@@ -11,7 +11,7 @@ import (
 func (f File) Validate() error {
 	var errs []error
 
-	if f.Name == "" {
+	if strings.TrimSpace(f.Name) == "" {
 		errs = append(errs, errors.New("name is required"))
 	}
 	if f.Registry.Server == "" {

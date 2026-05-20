@@ -37,11 +37,10 @@ type ContainerSpec struct {
 }
 
 type ContainerInfo struct {
-	ID        string
-	Name      string
-	Image     string
-	State     string
-	HostPorts []string
+	ID    string
+	Name  string
+	Image string
+	State string
 }
 
 func New(runner run.Runner) Docker {
@@ -93,17 +92,33 @@ func (d Docker) EnsureNetwork(ctx context.Context, name string) error {
 	return err
 }
 
-func (d Docker) ContainerHostPorts(ctx context.Context, name string) ([]string, error) {
+func (d Docker) ContainerHostPort(ctx context.Context, name string, containerPort int) (string, error) {
+	if containerPort <= 0 {
+		return "", fmt.Errorf("container port is required for %q", name)
+	}
+
 	script := fmt.Sprintf(
-		`docker container inspect %s --format '{{range $port, $bindings := .NetworkSettings.Ports}}{{range $bindings}}{{println .HostPort}}{{end}}{{end}}'`,
+		`docker container inspect %s --format '{{json .NetworkSettings.Ports}}'`,
 		run.ShellQuote(name),
 	)
-	res, err := d.runner.Run(ctx, "docker container host ports", script)
-	stdout := strings.TrimSpace(res.Stdout)
-	if stdout == "" {
-		return nil, err
+	res, err := d.runner.Run(ctx, "docker container host port", script)
+	if err != nil {
+		return "", err
 	}
-	return strings.Split(stdout, "\n"), err
+
+	ports := map[string][]inspectPortBinding{}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(res.Stdout)), &ports); err != nil {
+		return "", err
+	}
+
+	bindings := ports[fmt.Sprintf("%d/tcp", containerPort)]
+	for _, binding := range bindings {
+		if binding.HostPort != "" {
+			return binding.HostPort, nil
+		}
+	}
+
+	return "", fmt.Errorf("container %q did not publish port %d", name, containerPort)
 }
 
 func (d Docker) ServiceContainers(ctx context.Context, project string, service string, server string) ([]ContainerInfo, error) {
@@ -290,21 +305,11 @@ type inspectPortBinding struct {
 }
 
 func (c inspectContainer) containerInfo() ContainerInfo {
-	hostPorts := []string{}
-	for _, bindings := range c.NetworkSettings.Ports {
-		for _, binding := range bindings {
-			if binding.HostPort != "" {
-				hostPorts = append(hostPorts, binding.HostPort)
-			}
-		}
-	}
-
 	name := strings.TrimPrefix(c.Name, "/")
 	return ContainerInfo{
-		ID:        c.ID,
-		Name:      name,
-		Image:     c.Config.Image,
-		State:     c.State.Status,
-		HostPorts: hostPorts,
+		ID:    c.ID,
+		Name:  name,
+		Image: c.Config.Image,
+		State: c.State.Status,
 	}
 }

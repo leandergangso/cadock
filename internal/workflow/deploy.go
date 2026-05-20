@@ -60,14 +60,15 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
 	}
 
-	w.reporter.Step("Login to registry")
 	password, err := secret.Get(configPath, file.Registry.Password)
 	if err != nil {
 		return err
 	}
+	step = w.reporter.Step("Login to registry")
 	if err := localDocker.Login(ctx, file.Registry.Server, file.Registry.Username, password); err != nil {
 		return err
 	}
+	step.Info("registry login successful")
 
 	builtImages := map[string]string{}
 	for _, name := range sortedKeys(file.Services) {
@@ -335,6 +336,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 	replicas := max(service.Replicas, 1)
 	pulled := false
 	networkName := fmt.Sprintf("cadock-%s", file.Name)
+	port := upstreamPort(service)
 
 	for replica := 1; replica <= replicas; replica++ {
 		containerName := docker.ServiceContainerName(file.Name, name, serverName, fingerprint[:12], replica)
@@ -347,14 +349,11 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 				}
 			}
 			if service.Caddy != nil {
-				hostPorts, err := sshDocker.ContainerHostPorts(ctx, container.Name)
+				hostPort, err := sshDocker.ContainerHostPort(ctx, container.Name, port)
 				if err != nil {
 					return err
 				}
-				if len(hostPorts) == 0 {
-					return fmt.Errorf("container %q did not publish a host port", containerName)
-				}
-				upstreams = append(upstreams, "127.0.0.1:"+hostPorts[0])
+				upstreams = append(upstreams, "127.0.0.1:"+hostPort)
 			}
 			continue
 		}
@@ -369,7 +368,6 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 			pulled = true
 		}
 
-		port := upstreamPort(service)
 		if err := sshDocker.Create(ctx, docker.ContainerSpec{
 			Name:       containerName,
 			Image:      image,
@@ -396,17 +394,13 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 			continue
 		}
 
-		hostPorts, err := sshDocker.ContainerHostPorts(ctx, containerName)
+		hostPort, err := sshDocker.ContainerHostPort(ctx, containerName, port)
 		if err != nil {
 			w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
 			return err
 		}
-		if len(hostPorts) == 0 {
-			w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
-			return fmt.Errorf("container %q did not publish a host port", containerName)
-		}
 
-		endpoint := "http://127.0.0.1:" + hostPorts[0]
+		endpoint := "http://127.0.0.1:" + hostPort
 		if service.Caddy.Healthcheck != nil {
 			endpoint += service.Caddy.Healthcheck.Path
 			interval, timeout, err := healthcheckTiming(service.Caddy.Healthcheck)
@@ -420,7 +414,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 			}
 		}
 
-		upstreams = append(upstreams, "127.0.0.1:"+hostPorts[0])
+		upstreams = append(upstreams, "127.0.0.1:"+hostPort)
 	}
 
 	if service.Caddy != nil {
@@ -444,16 +438,11 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 
 func (w workflow) ensureServiceRoute(ctx context.Context, sshCaddy caddy.Caddy, file config.File, name string, service *config.Service, upstreams []string, step *ui.Step) error {
 	routeID := caddy.RouteID(file.Name, name)
-	proxyID := caddy.ProxyID(file.Name, name)
 	if err := sshCaddy.EnsureRoute(ctx, caddy.RouteSpec{
 		RouteID:   routeID,
-		ProxyID:   proxyID,
 		Domains:   service.Caddy.Domains,
 		Upstreams: upstreams,
 	}); err != nil {
-		return err
-	}
-	if err := sshCaddy.PatchUpstreams(ctx, proxyID, upstreams); err != nil {
 		return err
 	}
 	step.Info("caddy upstreams switched to %s", strings.Join(upstreams, ", "))

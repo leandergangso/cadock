@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/leandergangso/cadock/internal/run"
 )
 
 func (s System) Require(ctx context.Context, commands []string) error {
@@ -18,7 +20,7 @@ func (s System) Require(ctx context.Context, commands []string) error {
 			return fmt.Errorf("command name cannot be empty")
 		}
 
-		script := fmt.Sprintf("command -v %s >/dev/null", command)
+		script := fmt.Sprintf("command -v %s >/dev/null", run.ShellQuote(command))
 		_, err := s.runner.Run(ctx, "system require", script)
 		if err != nil {
 			missing = append(missing, command)

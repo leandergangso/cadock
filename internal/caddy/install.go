@@ -53,7 +53,8 @@ fi
 
 curl -fsS http://127.0.0.1:2019/config/ >/dev/null
 
-if ! curl -fsS http://127.0.0.1:2019/config/apps/http/servers/srv0 >/dev/null 2>&1; then
+servers="$(curl -fsS http://127.0.0.1:2019/config/apps/http/servers 2>/dev/null || true)"
+if [ -z "$servers" ] || [ "$servers" = "{}" ]; then
 	cat <<'JSON' | curl -fsS -X POST http://127.0.0.1:2019/load -H 'Content-Type: application/json' --data-binary @-
 {
   "apps": {

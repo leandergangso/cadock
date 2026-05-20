@@ -148,6 +148,10 @@ func (p *Process) wait() processOutcome {
 		ExitCode: exitCode(waitErr),
 	}
 
+	if waitErr == nil {
+		return processOutcome{result: result}
+	}
+
 	if p.canceled.Load() {
 		if ctxErr := p.ctx.Err(); ctxErr != nil {
 			if errors.Is(ctxErr, context.Canceled) {

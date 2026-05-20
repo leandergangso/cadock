@@ -18,7 +18,6 @@ const adminURL = "http://127.0.0.1:2019"
 
 type RouteSpec struct {
 	RouteID   string
-	ProxyID   string
 	Domains   []string
 	Upstreams []string
 }
@@ -30,7 +29,7 @@ func New(runner run.Runner) Caddy {
 func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 	upstreams := spec.Upstreams
 	if len(upstreams) == 0 {
-		upstreams = []string{"127.0.0.1:1"}
+		return fmt.Errorf("upstreams are required")
 	}
 	upstreamBodies := make([]map[string]string, 0, len(upstreams))
 	for _, upstream := range upstreams {
@@ -43,7 +42,6 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 		},
 		"handle": []map[string]any{
 			{
-				"@id":       spec.ProxyID,
 				"handler":   "reverse_proxy",
 				"upstreams": upstreamBodies,
 			},
@@ -53,7 +51,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 		return err
 	}
 	idURL := adminURL + "/id/" + spec.RouteID
-	serverName, err := c.HTTPServerName(ctx)
+	serverName, err := c.ResolveHTTPServerName(ctx)
 	if err != nil {
 		return err
 	}
@@ -67,26 +65,6 @@ fi
 `, run.ShellQuote(idURL), run.ShellQuote(idURL), run.ShellQuote(routesURL))
 	script = run.PipePayload(body, script)
 	_, err = c.runner.Run(ctx, "caddy ensure route", script)
-	return err
-}
-
-func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream string) error {
-	return c.PatchUpstreams(ctx, proxyID, []string{upstream})
-}
-
-func (c Caddy) PatchUpstreams(ctx context.Context, proxyID string, upstreams []string) error {
-	body := make([]map[string]string, 0, len(upstreams))
-	for _, upstream := range upstreams {
-		body = append(body, map[string]string{"dial": upstream})
-	}
-	data, err := json.Marshal(body)
-	if err != nil {
-		return err
-	}
-	url := adminURL + "/id/" + proxyID + "/upstreams"
-	script := fmt.Sprintf("curl -fsS -o /dev/null -X PATCH %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(url))
-	script = run.PipePayload(data, script)
-	_, err = c.runner.Run(ctx, "caddy patch upstream", script)
 	return err
 }
 
@@ -121,7 +99,7 @@ func (c Caddy) ConfigureHTTPSRedirect(ctx context.Context, enabled bool) error {
 	if !enabled {
 		body = []byte(`{"disable_redirects":true}`)
 	}
-	serverName, err := c.HTTPServerName(ctx)
+	serverName, err := c.ResolveHTTPServerName(ctx)
 	if err != nil {
 		return err
 	}
@@ -138,7 +116,7 @@ func (c Caddy) DeleteRoute(ctx context.Context, routeID string) error {
 	return err
 }
 
-func (c Caddy) HTTPServerName(ctx context.Context) (string, error) {
+func (c Caddy) ResolveHTTPServerName(ctx context.Context) (string, error) {
 	script := "curl -fsS " + run.ShellQuote(adminURL+"/config/apps/http/servers")
 	res, err := c.runner.Run(ctx, "caddy list http servers", script, run.WithOutput(nil))
 	if err != nil {
@@ -150,26 +128,21 @@ func (c Caddy) HTTPServerName(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	if len(servers) == 0 {
-		return "srv0", nil
-	}
-	if len(servers) > 1 {
+	if len(servers) != 1 {
 		names := make([]string, 0, len(servers))
 		for name := range servers {
 			names = append(names, name)
 		}
 		sort.Strings(names)
+		if len(names) == 0 {
+			return "", fmt.Errorf("no caddy http servers found")
+		}
 		return "", fmt.Errorf("multiple caddy http servers found: %s", strings.Join(names, ", "))
 	}
-	if _, ok := servers["srv0"]; ok {
-		return "srv0", nil
-	}
 
-	names := make([]string, 0, len(servers))
 	for name := range servers {
-		names = append(names, name)
+		return name, nil
 	}
-	sort.Strings(names)
 
-	return names[0], nil
+	return "", fmt.Errorf("could not resolve caddy http server")
 }

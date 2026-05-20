@@ -35,10 +35,6 @@ func newTunnelCmd(*globalFlags) *cobra.Command {
 			if flags.sshTarget == "" {
 				return fmt.Errorf("ssh target is required")
 			}
-			if len(flags.domains) == 0 {
-				return fmt.Errorf("at least one --domain is required")
-			}
-
 			localHost, localPort, err := parseEndpoint(flags.localAddr, "127.0.0.1")
 			if err != nil {
 				return err
@@ -118,10 +114,6 @@ fi
 			}
 			routeName := hash[:12]
 			routeID := caddy.RouteID("tunnel", routeName)
-			serverName, err := sshCaddy.HTTPServerName(cmd.Context())
-			if err != nil {
-				return err
-			}
 
 			if err := sshCaddy.EnsureRoute(cmd.Context(), caddy.RouteSpec{
 				RouteID:   routeID,

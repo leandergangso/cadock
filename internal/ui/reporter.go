@@ -13,6 +13,7 @@ import (
 
 type Reporter struct {
 	out         io.Writer
+	mu          sync.Mutex
 	currentStep *Step
 	Theme       Theme
 }
@@ -31,8 +32,11 @@ func NewReporter(out io.Writer) *Reporter {
 
 func (r *Reporter) Output() run.OutputFn {
 	return func(line string) {
-		if r.currentStep != nil {
-			r.currentStep.Output(line)
+		r.mu.Lock()
+		step := r.currentStep
+		r.mu.Unlock()
+		if step != nil {
+			step.Output(line)
 			return
 		}
 		fmt.Fprintf(r.out, "%s %s\n", r.Theme.Muted.Render(iconLog), r.Theme.Muted.Render(line))
@@ -40,16 +44,20 @@ func (r *Reporter) Output() run.OutputFn {
 }
 
 func (r *Reporter) Close() {
-	if r.currentStep != nil {
-		r.currentStep.aborted()
-		r.currentStep = nil
+	r.mu.Lock()
+	step := r.currentStep
+	r.mu.Unlock()
+	if step != nil {
+		step.aborted()
 	}
 }
 
 func (r *Reporter) completeCurrent() {
-	if r.currentStep != nil {
-		r.currentStep.complete()
-		r.currentStep = nil
+	r.mu.Lock()
+	step := r.currentStep
+	r.mu.Unlock()
+	if step != nil {
+		step.complete()
 		fmt.Fprintln(r.out)
 	}
 }
@@ -62,15 +70,19 @@ func (r *Reporter) Step(format string, args ...any) *Step {
 		name:     name,
 		started:  time.Now(),
 	}
+	r.mu.Lock()
 	r.currentStep = step
+	r.mu.Unlock()
 	fmt.Fprintln(r.out, r.Theme.Pending.Render(fmt.Sprintf("%s %s", iconPending, name)))
 	return step
 }
 
 func (r *Reporter) Failed(err error) error {
-	if r.currentStep != nil {
-		err = r.currentStep.failed(err)
-		r.currentStep = nil
+	r.mu.Lock()
+	step := r.currentStep
+	r.mu.Unlock()
+	if step != nil {
+		err = step.failed(err)
 	}
 	return err
 }
@@ -113,11 +125,7 @@ func (s *Step) Warn(format string, args ...any) {
 
 func (s *Step) complete() {
 	s.stop()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.reporter.currentStep == s {
-		s.reporter.currentStep = nil
-	}
+	s.reporter.clearCurrentStep(s)
 	fmt.Fprintf(s.reporter.out, "%s\n", s.reporter.Theme.Pending.Render(iconSuccess))
 }
 
@@ -128,11 +136,7 @@ func (s *Step) failed(err error) error {
 	}
 	s.stop()
 	duration := time.Since(s.started)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.reporter.currentStep == s {
-		s.reporter.currentStep = nil
-	}
+	s.reporter.clearCurrentStep(s)
 	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Failure.Render(iconFailure), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
 	fmt.Fprintf(s.reporter.out, "%s %v\n", s.reporter.Theme.Failure.Render("  error:"), err)
 	return &ReporterError{
@@ -144,11 +148,7 @@ func (s *Step) failed(err error) error {
 func (s *Step) aborted() {
 	s.stop()
 	duration := time.Since(s.started)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.reporter.currentStep == s {
-		s.reporter.currentStep = nil
-	}
+	s.reporter.clearCurrentStep(s)
 	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Warning.Render(iconAborted), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
 }
 
@@ -160,6 +160,14 @@ func (s *Step) stop() {
 	}
 	s.stopped = true
 	s.mu.Unlock()
+}
+
+func (r *Reporter) clearCurrentStep(step *Step) {
+	r.mu.Lock()
+	if r.currentStep == step {
+		r.currentStep = nil
+	}
+	r.mu.Unlock()
 }
 
 func formatDuration(duration time.Duration) string {
