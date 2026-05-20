@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 
@@ -17,16 +18,20 @@ func (w workflow) RunLogs(ctx context.Context, file config.File, serviceName str
 		return fmt.Errorf("service %q not found", serviceName)
 	}
 
+	matched := false
 	for _, serverName := range service.Servers {
 		if serverFilter != "" && serverName != serverFilter {
 			continue
 		}
+		matched = true
 		server, ok := file.Servers[serverName]
 		if !ok {
 			return fmt.Errorf("services.%s.servers references unknown server %q", serviceName, serverName)
 		}
-		w.reporter.Step("Logs for %q on %q", serviceName, serverName)
-		sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter.Output())
+		fmt.Fprintf(os.Stdout, "Logs for %q on %q\n", serviceName, serverName)
+		sshRunner := run.NewSSH(server.Host, server.User, server.Port, func(line string) {
+			fmt.Fprintln(os.Stdout, line)
+		})
 		sshDocker := docker.New(sshRunner)
 
 		containers, err := sshDocker.ServiceContainers(ctx, file.Name, serviceName, serverName)
@@ -50,11 +55,15 @@ func (w workflow) RunLogs(ctx context.Context, file config.File, serviceName str
 		}
 	}
 
+	if serverFilter != "" && !matched {
+		return fmt.Errorf("service %q is not deployed on server %q", serviceName, serverFilter)
+	}
+
 	return nil
 }
 
 func sortContainers(containers []docker.ContainerInfo) {
 	sort.SliceStable(containers, func(i, j int) bool {
-		return strings.Compare(containers[i].Name, containers[j].Name) > 0
+		return strings.Compare(containers[i].Name, containers[j].Name) < 0
 	})
 }

@@ -58,12 +58,9 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 	routesURL := adminURL + "/config/apps/http/servers/" + serverName + "/routes"
 	payload := run.ShellQuote(string(body))
 	script := fmt.Sprintf(`
-if curl -fsS %s >/dev/null 2>&1; then
-	printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-
-else
-	printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-
-fi
-`, run.ShellQuote(idURL), payload, run.ShellQuote(idURL), payload, run.ShellQuote(routesURL))
+curl -fsS -X DELETE %s >/dev/null 2>&1 || true
+printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-
+`, run.ShellQuote(idURL), payload, run.ShellQuote(routesURL))
 	_, err = c.runner.Run(ctx, "caddy ensure route", script)
 	return err
 }
