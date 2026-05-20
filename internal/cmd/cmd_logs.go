@@ -22,12 +22,10 @@ func newLogsCmd(global *globalFlags) *cobra.Command {
 			}
 			reporter := newReporter(global)
 			defer reporter.Close()
-			reporter.Start("Streaming logs")
 			err = workflow.New(reporter).RunLogs(cmd.Context(), file, args[0], server, tail, follow)
 			if err != nil {
 				return reporter.Failed(err)
 			}
-			reporter.Success("Logs completed")
 			return nil
 		},
 	}

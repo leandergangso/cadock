@@ -68,18 +68,6 @@ func (r *Reporter) Step(format string, args ...any) *Step {
 	return step
 }
 
-func (r *Reporter) Start(format string, args ...any) {
-	r.completeCurrent()
-	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.Theme.Pending.Render(fmt.Sprintf("%s %s", iconPending, msg)))
-}
-
-func (r *Reporter) Success(format string, args ...any) {
-	r.completeCurrent()
-	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintln(r.out, r.Theme.Success.Render(fmt.Sprintf("%s %s", iconSuccess, msg)))
-}
-
 func (r *Reporter) Failed(err error) error {
 	if r.currentStep != nil {
 		err = r.currentStep.failed(err)

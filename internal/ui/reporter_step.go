@@ -42,7 +42,7 @@ func (s *Step) Warn(format string, args ...any) {
 		return
 	}
 	s.warned = true
-	fmt.Fprintln(s.reporter.out, s.reporter.Theme.Warning.Render(fmt.Sprintf("%s %s", iconWarning, message)))
+	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Warning.Render(iconWarning), message)
 }
 
 func (s *Step) success() {
@@ -59,7 +59,7 @@ func (s *Step) success() {
 		style = s.reporter.Theme.Warning
 		icon = iconWarning
 	}
-	fmt.Fprintln(s.reporter.out, style.Render(fmt.Sprintf("%s %s %s", icon, s.name, formatDuration(duration))))
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", style.Render(icon), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
 }
 
 func (s *Step) failed(err error) error {
@@ -74,8 +74,8 @@ func (s *Step) failed(err error) error {
 	if s.reporter.currentStep == s {
 		s.reporter.currentStep = nil
 	}
-	fmt.Fprintln(s.reporter.out, s.reporter.Theme.Failure.Render(fmt.Sprintf("%s %s %s", iconFailure, s.name, formatDuration(duration))))
-	fmt.Fprintln(s.reporter.out, s.reporter.Theme.Failure.Render(fmt.Sprintf("%s %v", "  error:", err)))
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Failure.Render(iconFailure), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
+	fmt.Fprintf(s.reporter.out, "%s %v\n", s.reporter.Theme.Failure.Render("  error:"), err)
 	return &ReporterError{
 		Err:  err,
 		Code: 1,
@@ -90,7 +90,7 @@ func (s *Step) aborted() {
 	if s.reporter.currentStep == s {
 		s.reporter.currentStep = nil
 	}
-	fmt.Fprintln(s.reporter.out, s.reporter.Theme.Warning.Render(fmt.Sprintf("%s %s %s", iconAborted, s.name, formatDuration(duration))))
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Warning.Render(iconAborted), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
 }
 
 func (s *Step) stop() {

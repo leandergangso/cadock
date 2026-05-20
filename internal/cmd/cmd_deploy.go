@@ -24,12 +24,10 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 			}
 			reporter := newReporter(global)
 			defer reporter.Close()
-			reporter.Start("Deploying to servers")
 			err = workflow.New(reporter).RunDeploy(cmd.Context(), file, global.ConfigPath, service, opts)
 			if err != nil {
 				return reporter.Failed(err)
 			}
-			reporter.Success("Deploy completed")
 			return nil
 		},
 	}
