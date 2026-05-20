@@ -12,7 +12,7 @@ type File struct {
 type Registry struct {
 	Server   string `json:"server" jsonschema:"title=Registry server,description=Registry hostname used to prefix images without an explicit registry.,example=ghcr.io,minLength=1"`
 	Username string `json:"username" jsonschema:"title=Registry username,description=Username used for docker login.,minLength=1"`
-	Password string `json:"password" jsonschema:"title=Registry password key,description=Secret key resolved from the age secrets file or local environment.,example=REGISTRY_PASSWORD,minLength=1"`
+	Password string `json:"password" jsonschema:"title=Registry password key,description=Secret key resolved from the age secrets file or local environment.,example=REGISTRY_TOKEN,minLength=1"`
 }
 
 type Server struct {

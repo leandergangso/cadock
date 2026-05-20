@@ -54,7 +54,7 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "add",
 		Short:   "Add or update an encrypted secret",
-		Example: "cadock secret add REGISTRY_PASSWORD=supersecret",
+		Example: "cadock secret add REGISTRY_TOKEN=supersecret",
 		Args:    exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key, value, ok := strings.Cut(args[0], "=")

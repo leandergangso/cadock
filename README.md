@@ -60,11 +60,11 @@ cadock does not write deployment state files to servers. It discovers managed re
 
 ## Secrets
 
-Registry passwords and runtime secrets are references, not raw literals:
+Registry tokens and runtime secrets are references, not raw literals:
 
 ```yaml
 registry:
-  password: GHCR_TOKEN
+  password: REGISTRY_TOKEN
 
 secrets:
   file: .cadock/secrets.env.age

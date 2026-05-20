@@ -21,7 +21,7 @@ func newInitCmd(global *globalFlags) *cobra.Command {
 		Use:   "init",
 		Short: "Create deploy.yaml and .cadock files",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runInit(global, flags.Name, flags.Force)
+			return runInit(flags.Name, flags.Force)
 		},
 	}
 
@@ -31,7 +31,7 @@ func newInitCmd(global *globalFlags) *cobra.Command {
 	return cmd
 }
 
-func runInit(global *globalFlags, name string, force bool) error {
+func runInit(name string, force bool) error {
 	err := os.MkdirAll(".cadock", 0o755)
 	if err != nil {
 		return err
@@ -50,7 +50,7 @@ name: ` + name + `
 registry:
   server: ghcr.io
   username: your-username
-  password: REGISTRY_PASSWORD
+  password: REGISTRY_TOKEN
 
 servers:
   api:
@@ -94,11 +94,24 @@ services:
 	}
 
 	secretPath := filepath.Join(".cadock", "secrets.env.age")
+	secretMissing := false
 	_, err = os.Stat(secretPath)
-	if err != nil || force {
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		secretMissing = true
+	}
+	if secretMissing || force {
 		err = secret.Rekey(deployPath)
 		if err != nil {
 			return err
+		}
+		if secretMissing {
+			err = secret.Set(deployPath, "REGISTRY_TOKEN", "")
+			if err != nil {
+				return err
+			}
 		}
 		ui.Success("Created encrypted secret file: %s (edit with: 'cadock secret edit')", secretPath)
 	}
