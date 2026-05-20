@@ -1,9 +1,6 @@
 package run
 
-import (
-	"fmt"
-	"strings"
-)
+import "fmt"
 
 // Result is the captured result of a local or SSH command.
 type Result struct {
@@ -27,26 +24,13 @@ type ExitError struct {
 
 // Error returns a human-readable command failure message.
 func (e *ExitError) Error() string {
-	stderr := strings.TrimSpace(e.Result.Stderr)
 	if e.Result.ExitCode == 255 {
-		msg := stderr
-		if msg == "" {
-			msg = e.Err.Error()
-		}
-		return msg
+		return e.Err.Error()
 	}
 	if e.Result.Target != "" {
-		msg := fmt.Sprintf("command %q failed on %s with exit code %d", e.Result.Label, e.Result.Target, e.Result.ExitCode)
-		if stderr != "" {
-			return msg + ": " + stderr
-		}
-		return msg
+		return fmt.Sprintf("command %q failed on %s with exit code %d", e.Result.Label, e.Result.Target, e.Result.ExitCode)
 	}
-	msg := fmt.Sprintf("command %q failed with exit code %d", e.Result.Label, e.Result.ExitCode)
-	if stderr != "" {
-		return msg + ": " + stderr
-	}
-	return msg
+	return fmt.Sprintf("command %q failed with exit code %d", e.Result.Label, e.Result.ExitCode)
 }
 
 // Unwrap returns the underlying exec error.

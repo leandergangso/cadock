@@ -50,8 +50,9 @@ func (r *Reporter) Close() {
 
 func (r *Reporter) completeCurrent() {
 	if r.currentStep != nil {
-		r.currentStep.success()
+		r.currentStep.complete()
 		r.currentStep = nil
+		fmt.Fprintln(r.out)
 	}
 }
 

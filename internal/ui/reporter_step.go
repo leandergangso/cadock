@@ -12,7 +12,6 @@ type Step struct {
 	name     string
 	started  time.Time
 	mu       sync.Mutex
-	warned   bool
 	stopped  bool
 }
 
@@ -41,30 +40,22 @@ func (s *Step) Warn(format string, args ...any) {
 	if s.stopped {
 		return
 	}
-	s.warned = true
-	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Warning.Render(iconWarning), message)
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Muted.Render(iconLog), s.reporter.Theme.Warning.Render(iconWarning), message)
 }
 
-func (s *Step) success() {
+func (s *Step) complete() {
 	s.stop()
-	duration := time.Since(s.started)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.reporter.currentStep == s {
 		s.reporter.currentStep = nil
 	}
-	style := s.reporter.Theme.Success
-	icon := iconSuccess
-	if s.warned {
-		style = s.reporter.Theme.Warning
-		icon = iconWarning
-	}
-	fmt.Fprintf(s.reporter.out, "%s %s %s\n", style.Render(icon), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
+	fmt.Fprintf(s.reporter.out, "%s\n", s.reporter.Theme.Pending.Render(iconSuccess))
 }
 
 func (s *Step) failed(err error) error {
 	if err == nil {
-		s.success()
+		s.complete()
 		return nil
 	}
 	s.stop()
