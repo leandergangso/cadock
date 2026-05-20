@@ -1,9 +1,6 @@
 package cmd
 
 import (
-	"fmt"
-	"os"
-
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
@@ -37,10 +34,10 @@ func newRecipientListCmd(global *globalFlags) *cobra.Command {
 			}
 			for _, entry := range entries {
 				if entry.Comment == "" {
-					fmt.Fprintln(os.Stdout, entry.Recipient)
+					ui.Line("%s", entry.Recipient)
 					continue
 				}
-				fmt.Fprintf(os.Stdout, "%s\t%s\n", entry.Recipient, entry.Comment)
+				ui.Line("%s\t%s", entry.Recipient, entry.Comment)
 			}
 			return nil
 		},

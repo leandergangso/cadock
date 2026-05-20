@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-func NewSSH(host, user string, port int, output OutputProvider) *ssh {
+func NewSSH(host, user string, port int, output OutputFn) *ssh {
 	return &ssh{
 		Host:   host,
 		User:   user,
@@ -20,16 +20,27 @@ func NewSSH(host, user string, port int, output OutputProvider) *ssh {
 	}
 }
 
+func NewSSHTarget(target string, output OutputFn) *ssh {
+	return &ssh{
+		Target:    target,
+		rawTarget: true,
+		output:    output,
+	}
+}
+
 type ssh struct {
 	Host string
 	User string
 	Port int
 
+	Target    string
+	rawTarget bool
+
 	DisableMultiplexing bool
 	ControlPersist      string
 	ControlDir          string
 
-	output OutputProvider
+	output OutputFn
 }
 
 func (ssh *ssh) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
@@ -64,13 +75,8 @@ func (ssh *ssh) Run(ctx context.Context, label string, script string, opts ...Op
 	cmd := exec.CommandContext(ctx, "ssh", args...)
 	cmd.Stdin = strings.NewReader(script)
 
-	var output OutputFn
-	if ssh.output != nil {
-		output = ssh.output.Output()
-	}
-
-	stdout := newStreamWriter(output)
-	stderr := newStreamWriter(output)
+	stdout := newStreamWriter(ssh.output)
+	stderr := newStreamWriter(ssh.output)
 
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
@@ -81,7 +87,7 @@ func (ssh *ssh) Run(ctx context.Context, label string, script string, opts ...Op
 	stderr.Flush()
 
 	result = Result{
-		Target:   ssh.Host,
+		Target:   host,
 		Label:    label,
 		Stdout:   stdout.Text(),
 		Stderr:   stderr.Text(),
@@ -103,15 +109,17 @@ func (ssh *ssh) Run(ctx context.Context, label string, script string, opts ...Op
 }
 
 func (ssh ssh) args(host string) ([]string, error) {
-	port := ssh.Port
-	if port == 0 {
-		port = 22
-	}
-
 	args := []string{
 		"-o", "BatchMode=yes",
 		"-o", "ConnectTimeout=10",
-		"-p", strconv.Itoa(port),
+	}
+
+	if !ssh.rawTarget {
+		port := ssh.Port
+		if port == 0 {
+			port = 22
+		}
+		args = append(args, "-p", strconv.Itoa(port))
 	}
 
 	if !ssh.DisableMultiplexing {
@@ -138,6 +146,12 @@ func (ssh ssh) args(host string) ([]string, error) {
 }
 
 func (ssh ssh) target() (string, error) {
+	if ssh.rawTarget {
+		if ssh.Target == "" {
+			return "", fmt.Errorf("missing target")
+		}
+		return ssh.Target, nil
+	}
 	if ssh.Host == "" {
 		return "", fmt.Errorf("missing host")
 	}

@@ -8,14 +8,14 @@ import (
 	"strings"
 )
 
-func NewLocal(output OutputProvider) *local {
+func NewLocal(output OutputFn) *local {
 	return &local{
 		output: output,
 	}
 }
 
 type local struct {
-	output OutputProvider
+	output OutputFn
 }
 
 func (l *local) Run(ctx context.Context, label string, script string, opts ...Option) (Result, error) {
@@ -38,13 +38,8 @@ func (l *local) Run(ctx context.Context, label string, script string, opts ...Op
 	cmd := exec.CommandContext(ctx, "bash", "-s")
 	cmd.Stdin = strings.NewReader(script)
 
-	var output OutputFn
-	if l.output != nil {
-		output = l.output.Output()
-	}
-
-	stdout := newStreamWriter(output)
-	stderr := newStreamWriter(output)
+	stdout := newStreamWriter(l.output)
+	stderr := newStreamWriter(l.output)
 
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr

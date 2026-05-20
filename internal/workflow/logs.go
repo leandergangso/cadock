@@ -27,7 +27,7 @@ func (w workflow) RunLogs(ctx context.Context, file config.File, serviceName str
 		}
 		step := w.reporter.Step("Logs for %q on %q", serviceName, serverName)
 		step.Info("streaming logs")
-		sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter)
+		sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter.Output())
 		sshDocker := docker.New(sshRunner)
 
 		containers, err := sshDocker.ServiceContainers(ctx, file.Name, serviceName, serverName)

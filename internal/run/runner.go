@@ -10,10 +10,6 @@ type Runner interface {
 	Run(ctx context.Context, label string, script string, opts ...Option) (Result, error)
 }
 
-type OutputProvider interface {
-	Output() OutputFn
-}
-
 type OutputFn func(line string)
 type Option func(*commandCtx)
 

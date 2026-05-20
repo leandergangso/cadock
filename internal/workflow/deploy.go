@@ -28,7 +28,7 @@ type DeployOptions struct {
 func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, opts DeployOptions) error {
 	w.reporter.Section("Pre deployment")
 
-	localRunner := run.NewLocal(w.reporter)
+	localRunner := run.NewLocal(w.reporter.Output())
 	localSys := system.New(localRunner)
 	localGit := git.New(localRunner)
 	localDocker := docker.New(localRunner)
@@ -117,7 +117,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 	for _, name := range sortedKeys(file.Servers) {
 		server := file.Servers[name]
 		step = w.reporter.Step("Verify server %q", name)
-		sshExec := run.NewSSH(server.Host, server.User, server.Port, w.reporter)
+		sshExec := run.NewSSH(server.Host, server.User, server.Port, w.reporter.Output())
 		sshDocker := docker.New(sshExec)
 		sshCaddy := caddy.New(sshExec)
 		if err := sshDocker.EnsureInstalled(ctx); err != nil {
@@ -168,7 +168,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 func (w workflow) deployAccessory(ctx context.Context, configPath string, file config.File, name string, accessory *config.Accessory, serverName string, server *config.Server) error {
 	step := w.reporter.Step("Deploy accessory %q on %q", name, serverName)
 
-	sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter)
+	sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter.Output())
 	sshDocker := docker.New(sshRunner)
 
 	env, err := runtimeEnv(configPath, accessory.EnvFile, accessory.Env, accessory.Secrets)
@@ -254,7 +254,6 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 		if container.Name == containerName {
 			continue
 		}
-		w.cleanupDeployment(ctx, step, sshDocker, container.Name, "")
 		w.cleanupDeployment(ctx, step, sshDocker, container.Name, container.Image)
 	}
 
@@ -264,7 +263,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 func (w workflow) deployService(ctx context.Context, configPath string, file config.File, name string, service *config.Service, serverName string, server *config.Server, image string) error {
 	step := w.reporter.Step("Deploy service %q on %q", name, serverName)
 
-	sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter)
+	sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter.Output())
 	sshDocker := docker.New(sshRunner)
 	sshCaddy := caddy.New(sshRunner)
 

@@ -57,6 +57,13 @@ func (c Caddy) PatchUpstream(ctx context.Context, proxyID string, upstream strin
 	return err
 }
 
+func (c Caddy) DeleteRoute(ctx context.Context, routeID string) error {
+	url := adminURL + "/id/" + routeID
+	script := fmt.Sprintf("curl -fsS -X DELETE %s >/dev/null 2>&1 || true", run.ShellQuote(url))
+	_, err := c.runner.Run(ctx, "caddy delete route", script)
+	return err
+}
+
 func (c Caddy) routeJSON(spec RouteSpec) map[string]any {
 	return map[string]any{
 		"@id": spec.RouteID,
