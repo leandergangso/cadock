@@ -193,6 +193,12 @@ func (d Docker) Start(ctx context.Context, name string) error {
 	return err
 }
 
+func (d Docker) Stop(ctx context.Context, name string) error {
+	script := "docker stop " + run.ShellQuote(name)
+	_, err := d.runner.Run(ctx, "docker stop", script)
+	return err
+}
+
 func (d Docker) Remove(ctx context.Context, name string) error {
 	script := "docker rm -f " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker remove", script)

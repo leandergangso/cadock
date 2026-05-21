@@ -238,58 +238,88 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 		return err
 	}
 
+	desiredExists := false
+	oldContainers := []docker.ContainerInfo{}
 	for _, container := range containers {
 		if container.Name == containerName {
-			if container.State != "running" {
-				step = w.reporter.Step("Start accessory %q on %q", name, serverName)
-				if err := sshDocker.Start(ctx, container.Name); err != nil {
-					step.Warn("could not start existing container %q: %v", container.Name, err)
-					return err
+			if container.State == "running" {
+				for _, old := range containers {
+					if old.Name == containerName {
+						continue
+					}
+					w.cleanupDeployment(ctx, step, sshDocker, old.Name, old.Image)
 				}
+				return nil
 			}
-			for _, old := range containers {
-				if old.Name == containerName {
-					continue
-				}
-				w.cleanupDeployment(ctx, step, sshDocker, old.Name, old.Image)
-			}
-			return nil
+			desiredExists = true
+			continue
 		}
+		oldContainers = append(oldContainers, container)
 	}
 
-	w.reporter.Step("Prepare accessory %q on %q", name, serverName)
-	if err := sshDocker.Pull(ctx, accessory.Image); err != nil {
-		return err
+	created := false
+	if !desiredExists {
+		w.reporter.Step("Prepare accessory %q on %q", name, serverName)
+		if err := sshDocker.Pull(ctx, accessory.Image); err != nil {
+			return err
+		}
+
+		networkName := fmt.Sprintf("cadock-%s", file.Name)
+		if err := sshDocker.EnsureNetwork(ctx, networkName); err != nil {
+			return err
+		}
+
+		if err := sshDocker.Create(ctx, docker.ContainerSpec{
+			Name:       containerName,
+			Image:      accessory.Image,
+			Network:    networkName,
+			Ports:      accessory.Ports,
+			Entrypoint: accessory.Entrypoint,
+			Command:    accessory.Command,
+			Env:        env,
+			Volumes:    volumes,
+		}); err != nil {
+			return err
+		}
+		created = true
 	}
 
-	networkName := fmt.Sprintf("cadock-%s", file.Name)
-	if err := sshDocker.EnsureNetwork(ctx, networkName); err != nil {
-		return err
-	}
-
-	if err := sshDocker.Create(ctx, docker.ContainerSpec{
-		Name:       containerName,
-		Image:      accessory.Image,
-		Network:    networkName,
-		Ports:      accessory.Ports,
-		Entrypoint: accessory.Entrypoint,
-		Command:    accessory.Command,
-		Env:        env,
-		Volumes:    volumes,
-	}); err != nil {
-		return err
+	stoppedOld := []docker.ContainerInfo{}
+	if len(oldContainers) > 0 {
+		step = w.reporter.Step("Stop old accessory %q on %q", name, serverName)
+		for _, old := range oldContainers {
+			if old.State != "running" {
+				continue
+			}
+			if err := sshDocker.Stop(ctx, old.Name); err != nil {
+				if created {
+					w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
+				}
+				for _, stopped := range stoppedOld {
+					if err := sshDocker.Start(ctx, stopped.Name); err != nil {
+						step.Warn("could not restart previous accessory %q: %v", stopped.Name, err)
+					}
+				}
+				return err
+			}
+			stoppedOld = append(stoppedOld, old)
+		}
 	}
 
 	step = w.reporter.Step("Start accessory %q on %q", name, serverName)
 	if err := sshDocker.Start(ctx, containerName); err != nil {
-		w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
+		if created {
+			w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
+		}
+		for _, old := range stoppedOld {
+			if err := sshDocker.Start(ctx, old.Name); err != nil {
+				step.Warn("could not restart previous accessory %q: %v", old.Name, err)
+			}
+		}
 		return err
 	}
 
-	for _, container := range containers {
-		if container.Name == containerName {
-			continue
-		}
+	for _, container := range oldContainers {
 		w.cleanupDeployment(ctx, step, sshDocker, container.Name, container.Image)
 	}
 
