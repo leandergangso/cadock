@@ -75,16 +75,9 @@ cat <<'JSON' | curl -fsS -X POST http://127.0.0.1:2019/load -H 'Content-Type: ap
     "http": {
       "servers": {
         "srv0": {
-          "listen": [":80", ":443"],
-          "routes": [],
-          "tls_connection_policies": [{}],
-          "automatic_https": {}
+          "listen": [":80"],
+          "routes": []
         }
-      }
-    },
-    "tls": {
-      "automation": {
-        "policies": [{}]
       }
     }
   }
