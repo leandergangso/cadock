@@ -116,10 +116,12 @@ func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []str
 	}
 	ui.Line("")
 	ui.Info("Checking tunnel prerequisites")
+	ui.Info("Ensuring remote Caddy admin API")
 	if err := sshCaddy.EnsureInstalled(ctx); err != nil {
 		return err
 	}
 
+	ui.Info("Checking remote port availability")
 	portCheck := fmt.Sprintf(`
 if ss -H -ltn %s | grep -q .; then
 	echo "remote port %d is already in use" >&2
@@ -130,7 +132,7 @@ fi
 		return err
 	}
 
-	ui.Info("Preparing Caddy route")
+	ui.Info("Preparing temporary Caddy route")
 	hash, err := config.HashData(struct {
 		SSHTarget string   `json:"ssh_target"`
 		SSHPort   int      `json:"ssh_port"`
