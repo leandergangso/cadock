@@ -130,7 +130,7 @@ func (s *Step) Warn(format string, args ...any) {
 func (s *Step) complete() {
 	s.stop()
 	s.reporter.clearCurrentStep(s)
-	fmt.Fprintf(s.reporter.out, "%s\n", s.reporter.Theme.Pending.Render(iconSuccess))
+	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Pending.Render(iconSuccess), s.reporter.Theme.Muted.Render("done"))
 }
 
 func (s *Step) failed(err error) error {

@@ -27,7 +27,7 @@ tasks:
     cmds:
       - bash hacks/vps.sh clean
 
-  check:
+  tidy:
     desc: Check for any issues and apply fixes
     cmds:
       - gofmt -w .

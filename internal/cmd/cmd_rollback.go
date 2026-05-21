@@ -26,6 +26,7 @@ func newRollbackCmd(global *globalFlags) *cobra.Command {
 			}
 			reporter := ui.NewReporter()
 			defer reporter.Close()
+
 			err = workflow.New(reporter).RunDeploy(cmd.Context(), file, global.ConfigPath, args[0], workflow.DeployOptions{
 				ImageTag: tag,
 			})

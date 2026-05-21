@@ -558,15 +558,6 @@ func upstreamPort(service *config.Service) int {
 	return service.Caddy.UpstreamPort
 }
 
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for key := range m {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
 func (w workflow) cleanupDeployment(ctx context.Context, step *ui.Step, sshDocker docker.Docker, containerName string, imageName string) {
 	cleanupCtx := ctx
 	if cleanupCtx == nil || cleanupCtx.Err() != nil {
