@@ -5,10 +5,9 @@ import (
 	"strings"
 
 	"github.com/leandergangso/cadock/internal/config"
-	"github.com/spf13/cobra"
-
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/ui"
+	"github.com/spf13/cobra"
 	"slices"
 )
 
@@ -35,11 +34,17 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 		Short: "List encrypted secret keys",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			paths, err := config.ResolveSecretPaths(global.ConfigPath)
-			if err != nil {
-				return err
+			secretFile := config.DefaultSecretsFile
+			if global.ConfigPath != "" {
+				file, err := config.Load(global.ConfigPath)
+				if err != nil {
+					return err
+				}
+				if file.Secrets != nil && file.Secrets.File != "" {
+					secretFile = file.Secrets.File
+				}
 			}
-			values, err := secret.ReadSecrets(paths.SecretsFile)
+			values, err := secret.ReadSecrets(secretFile)
 			if err != nil {
 				return err
 			}
@@ -72,11 +77,25 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 			if !ok || strings.TrimSpace(key) == "" {
 				return fmt.Errorf("expected key=value")
 			}
-			paths, err := config.ResolveSecretPaths(global.ConfigPath)
-			if err != nil {
-				return err
+
+			secretFile := config.DefaultSecretsFile
+			recipientsFile := config.DefaultRecipientsFile
+			if global.ConfigPath != "" {
+				file, err := config.Load(global.ConfigPath)
+				if err != nil {
+					return err
+				}
+				if file.Secrets != nil {
+					if file.Secrets.File != "" {
+						secretFile = file.Secrets.File
+					}
+					if file.Secrets.Recipients != "" {
+						recipientsFile = file.Secrets.Recipients
+					}
+				}
 			}
-			if err := secret.Set(paths.SecretsFile, paths.RecipientsFile, key, value); err != nil {
+
+			if err := secret.Set(secretFile, recipientsFile, key, value); err != nil {
 				return err
 			}
 			ui.Success("Saved secret: %s", key)
@@ -93,12 +112,25 @@ func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
-			paths, err := config.ResolveSecretPaths(global.ConfigPath)
-			if err != nil {
-				return err
+
+			secretFile := config.DefaultSecretsFile
+			recipientsFile := config.DefaultRecipientsFile
+			if global.ConfigPath != "" {
+				file, err := config.Load(global.ConfigPath)
+				if err != nil {
+					return err
+				}
+				if file.Secrets != nil {
+					if file.Secrets.File != "" {
+						secretFile = file.Secrets.File
+					}
+					if file.Secrets.Recipients != "" {
+						recipientsFile = file.Secrets.Recipients
+					}
+				}
 			}
-			err = secret.Remove(paths.SecretsFile, paths.RecipientsFile, key)
-			if err != nil {
+
+			if err := secret.Remove(secretFile, recipientsFile, key); err != nil {
 				return err
 			}
 			ui.Success("Removed secret: %s", key)
@@ -114,12 +146,24 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 		Short: "Edit encrypted secrets in $EDITOR",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			paths, err := config.ResolveSecretPaths(global.ConfigPath)
-			if err != nil {
-				return err
+			secretFile := config.DefaultSecretsFile
+			recipientsFile := config.DefaultRecipientsFile
+			if global.ConfigPath != "" {
+				file, err := config.Load(global.ConfigPath)
+				if err != nil {
+					return err
+				}
+				if file.Secrets != nil {
+					if file.Secrets.File != "" {
+						secretFile = file.Secrets.File
+					}
+					if file.Secrets.Recipients != "" {
+						recipientsFile = file.Secrets.Recipients
+					}
+				}
 			}
-			err = secret.Edit(paths.SecretsFile, paths.RecipientsFile)
-			if err != nil {
+
+			if err := secret.Edit(secretFile, recipientsFile); err != nil {
 				return err
 			}
 			ui.Success("Updated encrypted secrets")
@@ -135,12 +179,24 @@ func newSecretsRekeyCmd(global *globalFlags) *cobra.Command {
 		Short: "Re-encrypt secrets with the current recipients",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			paths, err := config.ResolveSecretPaths(global.ConfigPath)
-			if err != nil {
-				return err
+			secretFile := config.DefaultSecretsFile
+			recipientsFile := config.DefaultRecipientsFile
+			if global.ConfigPath != "" {
+				file, err := config.Load(global.ConfigPath)
+				if err != nil {
+					return err
+				}
+				if file.Secrets != nil {
+					if file.Secrets.File != "" {
+						secretFile = file.Secrets.File
+					}
+					if file.Secrets.Recipients != "" {
+						recipientsFile = file.Secrets.Recipients
+					}
+				}
 			}
-			err = secret.Rekey(paths.SecretsFile, paths.RecipientsFile)
-			if err != nil {
+
+			if err := secret.Rekey(secretFile, recipientsFile); err != nil {
 				return err
 			}
 			ui.Success("Re-encrypted secrets")

@@ -28,11 +28,17 @@ func newRecipientListCmd(global *globalFlags) *cobra.Command {
 		Short: "List recipients",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			paths, err := config.ResolveSecretPaths(global.ConfigPath)
-			if err != nil {
-				return err
+			recipientsFile := config.DefaultRecipientsFile
+			if global.ConfigPath != "" {
+				file, err := config.Load(global.ConfigPath)
+				if err != nil {
+					return err
+				}
+				if file.Secrets != nil && file.Secrets.Recipients != "" {
+					recipientsFile = file.Secrets.Recipients
+				}
 			}
-			entries, err := secret.ReadRecipientEntries(paths.RecipientsFile)
+			entries, err := secret.ReadRecipientEntries(recipientsFile)
 			if err != nil {
 				return err
 			}
@@ -55,14 +61,26 @@ func newRecipientAddCmd(global *globalFlags) *cobra.Command {
 		Short: "Add a recipient",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			paths, err := config.ResolveSecretPaths(global.ConfigPath)
-			if err != nil {
+			secretFile := config.DefaultSecretsFile
+			recipientsFile := config.DefaultRecipientsFile
+			if global.ConfigPath != "" {
+				file, err := config.Load(global.ConfigPath)
+				if err != nil {
+					return err
+				}
+				if file.Secrets != nil {
+					if file.Secrets.File != "" {
+						secretFile = file.Secrets.File
+					}
+					if file.Secrets.Recipients != "" {
+						recipientsFile = file.Secrets.Recipients
+					}
+				}
+			}
+			if err := secret.AddRecipient(recipientsFile, args[0]); err != nil {
 				return err
 			}
-			if err := secret.AddRecipient(paths.RecipientsFile, args[0]); err != nil {
-				return err
-			}
-			if err := secret.Rekey(paths.SecretsFile, paths.RecipientsFile); err != nil {
+			if err := secret.Rekey(secretFile, recipientsFile); err != nil {
 				return err
 			}
 			ui.Success("Added recipient")
@@ -78,14 +96,26 @@ func newRecipientRemoveCmd(global *globalFlags) *cobra.Command {
 		Short: "Remove a recipient",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			paths, err := config.ResolveSecretPaths(global.ConfigPath)
-			if err != nil {
+			secretFile := config.DefaultSecretsFile
+			recipientsFile := config.DefaultRecipientsFile
+			if global.ConfigPath != "" {
+				file, err := config.Load(global.ConfigPath)
+				if err != nil {
+					return err
+				}
+				if file.Secrets != nil {
+					if file.Secrets.File != "" {
+						secretFile = file.Secrets.File
+					}
+					if file.Secrets.Recipients != "" {
+						recipientsFile = file.Secrets.Recipients
+					}
+				}
+			}
+			if err := secret.RemoveRecipient(recipientsFile, args[0]); err != nil {
 				return err
 			}
-			if err := secret.RemoveRecipient(paths.RecipientsFile, args[0]); err != nil {
-				return err
-			}
-			if err := secret.Rekey(paths.SecretsFile, paths.RecipientsFile); err != nil {
+			if err := secret.Rekey(secretFile, recipientsFile); err != nil {
 				return err
 			}
 			ui.Success("Removed recipient")

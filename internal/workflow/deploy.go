@@ -41,9 +41,9 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 	localRunner := run.NewLocal(reporter.Output())
 	silentLocalRunner := run.NewLocal(nil)
 	localDocker := docker.New(localRunner)
-	secretPaths, err := config.ResolveSecretPaths(configPath)
-	if err != nil {
-		return err
+	secretFile := config.DefaultSecretsFile
+	if file.Secrets != nil && file.Secrets.File != "" {
+		secretFile = file.Secrets.File
 	}
 
 	useExistingTag := strings.TrimSpace(tag) != ""
@@ -88,7 +88,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 		}
 
 		reporter.Step("Login to registry")
-		password, err := secret.Get(secretPaths.SecretsFile, file.Registry.Password)
+		password, err := secret.Get(secretFile, file.Registry.Password)
 		if err != nil {
 			return err
 		}
@@ -259,43 +259,24 @@ func deployAccessory(ctx context.Context, reporter *ui.Reporter, configPath stri
 		maps.Copy(env, values)
 	}
 	maps.Copy(env, accessory.Env)
-	secretPaths, err := config.ResolveSecretPaths(configPath)
-	if err != nil {
-		return err
+	secretFile := config.DefaultSecretsFile
+	if file.Secrets != nil && file.Secrets.File != "" {
+		secretFile = file.Secrets.File
 	}
 	for _, key := range accessory.Secrets {
-		value, err := secret.Get(secretPaths.SecretsFile, key)
+		value, err := secret.Get(secretFile, key)
 		if err != nil {
 			return err
 		}
 		env[key] = value
 	}
-	volumes := make([]*config.Volume, 0, len(accessory.Volumes))
-	for _, volume := range accessory.Volumes {
-		if volume == nil {
-			volumes = append(volumes, nil)
-			continue
-		}
-		resolved := *volume
-		if resolved.Name == "" {
-			resolved.Name = config.VolumeName(file.Name, "accessory", name, resolved.Target)
-		}
-		volumes = append(volumes, &resolved)
-	}
-	fingerprint, err := config.HashData(struct {
-		Image      string            `json:"image"`
-		Entrypoint []string          `json:"entrypoint,omitempty"`
-		Command    []string          `json:"command,omitempty"`
-		Ports      []string          `json:"ports,omitempty"`
-		Env        map[string]string `json:"env,omitempty"`
-		Volumes    []*config.Volume  `json:"volumes,omitempty"`
-	}{
-		Image:      accessory.Image,
-		Entrypoint: accessory.Entrypoint,
-		Command:    accessory.Command,
-		Ports:      accessory.Ports,
-		Env:        env,
-		Volumes:    volumes,
+	fingerprint, err := config.HashData(map[string]any{
+		"image":      accessory.Image,
+		"entrypoint": accessory.Entrypoint,
+		"command":    accessory.Command,
+		"ports":      accessory.Ports,
+		"env":        env,
+		"volumes":    accessory.Volumes,
 	})
 	if err != nil {
 		return err
@@ -344,6 +325,9 @@ func deployAccessory(ctx context.Context, reporter *ui.Reporter, configPath stri
 		}
 
 		if err := sshDocker.Create(ctx, docker.ContainerSpec{
+			Project:    file.Name,
+			OwnerKind:  "accessory",
+			OwnerName:  name,
 			Name:       containerName,
 			Image:      accessory.Image,
 			Network:    networkName,
@@ -351,7 +335,7 @@ func deployAccessory(ctx context.Context, reporter *ui.Reporter, configPath stri
 			Entrypoint: accessory.Entrypoint,
 			Command:    accessory.Command,
 			Env:        env,
-			Volumes:    volumes,
+			Volumes:    accessory.Volumes,
 		}); err != nil {
 			return err
 		}
@@ -416,11 +400,11 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 	sshDocker := docker.New(sshRunner)
 	sshCaddy := caddy.New(sshRunner)
 
-	secretPaths, err := config.ResolveSecretPaths(configPath)
-	if err != nil {
-		return err
+	secretFile := config.DefaultSecretsFile
+	if file.Secrets != nil && file.Secrets.File != "" {
+		secretFile = file.Secrets.File
 	}
-	password, err := secret.Get(secretPaths.SecretsFile, file.Registry.Password)
+	password, err := secret.Get(secretFile, file.Registry.Password)
 	if err != nil {
 		return err
 	}
@@ -449,42 +433,23 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 	}
 	maps.Copy(env, service.Env)
 	for _, key := range service.Secrets {
-		value, err := secret.Get(secretPaths.SecretsFile, key)
+		value, err := secret.Get(secretFile, key)
 		if err != nil {
 			return err
 		}
 		env[key] = value
 	}
-	volumes := make([]*config.Volume, 0, len(service.Volumes))
-	for _, volume := range service.Volumes {
-		if volume == nil {
-			volumes = append(volumes, nil)
-			continue
-		}
-		resolved := *volume
-		if resolved.Name == "" {
-			resolved.Name = config.VolumeName(file.Name, "service", name, resolved.Target)
-		}
-		volumes = append(volumes, &resolved)
-	}
 	port := 0
 	if service.Caddy != nil {
 		port = service.Caddy.UpstreamPort
 	}
-	fingerprint, err := config.HashData(struct {
-		Image      string            `json:"image"`
-		Entrypoint []string          `json:"entrypoint,omitempty"`
-		Command    []string          `json:"command,omitempty"`
-		Port       int               `json:"port,omitempty"`
-		Env        map[string]string `json:"env,omitempty"`
-		Volumes    []*config.Volume  `json:"volumes,omitempty"`
-	}{
-		Image:      image,
-		Entrypoint: service.Entrypoint,
-		Command:    service.Command,
-		Port:       port,
-		Env:        env,
-		Volumes:    volumes,
+	fingerprint, err := config.HashData(map[string]any{
+		"image":      image,
+		"entrypoint": service.Entrypoint,
+		"command":    service.Command,
+		"port":       port,
+		"env":        env,
+		"volumes":    service.Volumes,
 	})
 	if err != nil {
 		return err
@@ -592,6 +557,9 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 		}
 
 		if err := sshDocker.Create(ctx, docker.ContainerSpec{
+			Project:    file.Name,
+			OwnerKind:  "service",
+			OwnerName:  name,
 			Name:       containerName,
 			Image:      image,
 			Network:    networkName,
@@ -599,7 +567,7 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 			Entrypoint: service.Entrypoint,
 			Command:    service.Command,
 			Env:        env,
-			Volumes:    volumes,
+			Volumes:    service.Volumes,
 		}); err != nil {
 			for _, name := range created {
 				cleanupDeployment(ctx, step, sshDocker, name)

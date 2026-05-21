@@ -47,11 +47,6 @@ type Secrets struct {
 	Recipients string `json:"recipients,omitempty" jsonschema:"title=Recipients file,description=Age recipients file. If omitted Cadock can infer it from the secrets file path.,example=.cadock/production.recipients"`
 }
 
-type SecretPaths struct {
-	SecretsFile    string
-	RecipientsFile string
-}
-
 type Service struct {
 	Image      string            `json:"image" jsonschema:"title=Image,description=Image name. If no registry is present Cadock prefixes registry.server. Deploy builds from the current git SHA by default and can reuse an existing registry tag with --tag.,example=leandergangso/my-api,minLength=1"`
 	Build      *Build            `json:"build,omitempty" jsonschema:"title=Build,description=Optional local Docker build settings. Deploy builds and pushes before remote rollout."`
@@ -301,98 +296,4 @@ func HashData(v any) (string, error) {
 	}
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:]), nil
-}
-
-func ResolveSecretPaths(configFile string) (SecretPaths, error) {
-	paths := SecretPaths{
-		SecretsFile:    DefaultSecretsFile,
-		RecipientsFile: DefaultRecipientsFile,
-	}
-
-	if configFile == "" {
-		return paths, nil
-	}
-
-	content, err := os.ReadFile(configFile)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return paths, nil
-		}
-		return SecretPaths{}, err
-	}
-
-	var file struct {
-		Secrets *struct {
-			File       string `json:"file"`
-			Recipients string `json:"recipients"`
-		} `json:"secrets"`
-	}
-
-	if err := yaml.Unmarshal(content, &file); err != nil {
-		return SecretPaths{}, err
-	}
-
-	if file.Secrets == nil {
-		return paths, nil
-	}
-	if file.Secrets.File != "" {
-		paths.SecretsFile = file.Secrets.File
-	}
-	if file.Secrets.Recipients != "" {
-		paths.RecipientsFile = file.Secrets.Recipients
-	}
-
-	return paths, nil
-}
-
-func VolumeName(project string, ownerKind string, ownerName string, target string) string {
-	normalizedTarget := path.Clean(strings.TrimSpace(target))
-	if normalizedTarget == "." || normalizedTarget == "/" {
-		normalizedTarget = strings.TrimSpace(target)
-	}
-
-	base := strings.Join([]string{
-		"cadock",
-		project,
-		ownerKind,
-		ownerName,
-		strings.TrimPrefix(normalizedTarget, "/"),
-	}, "-")
-	base = normalizeVolumeName(base)
-
-	sum := sha256.Sum256([]byte(project + "\x00" + ownerKind + "\x00" + ownerName + "\x00" + normalizedTarget))
-	return base + "-" + hex.EncodeToString(sum[:])[:12]
-}
-
-func normalizeVolumeName(value string) string {
-	value = strings.ToLower(value)
-
-	var builder strings.Builder
-	builder.Grow(len(value))
-
-	lastDash := false
-	for _, r := range value {
-		switch {
-		case r >= 'a' && r <= 'z':
-			builder.WriteRune(r)
-			lastDash = false
-		case r >= '0' && r <= '9':
-			builder.WriteRune(r)
-			lastDash = false
-		case r == '_' || r == '.':
-			builder.WriteRune(r)
-			lastDash = false
-		default:
-			if !lastDash {
-				builder.WriteByte('-')
-				lastDash = true
-			}
-		}
-	}
-
-	name := strings.Trim(builder.String(), "-.")
-	if name == "" {
-		return "cadock-volume"
-	}
-	return name
 }

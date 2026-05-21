@@ -2,6 +2,8 @@ package docker
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"path"
@@ -25,6 +27,9 @@ type BuildSpec struct {
 }
 
 type ContainerSpec struct {
+	Project    string
+	OwnerKind  string
+	OwnerName  string
 	Name       string
 	Image      string
 	Network    string
@@ -84,6 +89,58 @@ func stripDigest(image string) string {
 		return before
 	}
 	return image
+}
+
+func volumeName(project string, ownerKind string, ownerName string, target string) string {
+	normalizedTarget := path.Clean(strings.TrimSpace(target))
+	if normalizedTarget == "." || normalizedTarget == "/" {
+		normalizedTarget = strings.TrimSpace(target)
+	}
+
+	base := strings.Join([]string{
+		"cadock",
+		project,
+		ownerKind,
+		ownerName,
+		strings.TrimPrefix(normalizedTarget, "/"),
+	}, "-")
+	base = normalizeVolumeName(base)
+
+	sum := sha256.Sum256([]byte(project + "\x00" + ownerKind + "\x00" + ownerName + "\x00" + normalizedTarget))
+	return base + "-" + hex.EncodeToString(sum[:])[:12]
+}
+
+func normalizeVolumeName(value string) string {
+	value = strings.ToLower(value)
+
+	var builder strings.Builder
+	builder.Grow(len(value))
+
+	lastDash := false
+	for _, r := range value {
+		switch {
+		case r >= 'a' && r <= 'z':
+			builder.WriteRune(r)
+			lastDash = false
+		case r >= '0' && r <= '9':
+			builder.WriteRune(r)
+			lastDash = false
+		case r == '_' || r == '.':
+			builder.WriteRune(r)
+			lastDash = false
+		default:
+			if !lastDash {
+				builder.WriteByte('-')
+				lastDash = true
+			}
+		}
+	}
+
+	name := strings.Trim(builder.String(), "-.")
+	if name == "" {
+		return "cadock-volume"
+	}
+	return name
 }
 
 func serviceContainerPrefix(project string, service string, server string) string {
@@ -257,7 +314,12 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 			continue
 		}
 		if volume.Name == "" {
-			return fmt.Errorf("volume name is required for container %q", spec.Name)
+			if spec.Project == "" || spec.OwnerKind == "" || spec.OwnerName == "" {
+				return fmt.Errorf("volume name is required for container %q", spec.Name)
+			}
+			resolved := *volume
+			resolved.Name = volumeName(spec.Project, spec.OwnerKind, spec.OwnerName, resolved.Target)
+			volume = &resolved
 		}
 		args = append(args, "--volume", volume.Name+":"+volume.Target)
 	}

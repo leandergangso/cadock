@@ -51,12 +51,22 @@ func runInit(name string, force bool) error {
 	}
 	ui.Success("Created %s config file", deployPath)
 
-	paths, err := config.ResolveSecretPaths(deployPath)
+	secretFile := config.DefaultSecretsFile
+	recipientsFile := config.DefaultRecipientsFile
+	file, err := config.Load(deployPath)
 	if err != nil {
 		return err
 	}
+	if file.Secrets != nil {
+		if file.Secrets.File != "" {
+			secretFile = file.Secrets.File
+		}
+		if file.Secrets.Recipients != "" {
+			recipientsFile = file.Secrets.Recipients
+		}
+	}
 
-	result, err := secret.EnsureRecipientsFile(paths.RecipientsFile, force)
+	result, err := secret.EnsureRecipientsFile(recipientsFile, force)
 	if err != nil {
 		return err
 	}
@@ -64,11 +74,11 @@ func runInit(name string, force bool) error {
 		ui.Success("Created local age identity: %s", result.Identity.Path)
 	}
 	if result.Created {
-		ui.Success("Created age recipients file: %s", paths.RecipientsFile)
+		ui.Success("Created age recipients file: %s", recipientsFile)
 	}
 
 	secretMissing := false
-	_, err = os.Stat(paths.SecretsFile)
+	_, err = os.Stat(secretFile)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -76,17 +86,17 @@ func runInit(name string, force bool) error {
 		secretMissing = true
 	}
 	if secretMissing || force {
-		err = secret.Rekey(paths.SecretsFile, paths.RecipientsFile)
+		err = secret.Rekey(secretFile, recipientsFile)
 		if err != nil {
 			return err
 		}
 		if secretMissing {
-			err = secret.Set(paths.SecretsFile, paths.RecipientsFile, "REGISTRY_TOKEN", "")
+			err = secret.Set(secretFile, recipientsFile, "REGISTRY_TOKEN", "")
 			if err != nil {
 				return err
 			}
 		}
-		ui.Success("Created encrypted secret file: %s (edit with: 'cadock secret edit')", paths.SecretsFile)
+		ui.Success("Created encrypted secret file: %s (edit with: 'cadock secret edit')", secretFile)
 	}
 
 	schemaPath := config.DefaultSchemaPath
