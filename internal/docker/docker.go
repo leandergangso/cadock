@@ -42,6 +42,7 @@ type ContainerInfo struct {
 	Name  string
 	Image string
 	State string
+	IP    string
 }
 
 func New(runner run.Runner) Docker {
@@ -83,14 +84,16 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 	return err
 }
 
-func (d Docker) Push(ctx context.Context, server string, image string, tag string) error {
+func (d Docker) Push(ctx context.Context, server string, image string, tag string, latest bool) error {
 	fullImg := path.Join(server, image)
-	script := fmt.Sprintf("docker push %s\ndocker tag %s %s\ndocker push %s",
-		run.ShellQuote(fullImg+":"+tag),
-		run.ShellQuote(fullImg+":"+tag),
-		run.ShellQuote(fullImg+":latest"),
-		run.ShellQuote(fullImg+":latest"),
-	)
+	script := fmt.Sprintf("docker push %s", run.ShellQuote(fullImg+":"+tag))
+	if latest {
+		script += fmt.Sprintf("\ndocker tag %s %s\ndocker push %s",
+			run.ShellQuote(fullImg+":"+tag),
+			run.ShellQuote(fullImg+":latest"),
+			run.ShellQuote(fullImg+":latest"),
+		)
+	}
 	_, err := d.runner.Run(ctx, "docker push", script)
 	return err
 }
@@ -155,6 +158,23 @@ exit 0
 	}
 
 	return "", false, nil
+}
+
+func (d Docker) ContainerByName(ctx context.Context, name string) (ContainerInfo, error) {
+	if name == "" {
+		return ContainerInfo{}, fmt.Errorf("container name is required")
+	}
+	script := fmt.Sprintf("docker inspect --format '{{json .}}' %s", run.ShellQuote(name))
+	res, err := d.runner.RunSilent(ctx, "docker inspect container", script)
+	if err != nil {
+		return ContainerInfo{}, err
+	}
+
+	var raw inspectContainer
+	if err := json.Unmarshal([]byte(strings.TrimSpace(res.Stdout)), &raw); err != nil {
+		return ContainerInfo{}, err
+	}
+	return raw.containerInfo(), nil
 }
 
 func (d Docker) ContainersByPrefix(ctx context.Context, prefix string) ([]ContainerInfo, error) {
@@ -330,7 +350,8 @@ type inspectState struct {
 }
 
 type inspectNetworkSettings struct {
-	Ports map[string][]inspectPortBinding
+	Ports    map[string][]inspectPortBinding
+	Networks map[string]inspectNetwork
 }
 
 type inspectPortBinding struct {
@@ -338,12 +359,24 @@ type inspectPortBinding struct {
 	HostPort string
 }
 
+type inspectNetwork struct {
+	IPAddress string
+}
+
 func (c inspectContainer) containerInfo() ContainerInfo {
 	name := strings.TrimPrefix(c.Name, "/")
+	ip := ""
+	for _, network := range c.NetworkSettings.Networks {
+		if network.IPAddress != "" {
+			ip = network.IPAddress
+			break
+		}
+	}
 	return ContainerInfo{
 		ID:    c.ID,
 		Name:  name,
 		Image: c.Config.Image,
 		State: c.State.Status,
+		IP:    ip,
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -108,7 +109,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 		if err := localDocker.Build(ctx, build); err != nil {
 			return err
 		}
-		if err := localDocker.Push(ctx, file.Registry.Server, image, tag); err != nil {
+		if err := localDocker.Push(ctx, file.Registry.Server, image, tag, !isDirty); err != nil {
 			return err
 		}
 	}
@@ -143,7 +144,11 @@ func runRelease(ctx context.Context, reporter *ui.Reporter, file config.File, co
 		serverHasCaddy := false
 		httpsRedirect := true
 		onDemandAsk := ""
-		for _, serviceName := range file.ServiceNames() {
+		serviceNames := file.ServiceNames()
+		if serviceName != "" {
+			serviceNames = []string{serviceName}
+		}
+		for _, serviceName := range serviceNames {
 			service, err := file.Service(serviceName)
 			if err != nil {
 				return err
@@ -400,7 +405,16 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 				} else {
 					if service.HasHealthcheck() {
 						step = reporter.Step("Wait for service %q on %q", name, serverName)
-						endpoint := service.HealthcheckEndpoint(hostPort)
+						healthHost := container.IP
+						healthPort := service.Caddy.UpstreamPort
+						if healthHost == "" {
+							healthHost = "127.0.0.1"
+							healthPort, err = strconv.Atoi(hostPort)
+							if err != nil {
+								return err
+							}
+						}
+						endpoint := service.HealthcheckEndpoint(healthHost, healthPort)
 						interval, timeout, err := service.HealthcheckTiming()
 						if err != nil {
 							return err
@@ -466,9 +480,23 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 			return fmt.Errorf("service %q on %q did not publish port %d", name, serverName, port)
 		}
 
-		endpoint := "http://127.0.0.1:" + hostPort
 		if service.HasHealthcheck() {
-			endpoint = service.HealthcheckEndpoint(hostPort)
+			containerInfo, err := sshDocker.ContainerByName(ctx, containerName)
+			if err != nil {
+				cleanupDeployment(ctx, step, sshDocker, containerName, "")
+				return err
+			}
+			healthHost := containerInfo.IP
+			healthPort := service.Caddy.UpstreamPort
+			if healthHost == "" {
+				healthHost = "127.0.0.1"
+				healthPort, err = strconv.Atoi(hostPort)
+				if err != nil {
+					cleanupDeployment(ctx, step, sshDocker, containerName, "")
+					return err
+				}
+			}
+			endpoint := service.HealthcheckEndpoint(healthHost, healthPort)
 			interval, timeout, err := service.HealthcheckTiming()
 			if err != nil {
 				cleanupDeployment(ctx, step, sshDocker, containerName, "")
@@ -519,6 +547,14 @@ func cleanupDeployment(ctx context.Context, step *ui.Step, sshDocker docker.Dock
 	cleanupCtx := ctx
 	if cleanupCtx == nil || cleanupCtx.Err() != nil {
 		cleanupCtx = context.Background()
+	}
+	if containerName != "" {
+		container, err := sshDocker.ContainerByName(cleanupCtx, containerName)
+		if err == nil && container.State == "running" {
+			if err := sshDocker.Stop(cleanupCtx, containerName); err != nil {
+				step.Warn("could not stop container %q gracefully: %v", containerName, err)
+			}
+		}
 	}
 	if err := sshDocker.Remove(cleanupCtx, containerName); err != nil {
 		step.Warn("could not remove container %q: %v", containerName, err)

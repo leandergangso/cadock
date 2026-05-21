@@ -59,11 +59,11 @@ func (s *Service) HasHealthcheck() bool {
 	return s != nil && s.Caddy != nil && s.Caddy.Healthcheck != nil
 }
 
-func (s *Service) HealthcheckEndpoint(hostPort string) string {
-	if hostPort == "" || s == nil || s.Caddy == nil || s.Caddy.Healthcheck == nil {
+func (s *Service) HealthcheckEndpoint(host string, port int) string {
+	if host == "" || port <= 0 || s == nil || s.Caddy == nil || s.Caddy.Healthcheck == nil {
 		return ""
 	}
-	return "http://127.0.0.1:" + hostPort + s.Caddy.Healthcheck.Path
+	return fmt.Sprintf("http://%s:%d%s", host, port, s.Caddy.Healthcheck.Path)
 }
 
 func (s *Service) HealthcheckTiming() (time.Duration, time.Duration, error) {
