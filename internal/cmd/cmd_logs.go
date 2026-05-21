@@ -68,7 +68,7 @@ func runLogs(ctx context.Context, file config.File, serviceName string, serverFi
 			ui.Line("%s", line)
 		}))
 
-		containers, err := sshDocker.ServiceContainers(ctx, file.Name, serviceName, serverName)
+		containers, err := sshDocker.ContainersByPrefix(ctx, docker.ServiceContainerPrefix(file.Name, serviceName, serverName))
 		if err != nil {
 			return err
 		}

@@ -56,9 +56,8 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 		return err
 	}
 
-	var localDocker docker.Docker
 	localGit := git.New(localRunner)
-	localDocker = docker.New(localRunner)
+	localDocker := docker.New(localRunner)
 
 	step := reporter.Step("Check GIT state")
 	isDirty, err := localGit.IsDirty(ctx)
@@ -240,7 +239,7 @@ func deployAccessory(ctx context.Context, reporter *ui.Reporter, configPath stri
 	}
 
 	containerName := docker.AccessoryContainerName(file.Name, name, serverName) + "-" + fingerprint[:12]
-	containers, err := sshDocker.AccessoryContainers(ctx, file.Name, name, serverName)
+	containers, err := sshDocker.ContainersByPrefix(ctx, docker.AccessoryContainerPrefix(file.Name, name, serverName))
 	if err != nil {
 		return err
 	}
@@ -372,7 +371,7 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 		return err
 	}
 
-	containers, err := sshDocker.ServiceContainers(ctx, file.Name, name, serverName)
+	containers, err := sshDocker.ContainersByPrefix(ctx, docker.ServiceContainerPrefix(file.Name, name, serverName))
 	if err != nil {
 		return err
 	}

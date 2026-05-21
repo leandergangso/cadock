@@ -238,7 +238,7 @@ fi
 		}
 		return err
 	case <-ctx.Done():
-		_, _ = fmt.Fprint(os.Stdout, ui.ClearCurrentLine())
+		ui.Line("")
 		ui.Info("Stopping tunnel...")
 		<-doneCh
 		ui.Success("Tunnel stopped")

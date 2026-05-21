@@ -100,7 +100,17 @@ func (d Docker) ContainerHostPort(ctx context.Context, name string, containerPor
 		return "", false, fmt.Errorf("container port is required for %q", name)
 	}
 
-	script := fmt.Sprintf("docker port %s %d/tcp 2>/dev/null || true", run.ShellQuote(name), containerPort)
+	script := fmt.Sprintf(`
+for i in $(seq 1 20); do
+	output="$(docker port %s %d/tcp 2>/dev/null || true)"
+	if [ -n "$output" ]; then
+		printf '%%s\n' "$output"
+		exit 0
+	fi
+	sleep 0.1
+done
+exit 0
+`, run.ShellQuote(name), containerPort)
 	res, err := d.runner.Run(ctx, "docker container host port", script)
 	if err != nil {
 		return "", false, err
@@ -126,12 +136,36 @@ func (d Docker) ContainerHostPort(ctx context.Context, name string, containerPor
 	return "", false, nil
 }
 
-func (d Docker) ServiceContainers(ctx context.Context, project string, service string, server string) ([]ContainerInfo, error) {
-	return d.containersByNamePrefix(ctx, ServiceContainerPrefix(project, service, server))
-}
+func (d Docker) ContainersByPrefix(ctx context.Context, prefix string) ([]ContainerInfo, error) {
+	if prefix == "" {
+		return nil, fmt.Errorf("container prefix is required")
+	}
+	filter := "^/" + regexp.QuoteMeta(prefix)
+	script := fmt.Sprintf(`
+ids="$(docker ps -aq --filter name=%s)"
+if [ -z "$ids" ]; then
+	exit 0
+fi
+docker inspect --format '{{json .}}' $ids
+`, run.ShellQuote(filter))
+	res, err := d.runner.RunSilent(ctx, "docker inspect containers", script)
+	if err != nil {
+		return nil, err
+	}
 
-func (d Docker) AccessoryContainers(ctx context.Context, project string, accessory string, server string) ([]ContainerInfo, error) {
-	return d.containersByNamePrefix(ctx, AccessoryContainerPrefix(project, accessory, server))
+	var containers []ContainerInfo
+	for line := range strings.SplitSeq(strings.TrimSpace(res.Stdout), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var raw inspectContainer
+		if err := json.Unmarshal([]byte(line), &raw); err != nil {
+			return nil, err
+		}
+		containers = append(containers, raw.containerInfo())
+	}
+	return containers, nil
 }
 
 func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
@@ -206,38 +240,6 @@ func (d Docker) RemoveImage(ctx context.Context, name string) error {
 	script := "docker image rm " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker remove image", script)
 	return err
-}
-
-func (d Docker) containersByNamePrefix(ctx context.Context, prefix string) ([]ContainerInfo, error) {
-	if prefix == "" {
-		return nil, fmt.Errorf("container prefix is required")
-	}
-	filter := "^/" + regexp.QuoteMeta(prefix)
-	script := fmt.Sprintf(`
-ids="$(docker ps -aq --filter name=%s)"
-if [ -z "$ids" ]; then
-	exit 0
-fi
-docker inspect --format '{{json .}}' $ids
-`, run.ShellQuote(filter))
-	res, err := d.runner.Run(ctx, "docker inspect containers", script)
-	if err != nil {
-		return nil, err
-	}
-
-	var containers []ContainerInfo
-	for line := range strings.SplitSeq(strings.TrimSpace(res.Stdout), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var raw inspectContainer
-		if err := json.Unmarshal([]byte(line), &raw); err != nil {
-			return nil, err
-		}
-		containers = append(containers, raw.containerInfo())
-	}
-	return containers, nil
 }
 
 func (d Docker) WaitOnHTTP(ctx context.Context, endpoint string, interval time.Duration, timeout time.Duration, attempts int) (run.Result, error) {
