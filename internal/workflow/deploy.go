@@ -18,26 +18,21 @@ import (
 	"github.com/leandergangso/cadock/internal/git"
 	"github.com/leandergangso/cadock/internal/run"
 	"github.com/leandergangso/cadock/internal/secret"
-	"github.com/leandergangso/cadock/internal/system"
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
-type DeployOptions struct {
-	AllowDirty bool
-}
-
-func RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, opts DeployOptions) error {
+func RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, allowDirty bool) error {
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
-	err := runDeploy(ctx, reporter, file, configPath, serviceName, opts)
+	err := runDeploy(ctx, reporter, file, configPath, serviceName, allowDirty)
 	if err != nil {
 		return reporter.Failed(err)
 	}
 	return nil
 }
 
-func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, configPath string, serviceName string, opts DeployOptions) error {
+func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, configPath string, serviceName string, allowDirty bool) error {
 	if serviceName != "" {
 		if _, ok := file.Services[serviceName]; !ok {
 			return fmt.Errorf("service %q not found", serviceName)
@@ -45,11 +40,17 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 	}
 
 	localRunner := run.NewLocal(reporter.Output())
-	localSys := system.New(localRunner)
 
 	reporter.Step("Check client system")
-	if err := localSys.Require(ctx, []string{"git", "ssh", "docker"}); err != nil {
-		return err
+	var missing []string
+	for _, command := range []string{"git", "ssh", "docker"} {
+		script := fmt.Sprintf("command -v %s >/dev/null", run.ShellQuote(command))
+		if _, err := localRunner.Run(ctx, "check client system", script); err != nil {
+			missing = append(missing, command)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("missing required commands: %s", strings.Join(missing, ", "))
 	}
 	reporter.Step("Check local docker daemon")
 	if _, err := localRunner.RunSilent(ctx, "check local docker daemon", "docker info"); err != nil {
@@ -64,7 +65,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 	if err != nil {
 		return err
 	}
-	if isDirty && !opts.AllowDirty {
+	if isDirty && !allowDirty {
 		return fmt.Errorf("git worktree is dirty, stash or commit changes")
 	}
 	if isDirty {

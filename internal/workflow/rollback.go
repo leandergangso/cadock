@@ -8,7 +8,6 @@ import (
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/docker"
 	"github.com/leandergangso/cadock/internal/run"
-	"github.com/leandergangso/cadock/internal/system"
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
@@ -35,11 +34,11 @@ func runRollback(ctx context.Context, reporter *ui.Reporter, file config.File, c
 	}
 
 	localRunner := run.NewLocal(reporter.Output())
-	localSys := system.New(localRunner)
 
 	reporter.Step("Check client system")
-	if err := localSys.Require(ctx, []string{"ssh"}); err != nil {
-		return err
+	script := fmt.Sprintf("command -v %s >/dev/null", run.ShellQuote("ssh"))
+	if _, err := localRunner.Run(ctx, "check client system", script); err != nil {
+		return fmt.Errorf("missing required commands: ssh")
 	}
 
 	builtImages := map[string]string{}

@@ -24,9 +24,7 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return workflow.RunDeploy(cmd.Context(), file, global.ConfigPath, service, workflow.DeployOptions{
-				AllowDirty: flags.allowDirty,
-			})
+			return workflow.RunDeploy(cmd.Context(), file, global.ConfigPath, service, flags.allowDirty)
 		},
 	}
 
