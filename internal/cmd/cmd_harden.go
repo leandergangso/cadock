@@ -201,17 +201,23 @@ fi
 
 			ui.Info("Scheduling SSH restart")
 			if _, err := sshRunner.Run(cmd.Context(), "hardening schedule ssh restart", hardenPrelude+`
-nohup sh -c '
-sleep 5
 if systemctl list-unit-files ssh.service >/dev/null 2>&1; then
-	$SUDO systemctl restart ssh
+	ssh_service="ssh"
 elif systemctl list-unit-files sshd.service >/dev/null 2>&1; then
-	$SUDO systemctl restart sshd
+	ssh_service="sshd"
 else
 	echo "could not find ssh service" >&2
 	exit 1
 fi
-' >/dev/null 2>&1 &
+
+nohup sh -c '
+sleep 5
+if [ -n "$SUDO" ]; then
+	sudo systemctl restart "$1"
+else
+	systemctl restart "$1"
+fi
+' sh "$ssh_service" >/dev/null 2>&1 &
 `); err != nil {
 				return err
 			}

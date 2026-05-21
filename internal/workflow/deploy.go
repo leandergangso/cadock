@@ -161,7 +161,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		}
 	}
 
-	if len(file.Accessories) > 0 {
+	if serviceName == "" && len(file.Accessories) > 0 {
 		for _, name := range sortedKeys(file.Accessories) {
 			accessory := file.Accessories[name]
 			for _, serverName := range accessory.Servers {
@@ -310,19 +310,17 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 	}
 	volumes := config.ResolveVolumes(file.Name, "service", name, service.Volumes)
 	fingerprint, err := config.HashData(struct {
-		Image      string               `json:"image"`
-		Entrypoint []string             `json:"entrypoint,omitempty"`
-		Command    []string             `json:"command,omitempty"`
-		Port       int                  `json:"port,omitempty"`
-		Caddy      *config.CaddyService `json:"caddy,omitempty"`
-		Env        map[string]string    `json:"env,omitempty"`
-		Volumes    []*config.Volume     `json:"volumes,omitempty"`
+		Image      string            `json:"image"`
+		Entrypoint []string          `json:"entrypoint,omitempty"`
+		Command    []string          `json:"command,omitempty"`
+		Port       int               `json:"port,omitempty"`
+		Env        map[string]string `json:"env,omitempty"`
+		Volumes    []*config.Volume  `json:"volumes,omitempty"`
 	}{
 		Image:      image,
 		Entrypoint: service.Entrypoint,
 		Command:    service.Command,
 		Port:       upstreamPort(service),
-		Caddy:      service.Caddy,
 		Env:        env,
 		Volumes:    volumes,
 	})

@@ -116,12 +116,15 @@ func Edit(configFile string) error {
 		return err
 	}
 
-	editor := os.Getenv("EDITOR")
+	editor := os.Getenv("VISUAL")
+	if editor == "" {
+		editor = os.Getenv("EDITOR")
+	}
 	if editor == "" {
 		editor = "vi"
 	}
 
-	command := exec.Command(editor, tempPath)
+	command := exec.Command("sh", "-c", editor+` "$1"`, "sh", tempPath)
 	command.Stdin = os.Stdin
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr

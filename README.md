@@ -147,6 +147,8 @@ servers:
 
 Cadock uses the native `ssh` binary, so `~/.ssh/config`, ssh-agent, hardware keys, ProxyJump, and known_hosts all work normally.
 
+Remote deploy users must be able to run `docker` without `sudo`. If Cadock installs Docker for a non-root user, reconnect once so the Docker group membership is active.
+
 `cadock harden` and `cadock tunnel` both accept `--ssh`; `tunnel` also accepts optional `--ssh-port`, while `harden` uses `--ssh-port` as the port to protect.
 
 ## Notes

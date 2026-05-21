@@ -2,6 +2,9 @@ package config
 
 func (f *File) ApplyDefaults() {
 	for _, s := range f.Services {
+		if s == nil {
+			continue
+		}
 		s.ApplyDefaults()
 	}
 }

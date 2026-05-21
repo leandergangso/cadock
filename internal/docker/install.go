@@ -41,6 +41,22 @@ if [ -n "$SUDO" ]; then
 	fi
 fi
 
+if command -v docker >/dev/null 2>&1; then
+	$SUDO systemctl enable docker >/dev/null 2>&1 || true
+	$SUDO systemctl start docker >/dev/null 2>&1 || true
+	if docker info >/dev/null 2>&1; then
+		exit 0
+	fi
+	if [ -n "$SUDO" ]; then
+		$SUDO usermod -aG docker "$(id -un)"
+		echo "docker is installed, but the current user needs a new login session for docker group access" >&2
+		echo "reconnect and run deploy again" >&2
+	else
+		echo "docker is installed, but docker info failed" >&2
+	fi
+	exit 1
+fi
+
 $SUDO apt-get update
 $SUDO apt-get install -y ca-certificates curl
 
@@ -74,13 +90,18 @@ $SUDO apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plu
 
 $SUDO systemctl enable docker
 $SUDO systemctl start docker
+if [ -n "$SUDO" ]; then
+	$SUDO usermod -aG docker "$(id -un)"
+fi
 
 if ! docker info >/dev/null 2>&1; then
 	if [ -n "$SUDO" ]; then
-		$SUDO docker info >/dev/null
+		echo "docker is installed, but the current user needs a new login session for docker group access" >&2
+		echo "reconnect and run deploy again" >&2
 	else
-		docker info >/dev/null
+		echo "docker is installed, but docker info failed" >&2
 	fi
+	exit 1
 fi
 `
 

@@ -28,6 +28,7 @@ func newConfigSchemaCmd(*globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "schema",
 		Short: "Generate JSON Schema for deploy.yaml",
+		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := config.WriteJSONSchema(flags.Output)
 			if err != nil {
@@ -47,6 +48,7 @@ func newConfigValidateCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "validate",
 		Short: "Validate deploy.yaml",
+		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, err := config.Load(global.ConfigPath)
 			if err != nil {

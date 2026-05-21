@@ -118,13 +118,7 @@ func (ssh SSH) args(host string) ([]string, error) {
 		"-o", "ConnectTimeout=10",
 	}
 
-	if !ssh.rawTarget {
-		port := ssh.Port
-		if port == 0 {
-			port = 22
-		}
-		args = append(args, "-p", strconv.Itoa(port))
-	} else if ssh.Port > 0 {
+	if ssh.Port > 0 {
 		args = append(args, "-p", strconv.Itoa(ssh.Port))
 	}
 

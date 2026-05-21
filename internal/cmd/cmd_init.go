@@ -20,6 +20,7 @@ func newInitCmd(*globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Create deploy.yaml and .cadock files",
+		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runInit(flags.Name, flags.Force)
 		},
