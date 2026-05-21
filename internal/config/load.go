@@ -13,7 +13,7 @@ func Load(path string) (File, error) {
 	if err != nil {
 		return file, err
 	}
-	err = yaml.Unmarshal(content, &file)
+	err = yaml.UnmarshalWithOptions(content, &file, yaml.DisallowUnknownField())
 	if err != nil {
 		return file, err
 	}

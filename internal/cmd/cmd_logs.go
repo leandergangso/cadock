@@ -63,7 +63,7 @@ func runLogs(ctx context.Context, file config.File, serviceName string, serverFi
 		matched = true
 		server, err := file.Server(serverName)
 		if err != nil {
-			return fmt.Errorf("services.%s.servers: %w", serviceName, err)
+			return err
 		}
 		ui.Line("Logs for %q on %q", serviceName, serverName)
 		sshDocker := docker.New(run.NewSSH(server.Host, server.User, server.Port, func(line string) {

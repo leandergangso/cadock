@@ -52,7 +52,7 @@ func runStatus(ctx context.Context, file config.File, service string) error {
 		}
 		server, err := file.Server(serverName)
 		if err != nil {
-			return fmt.Errorf("services.%s.servers: %w", service, err)
+			return err
 		}
 		ui.Info("Server %q", serverName)
 
@@ -121,7 +121,7 @@ func runStatus(ctx context.Context, file config.File, service string) error {
 					continue
 				}
 
-				containers, err := sshDocker.ContainersByPrefix(ctx, docker.AccessoryContainerPrefix(file.Name, name, serverName))
+				containers, err := sshDocker.ContainersByPrefix(ctx, docker.AccessoryContainerName(file.Name, name, serverName)+"-")
 				if err != nil {
 					return fmt.Errorf("server %q accessory %q status: %w", serverName, name, err)
 				}

@@ -4,14 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"time"
-
-	"github.com/joho/godotenv"
-	"github.com/leandergangso/cadock/internal/secret"
 )
 
 func (f File) ServerNames() []string {
@@ -50,6 +44,13 @@ func (f File) Accessory(name string) (*Accessory, error) {
 	return accessory, nil
 }
 
+func (s *Service) ReplicaCount() int {
+	if s == nil {
+		return 0
+	}
+	return s.Replicas
+}
+
 func (s *Service) HasCaddy() bool {
 	return s != nil && s.Caddy != nil
 }
@@ -58,67 +59,11 @@ func (s *Service) HasHealthcheck() bool {
 	return s != nil && s.Caddy != nil && s.Caddy.Healthcheck != nil
 }
 
-func (s *Service) ReplicaCount() int {
-	if s == nil || s.Replicas < 1 {
-		return 1
-	}
-	return s.Replicas
-}
-
-func (s *Service) BuildContext() string {
-	if s == nil || s.Build == nil || strings.TrimSpace(s.Build.Context) == "" {
-		return "."
-	}
-	return s.Build.Context
-}
-
-func (s *Service) BuildDockerfile() string {
-	if s == nil || s.Build == nil || strings.TrimSpace(s.Build.Dockerfile) == "" {
-		return "Dockerfile"
-	}
-	return s.Build.Dockerfile
-}
-
-func (s *Service) UpstreamPort() int {
-	if s == nil || s.Caddy == nil {
-		return 0
-	}
-	return s.Caddy.UpstreamPort
-}
-
-func (s *Service) HTTPRedirect() bool {
-	if s == nil || s.Caddy == nil || s.Caddy.HTTPSRedirect == nil {
-		return true
-	}
-	return *s.Caddy.HTTPSRedirect
-}
-
-func (s *Service) OnDemandTLSAsk() string {
-	if s == nil || s.Caddy == nil || s.Caddy.OnDemandTLS == nil {
-		return ""
-	}
-	return strings.TrimSpace(s.Caddy.OnDemandTLS.Ask)
-}
-
-func (s *Service) CaddyDomains() []string {
-	if s == nil || s.Caddy == nil {
-		return nil
-	}
-	return s.Caddy.Domains
-}
-
-func (s *Service) HealthcheckPath() string {
-	if s == nil || s.Caddy == nil || s.Caddy.Healthcheck == nil {
-		return ""
-	}
-	return s.Caddy.Healthcheck.Path
-}
-
 func (s *Service) HealthcheckEndpoint(hostPort string) string {
-	if hostPort == "" {
+	if hostPort == "" || s == nil || s.Caddy == nil || s.Caddy.Healthcheck == nil {
 		return ""
 	}
-	return "http://127.0.0.1:" + hostPort + s.HealthcheckPath()
+	return "http://127.0.0.1:" + hostPort + s.Caddy.Healthcheck.Path
 }
 
 func (s *Service) HealthcheckTiming() (time.Duration, time.Duration, error) {
@@ -153,6 +98,10 @@ func (s *Service) Fingerprint(configPath string, project string, name string, im
 		return "", err
 	}
 	volumes := s.ResolvedVolumes(project, name)
+	port := 0
+	if s.Caddy != nil {
+		port = s.Caddy.UpstreamPort
+	}
 	return HashData(struct {
 		Image      string            `json:"image"`
 		Entrypoint []string          `json:"entrypoint,omitempty"`
@@ -164,7 +113,7 @@ func (s *Service) Fingerprint(configPath string, project string, name string, im
 		Image:      image,
 		Entrypoint: s.Entrypoint,
 		Command:    s.Command,
-		Port:       s.UpstreamPort(),
+		Port:       port,
 		Env:        env,
 		Volumes:    volumes,
 	})
@@ -215,55 +164,4 @@ func (a *Accessory) ResolvedVolumes(project string, ownerName string) []*Volume 
 		return nil
 	}
 	return resolveVolumes(project, "accessory", ownerName, a.Volumes)
-}
-
-func runtimeEnv(configPath string, envFileRef string, inline map[string]string, secrets []string) (map[string]string, error) {
-	env := map[string]string{}
-
-	if envFileRef != "" {
-		envFile := envFileRef
-		if !filepath.IsAbs(envFile) {
-			envFile = filepath.Join(filepath.Dir(configPath), envFile)
-		}
-		if _, err := os.Stat(envFile); err != nil {
-			return nil, err
-		}
-		values, err := godotenv.Read(envFile)
-		if err != nil {
-			return nil, err
-		}
-		for key, value := range values {
-			env[key] = value
-		}
-	}
-
-	for key, value := range inline {
-		env[key] = value
-	}
-
-	for _, key := range secrets {
-		value, err := secret.Get(configPath, key)
-		if err != nil {
-			return nil, err
-		}
-		env[key] = value
-	}
-
-	return env, nil
-}
-
-func resolveVolumes(project string, ownerKind string, ownerName string, volumes []*Volume) []*Volume {
-	out := make([]*Volume, 0, len(volumes))
-	for _, volume := range volumes {
-		if volume == nil {
-			out = append(out, nil)
-			continue
-		}
-		resolved := *volume
-		if resolved.Name == "" {
-			resolved.Name = VolumeName(project, ownerKind, ownerName, resolved.Target)
-		}
-		out = append(out, &resolved)
-	}
-	return out
 }

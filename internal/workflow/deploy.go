@@ -102,8 +102,8 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 
 		build := docker.BuildSpec{
 			Image:      fullImage,
-			ContextDir: service.BuildContext(),
-			Dockerfile: service.BuildDockerfile(),
+			ContextDir: service.Build.Context,
+			Dockerfile: service.Build.Dockerfile,
 		}
 		if err := localDocker.Build(ctx, build); err != nil {
 			return err
@@ -139,36 +139,39 @@ func runRelease(ctx context.Context, reporter *ui.Reporter, file config.File, co
 		if err := sshDocker.EnsureInstalled(ctx); err != nil {
 			return fmt.Errorf("server %q docker is not deploy-ready: %w", name, err)
 		}
-		if err := sshCaddy.EnsureInstalled(ctx); err != nil {
-			return fmt.Errorf("server %q caddy admin api is not deploy-ready: %w", name, err)
-		}
-		hasRoutes, err := sshCaddy.HasRoutes(ctx)
-		if err != nil {
-			return err
-		}
-		if !hasRoutes {
-			httpsRedirect := true
-			onDemandAsk := ""
-			for _, serviceName := range file.ServiceNames() {
-				service, err := file.Service(serviceName)
-				if err != nil {
-					return err
-				}
-				if !service.HasCaddy() {
-					continue
-				}
-				targetsServer := slices.Contains(service.Servers, name)
-				if !targetsServer {
-					continue
-				}
-				httpsRedirect = service.HTTPRedirect()
-				onDemandAsk = service.OnDemandTLSAsk()
+
+		serverHasCaddy := false
+		httpsRedirect := true
+		onDemandAsk := ""
+		for _, serviceName := range file.ServiceNames() {
+			service, err := file.Service(serviceName)
+			if err != nil {
+				return err
 			}
-			if err := sshCaddy.ConfigureHTTPSRedirect(ctx, httpsRedirect); err != nil {
-				return fmt.Errorf("server %q caddy https redirect is not deploy-ready: %w", name, err)
+			if !service.HasCaddy() || !slices.Contains(service.Servers, name) {
+				continue
 			}
-			if err := sshCaddy.ConfigureOnDemandTLS(ctx, onDemandAsk); err != nil {
-				return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", name, err)
+			serverHasCaddy = true
+			httpsRedirect = *service.Caddy.HTTPSRedirect
+			if service.Caddy.OnDemandTLS != nil {
+				onDemandAsk = strings.TrimSpace(service.Caddy.OnDemandTLS.Ask)
+			}
+		}
+		if serverHasCaddy {
+			if err := sshCaddy.EnsureInstalled(ctx); err != nil {
+				return fmt.Errorf("server %q caddy admin api is not deploy-ready: %w", name, err)
+			}
+			hasRoutes, err := sshCaddy.HasRoutes(ctx)
+			if err != nil {
+				return err
+			}
+			if !hasRoutes {
+				if err := sshCaddy.ConfigureHTTPSRedirect(ctx, httpsRedirect); err != nil {
+					return fmt.Errorf("server %q caddy https redirect is not deploy-ready: %w", name, err)
+				}
+				if err := sshCaddy.ConfigureOnDemandTLS(ctx, onDemandAsk); err != nil {
+					return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", name, err)
+				}
 			}
 		}
 	}
@@ -230,7 +233,7 @@ func deployAccessory(ctx context.Context, reporter *ui.Reporter, configPath stri
 	}
 
 	containerName := docker.AccessoryContainerName(file.Name, name, serverName) + "-" + fingerprint[:12]
-	containers, err := sshDocker.ContainersByPrefix(ctx, docker.AccessoryContainerPrefix(file.Name, name, serverName))
+	containers, err := sshDocker.ContainersByPrefix(ctx, docker.AccessoryContainerName(file.Name, name, serverName)+"-")
 	if err != nil {
 		return err
 	}
@@ -364,7 +367,10 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 	replicas := service.ReplicaCount()
 	pulled := false
 	networkName := fmt.Sprintf("cadock-%s", file.Name)
-	port := service.UpstreamPort()
+	port := 0
+	if service.Caddy != nil {
+		port = service.Caddy.UpstreamPort
+	}
 
 	for replica := 1; replica <= replicas; replica++ {
 		containerName := docker.ServiceContainerName(file.Name, name, serverName, fingerprint[:12], replica)
@@ -392,7 +398,8 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 					delete(existing, containerName)
 					recreate = true
 				} else {
-					if started && service.HasHealthcheck() {
+					if service.HasHealthcheck() {
+						step = reporter.Step("Wait for service %q on %q", name, serverName)
 						endpoint := service.HealthcheckEndpoint(hostPort)
 						interval, timeout, err := service.HealthcheckTiming()
 						if err != nil {
@@ -500,7 +507,7 @@ func ensureServiceRoute(ctx context.Context, sshCaddy caddy.Caddy, file config.F
 	routeID := caddy.RouteID(file.Name, name)
 	if err := sshCaddy.EnsureRoute(ctx, caddy.RouteSpec{
 		RouteID:   routeID,
-		Domains:   service.CaddyDomains(),
+		Domains:   service.Caddy.Domains,
 		Upstreams: upstreams,
 	}); err != nil {
 		return err

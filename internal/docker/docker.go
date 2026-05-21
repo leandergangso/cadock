@@ -48,6 +48,27 @@ func New(runner run.Runner) Docker {
 	return Docker{runner}
 }
 
+func FullImage(server string, image string, tag string) string {
+	image = config.ResolveImage(image)
+	full := path.Join(server, image)
+	if tag == "" {
+		return full
+	}
+	return full + ":" + tag
+}
+
+func ServiceContainerName(project string, service string, server string, generation string, replica int) string {
+	return strings.Join([]string{"cadock", project, service, server, generation, fmt.Sprintf("%d", replica)}, "-")
+}
+
+func ServiceContainerPrefix(project string, service string, server string) string {
+	return strings.Join([]string{"cadock", project, service, server}, "-") + "-"
+}
+
+func AccessoryContainerName(project string, accessory string, server string) string {
+	return strings.Join([]string{"cadock", project, accessory, server}, "-")
+}
+
 func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 	contextDir := spec.ContextDir
 	if contextDir == "" {
@@ -120,8 +141,8 @@ exit 0
 	if output == "" {
 		return "", false, nil
 	}
-	lines := strings.Split(output, "\n")
-	for _, line := range lines {
+	lines := strings.SplitSeq(output, "\n")
+	for line := range lines {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue

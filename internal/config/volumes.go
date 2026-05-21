@@ -58,3 +58,19 @@ func normalizeVolumeName(value string) string {
 	}
 	return name
 }
+
+func resolveVolumes(project string, ownerKind string, ownerName string, volumes []*Volume) []*Volume {
+	out := make([]*Volume, 0, len(volumes))
+	for _, volume := range volumes {
+		if volume == nil {
+			out = append(out, nil)
+			continue
+		}
+		resolved := *volume
+		if resolved.Name == "" {
+			resolved.Name = VolumeName(project, ownerKind, ownerName, resolved.Target)
+		}
+		out = append(out, &resolved)
+	}
+	return out
+}

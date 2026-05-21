@@ -16,6 +16,10 @@ type Caddy struct {
 
 const adminURL = "http://127.0.0.1:2019"
 
+func RouteID(project string, service string) string {
+	return "cadock-" + project + "-" + service + "-route"
+}
+
 type RouteSpec struct {
 	RouteID   string
 	Domains   []string
