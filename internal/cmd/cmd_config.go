@@ -39,7 +39,7 @@ func newConfigSchemaCmd(*globalFlags) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&flags.Output, "output", ".cadock/schema.json", "schema output path")
+	cmd.Flags().StringVar(&flags.Output, "output", config.DefaultSchemaPath, "schema output path")
 
 	return cmd
 }

@@ -16,8 +16,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	root := cmd.NewRootCmd()
-	err := root.ExecuteContext(ctx)
+	err := cmd.NewRootCmd().ExecuteContext(ctx)
 	if err != nil {
 		uiErr, ok := errors.AsType[*ui.ReporterError](err)
 		if ok {

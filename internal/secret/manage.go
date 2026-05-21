@@ -13,12 +13,12 @@ import (
 	"github.com/joho/godotenv"
 )
 
-func Get(configFile string, key string) (string, error) {
+func Get(secretFile string, key string) (string, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return "", errors.New("secret key is required")
 	}
-	values, err := ReadSecrets(configFile)
+	values, err := ReadSecrets(secretFile)
 	if err != nil {
 		return "", err
 	}
@@ -29,47 +29,40 @@ func Get(configFile string, key string) (string, error) {
 		}
 		return value, nil
 	}
-	value, ok = os.LookupEnv(key)
-	if ok {
-		if strings.TrimSpace(value) == "" {
-			return "", fmt.Errorf("secret %q is empty", key)
-		}
-		return value, nil
-	}
 	return "", fmt.Errorf("secret %q not found", key)
 }
 
-func Set(configFile string, key string, value string) error {
+func Set(secretFile string, recipientsFile string, key string, value string) error {
 	if !isEnvKey(key) {
 		return fmt.Errorf("invalid secret key %q", key)
 	}
 
-	values, err := ReadSecrets(configFile)
+	values, err := ReadSecrets(secretFile)
 	if err != nil {
 		return err
 	}
 
 	values[key] = value
 
-	return saveSecretContent(configFile, renderDotenv(values))
+	return saveSecretContent(secretFile, recipientsFile, renderDotenv(values))
 }
 
-func Remove(configFile string, key string) error {
+func Remove(secretFile string, recipientsFile string, key string) error {
 	if !isEnvKey(key) {
 		return fmt.Errorf("invalid secret key %q", key)
 	}
 
-	values, err := ReadSecrets(configFile)
+	values, err := ReadSecrets(secretFile)
 	if err != nil {
 		return err
 	}
 	delete(values, key)
 
-	return saveSecretContent(configFile, renderDotenv(values))
+	return saveSecretContent(secretFile, recipientsFile, renderDotenv(values))
 }
 
-func Edit(configFile string) error {
-	content, err := loadSecretContent(configFile)
+func Edit(secretFile string, recipientsFile string) error {
+	content, err := loadSecretContent(secretFile)
 	if err != nil {
 		return err
 	}
@@ -128,20 +121,20 @@ func Edit(configFile string) error {
 		return fmt.Errorf("parse edited secrets: %w", err)
 	}
 
-	return saveSecretContent(configFile, editedContent)
+	return saveSecretContent(secretFile, recipientsFile, editedContent)
 }
 
-func Rekey(configFile string) error {
-	content, err := loadSecretContent(configFile)
+func Rekey(secretFile string, recipientsFile string) error {
+	content, err := loadSecretContent(secretFile)
 	if err != nil {
 		return err
 	}
 
-	return saveSecretContent(configFile, content)
+	return saveSecretContent(secretFile, recipientsFile, content)
 }
 
-func ReadSecrets(configFile string) (map[string]string, error) {
-	content, err := loadSecretContent(configFile)
+func ReadSecrets(secretFile string) (map[string]string, error) {
+	content, err := loadSecretContent(secretFile)
 	if err != nil {
 		return nil, err
 	}
@@ -158,13 +151,8 @@ func ReadSecrets(configFile string) (map[string]string, error) {
 	return values, nil
 }
 
-func loadSecretContent(configFile string) ([]byte, error) {
-	paths, err := ResolvePaths(configFile)
-	if err != nil {
-		return nil, err
-	}
-
-	_, err = os.Stat(paths.SecretsFile)
+func loadSecretContent(secretFile string) ([]byte, error) {
+	_, err := os.Stat(secretFile)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return []byte{}, nil
@@ -177,26 +165,21 @@ func loadSecretContent(configFile string) ([]byte, error) {
 		return nil, err
 	}
 
-	return DecryptFile(paths.SecretsFile, identity.Path)
+	return DecryptFile(secretFile, identity.Path)
 }
 
-func saveSecretContent(configFile string, content []byte) error {
-	paths, err := ResolvePaths(configFile)
+func saveSecretContent(secretFile string, recipientsFile string, content []byte) error {
+	_, err := EnsureRecipientsFile(recipientsFile, false)
 	if err != nil {
 		return err
 	}
 
-	_, err = EnsureRecipientsFile(paths.RecipientsFile, false)
+	recipients, err := ReadRecipients(recipientsFile)
 	if err != nil {
 		return err
 	}
 
-	recipients, err := ReadRecipients(paths.RecipientsFile)
-	if err != nil {
-		return err
-	}
-
-	return EncryptFile(paths.SecretsFile, content, recipients)
+	return EncryptFile(secretFile, content, recipients)
 }
 
 func renderDotenv(values map[string]string) []byte {

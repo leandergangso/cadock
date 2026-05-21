@@ -66,16 +66,11 @@ func EnsureRecipientsFile(path string, force bool) (RecipientsFileResult, error)
 	}
 
 	result.Created = true
-
 	return result, nil
 }
 
-func AddRecipient(configFile string, recipient string) error {
-	paths, err := ResolvePaths(configFile)
-	if err != nil {
-		return err
-	}
-	entries, err := ReadRecipientEntries(paths.RecipientsFile)
+func AddRecipient(recipientsFile string, recipient string) error {
+	entries, err := ReadRecipientEntries(recipientsFile)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -94,15 +89,11 @@ func AddRecipient(configFile string, recipient string) error {
 		Recipient: recipient,
 		Comment:   defaultRecipientComment(),
 	})
-	return WriteRecipientEntries(paths.RecipientsFile, entries)
+	return WriteRecipientEntries(recipientsFile, entries)
 }
 
-func RemoveRecipient(configFile string, recipient string) error {
-	paths, err := ResolvePaths(configFile)
-	if err != nil {
-		return err
-	}
-	entries, err := ReadRecipientEntries(paths.RecipientsFile)
+func RemoveRecipient(recipientsFile string, recipient string) error {
+	entries, err := ReadRecipientEntries(recipientsFile)
 	if err != nil {
 		return err
 	}
@@ -122,7 +113,7 @@ func RemoveRecipient(configFile string, recipient string) error {
 	if len(kept) == 0 {
 		return fmt.Errorf("cannot remove the last recipient")
 	}
-	return WriteRecipientEntries(paths.RecipientsFile, kept)
+	return WriteRecipientEntries(recipientsFile, kept)
 }
 
 func ReadRecipientEntries(path string) ([]RecipientEntry, error) {

@@ -9,6 +9,7 @@ import (
 func newDeployCmd(global *globalFlags) *cobra.Command {
 	var flags struct {
 		allowDirty bool
+		tag        string
 	}
 
 	cmd := &cobra.Command{
@@ -24,11 +25,12 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return workflow.RunDeploy(cmd.Context(), file, global.ConfigPath, service, flags.allowDirty)
+			return workflow.RunDeploy(cmd.Context(), file, global.ConfigPath, service, flags.tag, flags.allowDirty)
 		},
 	}
 
 	cmd.Flags().BoolVar(&flags.allowDirty, "dirty", false, "allow deploying a dirty git working tree")
+	cmd.Flags().StringVar(&flags.tag, "tag", "", "deploy an existing registry image tag instead of building from git")
 
 	return cmd
 }

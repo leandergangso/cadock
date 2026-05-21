@@ -2,7 +2,6 @@ package docker
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net"
 	"path"
@@ -37,37 +36,70 @@ type ContainerSpec struct {
 	Volumes    []*config.Volume
 }
 
-type ContainerInfo struct {
-	ID    string
-	Name  string
-	Image string
-	State string
-	IP    string
-}
-
 func New(runner run.Runner) Docker {
 	return Docker{runner}
 }
 
-func FullImage(server string, image string, tag string) string {
-	image = config.ResolveImage(image)
-	full := path.Join(server, image)
-	if tag == "" {
-		return full
+func ResolveImage(image string) string {
+	image = strings.TrimSpace(image)
+	image = strings.TrimLeft(image, "/")
+
+	image = stripDigest(image)
+	image = stripRegistryHost(image)
+	image = stripTag(image)
+
+	return image
+}
+
+func stripRegistryHost(image string) string {
+	parts := strings.Split(image, "/")
+	if len(parts) < 2 {
+		return image
 	}
-	return full + ":" + tag
+	if hasRegistryHost(parts[0]) {
+		return strings.Join(parts[1:], "/")
+	}
+	return image
 }
 
-func ServiceContainerName(project string, service string, server string, generation string, replica int) string {
-	return strings.Join([]string{"cadock", project, service, server, generation, fmt.Sprintf("%d", replica)}, "-")
+func hasRegistryHost(first string) bool {
+	return strings.Contains(first, ".") ||
+		strings.Contains(first, ":") ||
+		first == "localhost" ||
+		first == "127.0.0.1"
 }
 
-func ServiceContainerPrefix(project string, service string, server string) string {
+func stripTag(image string) string {
+	lastSlash := strings.LastIndex(image, "/")
+	lastColon := strings.LastIndex(image, ":")
+	if lastColon > lastSlash {
+		return image[:lastColon]
+	}
+	return image
+}
+
+func stripDigest(image string) string {
+	before, _, ok := strings.Cut(image, "@")
+	if ok {
+		return before
+	}
+	return image
+}
+
+func serviceContainerPrefix(project string, service string, server string) string {
 	return strings.Join([]string{"cadock", project, service, server}, "-") + "-"
 }
 
-func AccessoryContainerName(project string, accessory string, server string) string {
+func accessoryContainerName(project string, accessory string, server string) string {
 	return strings.Join([]string{"cadock", project, accessory, server}, "-")
+}
+
+func (d Docker) ServiceContainers(ctx context.Context, project string, service string, server string) ([]string, error) {
+	return d.ContainersByPrefix(ctx, serviceContainerPrefix(project, service, server))
+}
+
+func (d Docker) AccessoryContainers(ctx context.Context, project string, accessory string, server string) ([]string, error) {
+	return d.ContainersByPrefix(ctx, accessoryContainerName(project, accessory, server)+"-")
 }
 
 func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
@@ -160,53 +192,38 @@ exit 0
 	return "", false, nil
 }
 
-func (d Docker) ContainerByName(ctx context.Context, name string) (ContainerInfo, error) {
+func (d Docker) ContainerByName(ctx context.Context, name string) (string, bool, error) {
 	if name == "" {
-		return ContainerInfo{}, fmt.Errorf("container name is required")
+		return "", false, fmt.Errorf("container name is required")
 	}
-	script := fmt.Sprintf("docker inspect --format '{{json .}}' %s", run.ShellQuote(name))
-	res, err := d.runner.RunSilent(ctx, "docker inspect container", script)
+	script := fmt.Sprintf("docker ps -a --filter name=%s --format '{{.Names}}\\t{{.Image}}\\t{{.State}}'", run.ShellQuote("^/"+regexp.QuoteMeta(name)+"$"))
+	res, err := d.runner.Run(ctx, "docker inspect container", script)
 	if err != nil {
-		return ContainerInfo{}, err
+		return "", false, err
 	}
 
-	var raw inspectContainer
-	if err := json.Unmarshal([]byte(strings.TrimSpace(res.Stdout)), &raw); err != nil {
-		return ContainerInfo{}, err
+	image, running, ok, err := parseContainerStatus(strings.TrimSpace(res.Stdout))
+	if err != nil {
+		return "", false, err
 	}
-	return raw.containerInfo(), nil
+	if !ok {
+		return "", false, fmt.Errorf("container %q not found", name)
+	}
+	return image, running, nil
 }
 
-func (d Docker) ContainersByPrefix(ctx context.Context, prefix string) ([]ContainerInfo, error) {
+func (d Docker) ContainersByPrefix(ctx context.Context, prefix string) ([]string, error) {
 	if prefix == "" {
 		return nil, fmt.Errorf("container prefix is required")
 	}
 	filter := "^/" + regexp.QuoteMeta(prefix)
-	script := fmt.Sprintf(`
-ids="$(docker ps -aq --filter name=%s)"
-if [ -z "$ids" ]; then
-	exit 0
-fi
-docker inspect --format '{{json .}}' $ids
-`, run.ShellQuote(filter))
-	res, err := d.runner.RunSilent(ctx, "docker inspect containers", script)
+	script := fmt.Sprintf("docker ps -a --filter name=%s --format '{{.Names}}\\t{{.Image}}\\t{{.State}}'", run.ShellQuote(filter))
+	res, err := d.runner.Run(ctx, "docker inspect containers", script)
 	if err != nil {
 		return nil, err
 	}
 
-	var containers []ContainerInfo
-	for line := range strings.SplitSeq(strings.TrimSpace(res.Stdout), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var raw inspectContainer
-		if err := json.Unmarshal([]byte(line), &raw); err != nil {
-			return nil, err
-		}
-		containers = append(containers, raw.containerInfo())
-	}
-	return containers, nil
+	return parseContainerNames(strings.TrimSpace(res.Stdout))
 }
 
 func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
@@ -254,7 +271,7 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 	args = append(args, spec.Image)
 	args = append(args, spec.Command...)
 
-	script := appendShellArgs(args)
+	script := run.ShellJoin(args)
 	_, err := d.runner.Run(ctx, "docker create", script)
 	return err
 }
@@ -272,13 +289,13 @@ func (d Docker) Stop(ctx context.Context, name string) error {
 }
 
 func (d Docker) Remove(ctx context.Context, name string) error {
-	script := "docker rm -f " + run.ShellQuote(name)
+	script := fmt.Sprintf("docker container inspect %s >/dev/null 2>&1 || exit 0\ndocker rm -f %s", run.ShellQuote(name), run.ShellQuote(name))
 	_, err := d.runner.Run(ctx, "docker remove", script)
 	return err
 }
 
 func (d Docker) RemoveImage(ctx context.Context, name string) error {
-	script := "docker image rm " + run.ShellQuote(name)
+	script := fmt.Sprintf("docker image inspect %s >/dev/null 2>&1 || exit 0\ndocker image rm %s", run.ShellQuote(name), run.ShellQuote(name))
 	_, err := d.runner.Run(ctx, "docker remove image", script)
 	return err
 }
@@ -321,62 +338,45 @@ func (d Docker) StreamLogs(ctx context.Context, name string, tail int, follow bo
 	}
 
 	args = append(args, name)
-	_, err := d.runner.Run(ctx, "docker logs", appendShellArgs(args))
+	_, err := d.runner.Run(ctx, "docker logs", run.ShellJoin(args))
 	return err
 }
 
-func appendShellArgs(args []string) string {
-	quoted := make([]string, 0, len(args))
-	for _, arg := range args {
-		quoted = append(quoted, run.ShellQuote(arg))
+func parseContainerNames(output string) ([]string, error) {
+	if output == "" {
+		return nil, nil
 	}
-	return strings.Join(quoted, " ")
-}
-
-type inspectContainer struct {
-	ID              string `json:"Id"`
-	Name            string
-	Config          inspectConfig
-	State           inspectState
-	NetworkSettings inspectNetworkSettings
-}
-
-type inspectConfig struct {
-	Image string
-}
-
-type inspectState struct {
-	Status string
-}
-
-type inspectNetworkSettings struct {
-	Ports    map[string][]inspectPortBinding
-	Networks map[string]inspectNetwork
-}
-
-type inspectPortBinding struct {
-	HostIP   string
-	HostPort string
-}
-
-type inspectNetwork struct {
-	IPAddress string
-}
-
-func (c inspectContainer) containerInfo() ContainerInfo {
-	name := strings.TrimPrefix(c.Name, "/")
-	ip := ""
-	for _, network := range c.NetworkSettings.Networks {
-		if network.IPAddress != "" {
-			ip = network.IPAddress
-			break
+	lines := strings.Split(output, "\n")
+	containers := make([]string, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
 		}
+		parts := strings.Split(line, "\t")
+		if len(parts) != 3 {
+			return nil, fmt.Errorf("invalid docker ps output: %q", line)
+		}
+		containers = append(containers, strings.TrimPrefix(parts[0], "/"))
 	}
-	return ContainerInfo{
-		ID:    c.ID,
-		Name:  name,
-		Image: c.Config.Image,
-		State: c.State.Status,
-		IP:    ip,
+	return containers, nil
+}
+
+func parseContainerStatus(output string) (string, bool, bool, error) {
+	if output == "" {
+		return "", false, false, nil
 	}
+	lines := strings.SplitSeq(output, "\n")
+	for line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		parts := strings.Split(line, "\t")
+		if len(parts) != 3 {
+			return "", false, false, fmt.Errorf("invalid docker ps output: %q", line)
+		}
+		return parts[1], parts[2] == "running", true, nil
+	}
+	return "", false, false, nil
 }

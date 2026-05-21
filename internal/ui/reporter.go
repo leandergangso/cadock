@@ -112,11 +112,6 @@ func (s *Step) Output(line string) {
 	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Muted.Render(iconLog), s.reporter.Theme.Muted.Render(line))
 }
 
-func (s *Step) Info(format string, args ...any) {
-	message := fmt.Sprintf(format, args...)
-	s.Output(message)
-}
-
 func (s *Step) Warn(format string, args ...any) {
 	message := fmt.Sprintf(format, args...)
 	s.mu.Lock()
@@ -144,8 +139,8 @@ func (s *Step) failed(err error) error {
 	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Failure.Render(iconFailure), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
 	fmt.Fprintf(s.reporter.out, "%s %v\n", s.reporter.Theme.Failure.Render("  error:"), err)
 	return &ReporterError{
-		Err:  err,
-		Code: 1,
+		err:  err,
+		code: 1,
 	}
 }
 
@@ -160,26 +155,22 @@ func (s *Step) stop() {
 }
 
 type ReporterError struct {
-	Err  error
-	Code int
+	err  error
+	code int
 }
 
 func (e *ReporterError) Error() string {
-	if e.Err == nil {
+	if e.err == nil {
 		return "reported error"
 	}
-	return e.Err.Error()
-}
-
-func (e *ReporterError) Unwrap() error {
-	return e.Err
+	return e.err.Error()
 }
 
 func (e *ReporterError) ExitCode() int {
-	if e.Code == 0 {
+	if e.code == 0 {
 		return 1
 	}
-	return e.Code
+	return e.code
 }
 
 func formatDuration(duration time.Duration) string {

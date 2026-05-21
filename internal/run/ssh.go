@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 )
 
 func NewSSH(host, user string, port int, output OutputFn) *SSH {
@@ -18,22 +17,10 @@ func NewSSH(host, user string, port int, output OutputFn) *SSH {
 	}
 }
 
-func NewSSHTarget(target string, port int, output OutputFn) *SSH {
-	return &SSH{
-		Target:    target,
-		Port:      port,
-		rawTarget: true,
-		output:    output,
-	}
-}
-
 type SSH struct {
 	Host string
 	User string
 	Port int
-
-	Target    string
-	rawTarget bool
 
 	DisableMultiplexing bool
 	ControlPersist      string
@@ -43,73 +30,22 @@ type SSH struct {
 }
 
 func (ssh *SSH) Run(ctx context.Context, label string, script string) (Result, error) {
-	var result Result
-
-	host, err := ssh.target()
-	if err != nil {
-		return result, err
-	}
-
-	script, err = normalizeScript(script)
-	if err != nil {
-		return result, err
-	}
-
-	args, err := ssh.args(host)
-	if err != nil {
-		return result, err
-	}
-
-	args = append(args, "bash", "-s")
-
-	proc, err := StartCommand(ctx, CommandSpec{
-		Program: "ssh",
-		Args:    args,
-		Stdin:   strings.NewReader(script),
-		Output:  ssh.output,
-		Label:   label,
-		Target:  host,
-	})
-	if err != nil {
-		return result, err
-	}
-
-	return proc.Wait()
+	return ssh.run(ctx, label, script)
 }
 
-func (ssh *SSH) RunSilent(ctx context.Context, label string, script string) (Result, error) {
-	var result Result
-
+func (ssh *SSH) run(ctx context.Context, label string, script string) (Result, error) {
 	host, err := ssh.target()
 	if err != nil {
-		return result, err
-	}
-
-	script, err = normalizeScript(script)
-	if err != nil {
-		return result, err
+		return Result{}, err
 	}
 
 	args, err := ssh.args(host)
 	if err != nil {
-		return result, err
+		return Result{}, err
 	}
 
 	args = append(args, "bash", "-s")
-
-	proc, err := StartCommand(ctx, CommandSpec{
-		Program: "ssh",
-		Args:    args,
-		Stdin:   strings.NewReader(script),
-		Output:  nil,
-		Label:   label,
-		Target:  host,
-	})
-	if err != nil {
-		return result, err
-	}
-
-	return proc.Wait()
+	return runScript(ctx, "ssh", args, script, ssh.output, label, host)
 }
 
 func (ssh SSH) args(host string) ([]string, error) {
@@ -146,12 +82,6 @@ func (ssh SSH) args(host string) ([]string, error) {
 }
 
 func (ssh SSH) target() (string, error) {
-	if ssh.rawTarget {
-		if ssh.Target == "" {
-			return "", fmt.Errorf("missing target")
-		}
-		return ssh.Target, nil
-	}
 	if ssh.Host == "" {
 		return "", fmt.Errorf("missing host")
 	}

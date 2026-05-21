@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
@@ -27,7 +28,7 @@ func newRecipientListCmd(global *globalFlags) *cobra.Command {
 		Short: "List recipients",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			paths, err := secret.ResolvePaths(global.ConfigPath)
+			paths, err := config.ResolveSecretPaths(global.ConfigPath)
 			if err != nil {
 				return err
 			}
@@ -54,10 +55,14 @@ func newRecipientAddCmd(global *globalFlags) *cobra.Command {
 		Short: "Add a recipient",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := secret.AddRecipient(global.ConfigPath, args[0]); err != nil {
+			paths, err := config.ResolveSecretPaths(global.ConfigPath)
+			if err != nil {
 				return err
 			}
-			if err := secret.Rekey(global.ConfigPath); err != nil {
+			if err := secret.AddRecipient(paths.RecipientsFile, args[0]); err != nil {
+				return err
+			}
+			if err := secret.Rekey(paths.SecretsFile, paths.RecipientsFile); err != nil {
 				return err
 			}
 			ui.Success("Added recipient")
@@ -73,10 +78,14 @@ func newRecipientRemoveCmd(global *globalFlags) *cobra.Command {
 		Short: "Remove a recipient",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := secret.RemoveRecipient(global.ConfigPath, args[0]); err != nil {
+			paths, err := config.ResolveSecretPaths(global.ConfigPath)
+			if err != nil {
 				return err
 			}
-			if err := secret.Rekey(global.ConfigPath); err != nil {
+			if err := secret.RemoveRecipient(paths.RecipientsFile, args[0]); err != nil {
+				return err
+			}
+			if err := secret.Rekey(paths.SecretsFile, paths.RecipientsFile); err != nil {
 				return err
 			}
 			ui.Success("Removed recipient")

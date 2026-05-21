@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/spf13/cobra"
 
 	"github.com/leandergangso/cadock/internal/secret"
@@ -34,7 +35,11 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 		Short: "List encrypted secret keys",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			values, err := secret.ReadSecrets(global.ConfigPath)
+			paths, err := config.ResolveSecretPaths(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			values, err := secret.ReadSecrets(paths.SecretsFile)
 			if err != nil {
 				return err
 			}
@@ -67,7 +72,11 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 			if !ok || strings.TrimSpace(key) == "" {
 				return fmt.Errorf("expected key=value")
 			}
-			if err := secret.Set(global.ConfigPath, key, value); err != nil {
+			paths, err := config.ResolveSecretPaths(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			if err := secret.Set(paths.SecretsFile, paths.RecipientsFile, key, value); err != nil {
 				return err
 			}
 			ui.Success("Saved secret: %s", key)
@@ -84,8 +93,11 @@ func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
-
-			err := secret.Remove(global.ConfigPath, key)
+			paths, err := config.ResolveSecretPaths(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			err = secret.Remove(paths.SecretsFile, paths.RecipientsFile, key)
 			if err != nil {
 				return err
 			}
@@ -102,7 +114,11 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 		Short: "Edit encrypted secrets in $EDITOR",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			err := secret.Edit(global.ConfigPath)
+			paths, err := config.ResolveSecretPaths(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			err = secret.Edit(paths.SecretsFile, paths.RecipientsFile)
 			if err != nil {
 				return err
 			}
@@ -119,7 +135,11 @@ func newSecretsRekeyCmd(global *globalFlags) *cobra.Command {
 		Short: "Re-encrypt secrets with the current recipients",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			err := secret.Rekey(global.ConfigPath)
+			paths, err := config.ResolveSecretPaths(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			err = secret.Rekey(paths.SecretsFile, paths.RecipientsFile)
 			if err != nil {
 				return err
 			}

@@ -47,7 +47,7 @@ This file is the working agreement for how Cadock should be shaped.
 
 ## Workflow Rules
 
-- `deploy`, `rollback`, and `harden` are state-changing workflows.
+- `deploy` and `harden` are state-changing workflows.
 - `status`, `logs`, and `tunnel` are direct commands.
 - Workflow code should read like a sequence of intent.
 - Do not push workflow complexity into the command layer.

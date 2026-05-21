@@ -3,7 +3,7 @@ package cmd
 import (
 	"errors"
 	"os"
-	"path/filepath"
+	"strings"
 
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/secret"
@@ -33,20 +33,89 @@ func newInitCmd(*globalFlags) *cobra.Command {
 }
 
 func runInit(name string, force bool) error {
-	err := os.MkdirAll(".cadock", 0o755)
+	err := os.MkdirAll(config.DefaultCadockDir, 0o755)
 	if err != nil {
 		return err
 	}
 
-	deployPath := "deploy.yaml"
+	deployPath := config.DefaultDeployPath
 	_, err = os.Stat(deployPath)
 	if err == nil && !force {
 		return errors.New("files already exists; use --force to overwrite")
 	}
 
-	content := `# yaml-language-server: $schema=.cadock/schema.json
+	content := initDeployYAML(name)
+	err = os.WriteFile(deployPath, []byte(content), 0o644)
+	if err != nil {
+		return err
+	}
+	ui.Success("Created %s config file", deployPath)
 
-name: ` + name + `
+	paths, err := config.ResolveSecretPaths(deployPath)
+	if err != nil {
+		return err
+	}
+
+	result, err := secret.EnsureRecipientsFile(paths.RecipientsFile, force)
+	if err != nil {
+		return err
+	}
+	if result.Identity.Created {
+		ui.Success("Created local age identity: %s", result.Identity.Path)
+	}
+	if result.Created {
+		ui.Success("Created age recipients file: %s", paths.RecipientsFile)
+	}
+
+	secretMissing := false
+	_, err = os.Stat(paths.SecretsFile)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		secretMissing = true
+	}
+	if secretMissing || force {
+		err = secret.Rekey(paths.SecretsFile, paths.RecipientsFile)
+		if err != nil {
+			return err
+		}
+		if secretMissing {
+			err = secret.Set(paths.SecretsFile, paths.RecipientsFile, "REGISTRY_TOKEN", "")
+			if err != nil {
+				return err
+			}
+		}
+		ui.Success("Created encrypted secret file: %s (edit with: 'cadock secret edit')", paths.SecretsFile)
+	}
+
+	schemaPath := config.DefaultSchemaPath
+	_, err = os.Stat(schemaPath)
+	if err != nil || force {
+		err = config.WriteJSONSchema(schemaPath)
+		if err != nil {
+			return err
+		}
+	}
+
+	gitignorePath := config.DefaultGitignorePath
+	_, err = os.Stat(gitignorePath)
+	if err != nil || force {
+		content = initGitignore()
+		err = os.WriteFile(gitignorePath, []byte(content), 0o644)
+		if err != nil {
+			return err
+		}
+	}
+
+	ui.Info("Your project is ready!")
+	return nil
+}
+
+func initDeployYAML(name string) string {
+	return `# yaml-language-server: $schema=` + config.DefaultSchemaPath + `
+
+name: ` + strings.TrimSpace(name) + `
 
 registry:
   server: ghcr.io
@@ -60,8 +129,8 @@ servers:
     host: ssh-alias
 
 secrets:
-  file: .cadock/secrets.env.age
-  recipients: .cadock/recipients.txt
+  file: ` + config.DefaultSecretsFile + `
+  recipients: ` + config.DefaultRecipientsFile + `
 
 services:
   myapi:
@@ -76,60 +145,10 @@ services:
       healthcheck:
         path: /up
 `
-	err = os.WriteFile(deployPath, []byte(content), 0o644)
-	if err != nil {
-		return err
-	}
-	ui.Success("Created deploy.yaml config file")
+}
 
-	recipientsPath := filepath.Join(".cadock", "recipients.txt")
-	result, err := secret.EnsureRecipientsFile(recipientsPath, force)
-	if err != nil {
-		return err
-	}
-	if result.Identity.Created {
-		ui.Success("Created local age identity: %s", result.Identity.Path)
-	}
-	if result.Created {
-		ui.Success("Created age recipients file: %s", recipientsPath)
-	}
-
-	secretPath := filepath.Join(".cadock", "secrets.env.age")
-	secretMissing := false
-	_, err = os.Stat(secretPath)
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		secretMissing = true
-	}
-	if secretMissing || force {
-		err = secret.Rekey(deployPath)
-		if err != nil {
-			return err
-		}
-		if secretMissing {
-			err = secret.Set(deployPath, "REGISTRY_TOKEN", "")
-			if err != nil {
-				return err
-			}
-		}
-		ui.Success("Created encrypted secret file: %s (edit with: 'cadock secret edit')", secretPath)
-	}
-
-	schemaPath := filepath.Join(".cadock", "schema.json")
-	_, err = os.Stat(schemaPath)
-	if err != nil || force {
-		err = config.WriteJSONSchema(schemaPath)
-		if err != nil {
-			return err
-		}
-	}
-
-	gitignorePath := filepath.Join(".cadock", ".gitignore")
-	_, err = os.Stat(gitignorePath)
-	if err != nil || force {
-		content = `# Plaintext secrets
+func initGitignore() string {
+	return `# Plaintext secrets
 *.env
 *.env.local
 *.env.tmp
@@ -140,12 +159,4 @@ services:
 *.tmp
 *.bak
 `
-		err = os.WriteFile(gitignorePath, []byte(content), 0o644)
-		if err != nil {
-			return err
-		}
-	}
-
-	ui.Info("Your project is ready!")
-	return nil
 }

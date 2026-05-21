@@ -3,9 +3,11 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 
@@ -100,7 +102,7 @@ func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []str
 	remoteTarget := net.JoinHostPort(remoteHost, strconv.Itoa(remotePort))
 	publicURL := "https://" + normalizedDomains[0]
 
-	sshRunner := run.NewSSHTarget(sshTarget, sshPort, func(line string) {
+	sshRunner := run.NewSSH(sshTarget, "", sshPort, func(line string) {
 		ui.Line("%s", line)
 	})
 	sshCaddy := caddy.New(sshRunner)
@@ -150,10 +152,9 @@ fi
 		return err
 	}
 	routeName := hash[:12]
-	routeID := caddy.RouteID("tunnel", routeName)
 
 	if err := sshCaddy.EnsureRoute(ctx, caddy.RouteSpec{
-		RouteID:   routeID,
+		Name:      routeName,
 		Domains:   normalizedDomains,
 		Upstreams: []string{remoteTarget},
 	}); err != nil {
@@ -162,7 +163,7 @@ fi
 
 	ui.Info("Launching SSH tunnel")
 	defer func() {
-		if err := sshCaddy.DeleteRoute(context.Background(), routeID); err != nil {
+		if err := sshCaddy.DeleteRoute(context.Background(), routeName); err != nil {
 			ui.Warn("could not remove tunnel route: %v", err)
 		}
 	}()
@@ -211,24 +212,18 @@ fi
 		sshTarget,
 	)
 
-	proc, err := run.StartCommand(ctx, run.CommandSpec{
-		Program: "ssh",
-		Args:    sshArgs,
-		Stdin:   os.Stdin,
-		Output: func(line string) {
-			ui.Line("%s", line)
-		},
-		Label:  "ssh tunnel",
-		Target: sshTarget,
-	})
+	cmd := exec.CommandContext(ctx, "ssh", sshArgs...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	err = cmd.Start()
 	if err != nil {
 		return err
 	}
 
 	doneCh := make(chan error, 1)
 	go func() {
-		_, err := proc.Wait()
-		doneCh <- err
+		doneCh <- cmd.Wait()
 	}()
 
 	select {
@@ -240,8 +235,11 @@ fi
 	case <-ctx.Done():
 		ui.Line("")
 		ui.Info("Stopping tunnel...")
-		<-doneCh
-		ui.Success("Tunnel stopped")
-		return nil
+		err := <-doneCh
+		if err == nil || errors.Is(ctx.Err(), context.Canceled) {
+			ui.Success("Tunnel stopped")
+			return nil
+		}
+		return err
 	}
 }

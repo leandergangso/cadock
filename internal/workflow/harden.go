@@ -65,7 +65,7 @@ func RunHarden(ctx context.Context, sshTarget string, sshPort int, timezone stri
 	user = strings.TrimSpace(user)
 	sshKey = strings.TrimSpace(sshKey)
 
-	sshRunner := run.NewSSHTarget(sshTarget, sshPort, reporter.Output())
+	sshRunner := run.NewSSH(sshTarget, "", sshPort, reporter.Output())
 	err := runHarden(ctx, reporter, sshRunner, sshTarget, sshPort, timezone, user, sshKey, yes)
 	if err != nil {
 		return reporter.Failed(err)

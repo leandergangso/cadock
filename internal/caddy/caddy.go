@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/run"
 )
 
@@ -16,21 +17,72 @@ type Caddy struct {
 
 const adminURL = "http://127.0.0.1:2019"
 
-func RouteID(project string, service string) string {
-	return "cadock-" + project + "-" + service + "-route"
+func routeID(name string) string {
+	return "cadock-route-" + name
 }
 
 type RouteSpec struct {
-	RouteID   string
-	Domains   []string
-	Upstreams []string
+	Name          string
+	Domains       []string
+	Upstreams     []string
+	LoadBalancing *config.LoadBalancing
+	Healthcheck   *config.Healthcheck
 }
 
 func New(runner run.Runner) Caddy {
 	return Caddy{runner: runner}
 }
 
+func (c Caddy) run(ctx context.Context, label string, script string) error {
+	_, err := c.runner.Run(ctx, label, script)
+	return err
+}
+
+func (c Caddy) httpServerName(ctx context.Context) (string, error) {
+	script := "curl -fsS " + run.ShellQuote(adminURL+"/config/apps/http/servers")
+	res, err := c.runner.Run(ctx, "caddy list http servers", script)
+	if err != nil {
+		return "", err
+	}
+
+	servers := map[string]json.RawMessage{}
+	if err := json.Unmarshal([]byte(res.Stdout), &servers); err != nil {
+		return "", err
+	}
+	if len(servers) != 1 {
+		if len(servers) == 0 {
+			return "", fmt.Errorf("no caddy http servers found")
+		}
+		names := make([]string, 0, len(servers))
+		for name := range servers {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		return "", fmt.Errorf("multiple caddy http servers found: %s", strings.Join(names, ", "))
+	}
+	for name := range servers {
+		return name, nil
+	}
+	return "", fmt.Errorf("could not resolve caddy http server")
+}
+
+func (c Caddy) httpServerPath(ctx context.Context, suffix string) (string, error) {
+	name, err := c.httpServerName(ctx)
+	if err != nil {
+		return "", err
+	}
+	return adminURL + "/config/apps/http/servers/" + name + suffix, nil
+}
+
+func (c Caddy) postJSON(ctx context.Context, label string, url string, body []byte) error {
+	script := fmt.Sprintf("printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(string(body)), run.ShellQuote(url))
+	return c.run(ctx, label, script)
+}
+
 func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
+	if spec.Name == "" {
+		return fmt.Errorf("route name is required")
+	}
 	upstreams := spec.Upstreams
 	if len(upstreams) == 0 {
 		return fmt.Errorf("upstreams are required")
@@ -39,34 +91,61 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 	for _, upstream := range upstreams {
 		upstreamBodies = append(upstreamBodies, map[string]string{"dial": upstream})
 	}
+	handle := map[string]any{
+		"handler":   "reverse_proxy",
+		"upstreams": upstreamBodies,
+	}
+	if spec.LoadBalancing != nil {
+		lb := map[string]any{}
+		if spec.LoadBalancing.Policy != "" {
+			lb["selection_policy"] = map[string]any{"policy": spec.LoadBalancing.Policy}
+		}
+		if spec.LoadBalancing.Retries > 0 {
+			lb["retries"] = spec.LoadBalancing.Retries
+		}
+		if spec.LoadBalancing.TryDuration != "" {
+			lb["try_duration"] = spec.LoadBalancing.TryDuration
+		}
+		if spec.LoadBalancing.TryInterval != "" {
+			lb["try_interval"] = spec.LoadBalancing.TryInterval
+		}
+		if len(lb) > 0 {
+			handle["load_balancing"] = lb
+		}
+	}
+	if spec.Healthcheck != nil {
+		handle["health_checks"] = map[string]any{
+			"active": map[string]any{
+				"uri":           spec.Healthcheck.Path,
+				"interval":      spec.Healthcheck.Interval,
+				"timeout":       spec.Healthcheck.Timeout,
+				"method":        "GET",
+				"expect_status": 200,
+			},
+		}
+	}
 	body, err := json.Marshal(map[string]any{
-		"@id": spec.RouteID,
+		"@id": routeID(spec.Name),
 		"match": []map[string]any{
 			{"host": spec.Domains},
 		},
 		"handle": []map[string]any{
-			{
-				"handler":   "reverse_proxy",
-				"upstreams": upstreamBodies,
-			},
+			handle,
 		},
 	})
 	if err != nil {
 		return err
 	}
-	idURL := adminURL + "/id/" + spec.RouteID
-	serverName, err := c.ResolveHTTPServerName(ctx)
+	idURL := adminURL + "/id/" + routeID(spec.Name)
+	routesURL, err := c.httpServerPath(ctx, "/routes")
 	if err != nil {
 		return err
 	}
-	routesURL := adminURL + "/config/apps/http/servers/" + serverName + "/routes"
-	payload := run.ShellQuote(string(body))
-	script := fmt.Sprintf(`
-curl -fsS -X DELETE %s >/dev/null 2>&1 || true
-printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-
-`, run.ShellQuote(idURL), payload, run.ShellQuote(routesURL))
-	_, err = c.runner.Run(ctx, "caddy ensure route", script)
-	return err
+	script := fmt.Sprintf("curl -fsS -X DELETE %s >/dev/null 2>&1 || true", run.ShellQuote(idURL))
+	if err := c.run(ctx, "caddy remove route", script); err != nil {
+		return err
+	}
+	return c.postJSON(ctx, "caddy ensure route", routesURL, body)
 }
 
 func (c Caddy) ConfigureOnDemandTLS(ctx context.Context, ask string) error {
@@ -80,7 +159,6 @@ func (c Caddy) ConfigureOnDemandTLS(ctx context.Context, ask string) error {
 		}
 		automation["policies"] = []map[string]any{
 			{"on_demand": true},
-			{},
 		}
 	}
 	body, err := json.Marshal(map[string]any{
@@ -89,18 +167,16 @@ func (c Caddy) ConfigureOnDemandTLS(ctx context.Context, ask string) error {
 	if err != nil {
 		return err
 	}
-	script := fmt.Sprintf("printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(string(body)), run.ShellQuote(adminURL+"/config/apps/tls"))
-	_, err = c.runner.Run(ctx, "caddy configure on-demand tls", script)
-	return err
+	return c.postJSON(ctx, "caddy configure on-demand tls", adminURL+"/config/apps/tls", body)
 }
 
 func (c Caddy) HasRoutes(ctx context.Context) (bool, error) {
-	serverName, err := c.ResolveHTTPServerName(ctx)
+	routesURL, err := c.httpServerPath(ctx, "/routes")
 	if err != nil {
 		return false, err
 	}
-	script := "curl -fsS " + run.ShellQuote(adminURL+"/config/apps/http/servers/"+serverName+"/routes")
-	res, err := c.runner.RunSilent(ctx, "caddy list routes", script)
+	script := "curl -fsS " + run.ShellQuote(routesURL)
+	res, err := c.runner.Run(ctx, "caddy list routes", script)
 	if err != nil {
 		return false, err
 	}
@@ -113,54 +189,8 @@ func (c Caddy) HasRoutes(ctx context.Context) (bool, error) {
 	return len(routes) > 0, nil
 }
 
-func (c Caddy) ConfigureHTTPSRedirect(ctx context.Context, enabled bool) error {
-	body := []byte(`{}`)
-	if !enabled {
-		body = []byte(`{"disable_redirects":true}`)
-	}
-	serverName, err := c.ResolveHTTPServerName(ctx)
-	if err != nil {
-		return err
-	}
-	script := fmt.Sprintf("printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(string(body)), run.ShellQuote(adminURL+"/config/apps/http/servers/"+serverName+"/automatic_https"))
-	_, err = c.runner.Run(ctx, "caddy configure https redirect", script)
-	return err
-}
-
-func (c Caddy) DeleteRoute(ctx context.Context, routeID string) error {
-	url := adminURL + "/id/" + routeID
+func (c Caddy) DeleteRoute(ctx context.Context, name string) error {
+	url := adminURL + "/id/" + routeID(name)
 	script := fmt.Sprintf("curl -fsS -X DELETE %s >/dev/null 2>&1 || true", run.ShellQuote(url))
-	_, err := c.runner.Run(ctx, "caddy delete route", script)
-	return err
-}
-
-func (c Caddy) ResolveHTTPServerName(ctx context.Context) (string, error) {
-	script := "curl -fsS " + run.ShellQuote(adminURL+"/config/apps/http/servers")
-	res, err := c.runner.RunSilent(ctx, "caddy list http servers", script)
-	if err != nil {
-		return "", err
-	}
-
-	servers := map[string]json.RawMessage{}
-	if err := json.Unmarshal([]byte(res.Stdout), &servers); err != nil {
-		return "", err
-	}
-
-	if len(servers) != 1 {
-		names := make([]string, 0, len(servers))
-		for name := range servers {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		if len(names) == 0 {
-			return "", fmt.Errorf("no caddy http servers found")
-		}
-		return "", fmt.Errorf("multiple caddy http servers found: %s", strings.Join(names, ", "))
-	}
-
-	for name := range servers {
-		return name, nil
-	}
-
-	return "", fmt.Errorf("could not resolve caddy http server")
+	return c.run(ctx, "caddy delete route", script)
 }

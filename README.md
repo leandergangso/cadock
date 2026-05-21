@@ -53,10 +53,7 @@ It is intentionally narrow:
 - `cadock recipient list` list recipients
 - `cadock recipient add <recipient>` add a recipient
 - `cadock recipient remove <recipient>` remove a recipient
-- `cadock deploy [service]` build, push, and deploy all services or one service
-- `cadock rollback <service> <tag>` deploy an existing registry image tag for one service
-- `cadock status [service]` show deployed containers and image tags
-- `cadock logs <service>` stream logs for a deployed service
+- `cadock deploy [service] [--tag <tag>]` build, push, and deploy all services or one service, or redeploy an existing registry image tag
 
 ## Utilities
 
@@ -107,7 +104,7 @@ Optional accessory containers can be added under `accessories`.
 
 Cadock deploys by discovering and managing resources directly:
 
-- local build happens through Docker
+- local build happens through Docker unless `--tag` is used
 - registry login uses a secret key, not a raw password literal
 - remote hosts are reached through native `ssh`
 - service containers are labeled and discovered from Docker
@@ -156,8 +153,7 @@ Remote deploy users must be able to run `docker` without `sudo`. If Cadock insta
 
 - Cadock does not keep deployment state on the server.
 - Redeploys are idempotent through Docker labels and the live Caddy config.
-- `cadock logs` defaults to `--tail 200`.
-- `cadock rollback` skips the local build/push path and requires a specific service.
+- `cadock deploy --tag` skips the local build/push path and redeploys an existing registry image tag.
 - `cadock harden` handles the opinionated OS baseline: update, timezone, SSH, firewall, fail2ban, unattended upgrades, and time sync.
 - `cadock harden` expects root access or passwordless `sudo` on the target server.
 
