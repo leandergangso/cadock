@@ -12,10 +12,20 @@ tasks:
     cmds:
       - CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o=./bin/cadock ./cmd/cli
 
-  vps:
-    desc: Manage local VPS
+  vps:start:
+    desc: Start local VPS
     cmds:
-      - bash hacks/vps.sh
+      - bash hacks/vps.sh start
+
+  vps:stop:
+    desc: Stop local VPS
+    cmds:
+      - bash hacks/vps.sh stop
+
+  vps:clean:
+    desc: Remove local VPS data
+    cmds:
+      - bash hacks/vps.sh clean
 
   check:
     desc: Check for any issues and apply fixes
