@@ -30,6 +30,12 @@ type DeployOptions struct {
 func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, opts DeployOptions) error {
 	imageTag := strings.TrimSpace(opts.ImageTag)
 	buildMode := imageTag == ""
+	if serviceName != "" {
+		if _, ok := file.Services[serviceName]; !ok {
+			return fmt.Errorf("service %q not found", serviceName)
+		}
+	}
+
 	localRunner := run.NewLocal(w.reporter.Output())
 	localSys := system.New(localRunner)
 
@@ -118,13 +124,14 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 			}
 		}
 	}
+
+	serverNames := sortedKeys(file.Servers)
 	if serviceName != "" {
-		if _, ok := builtImages[serviceName]; !ok {
-			return fmt.Errorf("service %q not found", serviceName)
-		}
+		serverNames = append([]string(nil), file.Services[serviceName].Servers...)
+		sort.Strings(serverNames)
 	}
 
-	for _, name := range sortedKeys(file.Servers) {
+	for _, name := range serverNames {
 		server := file.Servers[name]
 		w.reporter.Step("Verify server %q", name)
 		sshExec := run.NewSSH(server.Host, server.User, server.Port, w.reporter.Output())

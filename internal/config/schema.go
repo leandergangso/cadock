@@ -27,7 +27,7 @@ type Secrets struct {
 }
 
 type Service struct {
-	Image      string            `json:"image" jsonschema:"title=Image,description=Image name. If no registry is present Cadock prefixes registry.server. If no tag is present Cadock uses --tag or the git SHA.,example=leandergangso/my-api,minLength=1"`
+	Image      string            `json:"image" jsonschema:"title=Image,description=Image name. If no registry is present Cadock prefixes registry.server. Deploy uses the git SHA and rollback uses the requested tag.,example=leandergangso/my-api,minLength=1"`
 	Build      *Build            `json:"build,omitempty" jsonschema:"title=Build,description=Optional local Docker build settings. Deploy builds and pushes before remote rollout."`
 	Entrypoint []string          `json:"entrypoint,omitempty" jsonschema:"title=Entrypoint,description=Optional Docker entrypoint override."`
 	Command    []string          `json:"command,omitempty" jsonschema:"title=Command,description=Optional Docker command override."`

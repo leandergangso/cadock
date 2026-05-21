@@ -28,6 +28,8 @@ func NewRootCmd() *cobra.Command {
 		newSecretCmd(flags),
 		newRecipientCmd(flags),
 		newDeployCmd(flags),
+		newRollbackCmd(flags),
+		newStatusCmd(flags),
 		newLogsCmd(flags),
 	)
 	groupID := addGroupCommand(root, "Utilities:",

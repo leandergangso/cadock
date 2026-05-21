@@ -8,7 +8,9 @@ import (
 )
 
 func newDeployCmd(global *globalFlags) *cobra.Command {
-	var opts workflow.DeployOptions
+	var flags struct {
+		allowDirty bool
+	}
 
 	cmd := &cobra.Command{
 		Use:   "deploy [service]",
@@ -25,7 +27,9 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 			}
 			reporter := ui.NewReporter()
 			defer reporter.Close()
-			err = workflow.New(reporter).RunDeploy(cmd.Context(), file, global.ConfigPath, service, opts)
+			err = workflow.New(reporter).RunDeploy(cmd.Context(), file, global.ConfigPath, service, workflow.DeployOptions{
+				AllowDirty: flags.allowDirty,
+			})
 			if err != nil {
 				return reporter.Failed(err)
 			}
@@ -33,8 +37,7 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().BoolVar(&opts.AllowDirty, "dirty", false, "allow deploying a dirty git working tree")
-	cmd.Flags().StringVar(&opts.ImageTag, "tag", "", "deploy an existing registry image tag instead of building a new one")
+	cmd.Flags().BoolVar(&flags.allowDirty, "dirty", false, "allow deploying a dirty git working tree")
 
 	return cmd
 }
