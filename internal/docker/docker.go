@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"path"
 	"regexp"
 	"sort"
@@ -99,31 +100,27 @@ func (d Docker) ContainerHostPort(ctx context.Context, name string, containerPor
 		return "", false, fmt.Errorf("container port is required for %q", name)
 	}
 
-	script := fmt.Sprintf(
-		`docker container inspect %s --format '{{json .NetworkSettings.Ports}}'`,
-		run.ShellQuote(name),
-	)
+	script := fmt.Sprintf("docker port %s %d/tcp 2>/dev/null || true", run.ShellQuote(name), containerPort)
 	res, err := d.runner.Run(ctx, "docker container host port", script)
 	if err != nil {
 		return "", false, err
 	}
 
-	ports := map[string][]inspectPortBinding{}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(res.Stdout)), &ports); err != nil {
-		return "", false, err
-	}
-
-	bindings := ports[fmt.Sprintf("%d/tcp", containerPort)]
-	if len(bindings) == 0 {
+	output := strings.TrimSpace(res.Stdout)
+	if output == "" {
 		return "", false, nil
 	}
-	if len(bindings) > 1 {
-		return "", false, fmt.Errorf("container %q published port %d more than once", name, containerPort)
-	}
-	for _, binding := range bindings {
-		if binding.HostPort != "" {
-			return binding.HostPort, true, nil
+	lines := strings.Split(output, "\n")
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
 		}
+		_, hostPort, err := net.SplitHostPort(line)
+		if err != nil {
+			return "", false, fmt.Errorf("invalid docker port output for %q: %w", name, err)
+		}
+		return hostPort, true, nil
 	}
 
 	return "", false, nil
