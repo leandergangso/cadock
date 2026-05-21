@@ -27,7 +27,11 @@ func newRecipientListCmd(global *globalFlags) *cobra.Command {
 		Short: "List recipients",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			entries, err := secret.ListRecipients(global.ConfigPath)
+			paths, err := secret.ResolvePaths(global.ConfigPath)
+			if err != nil {
+				return err
+			}
+			entries, err := secret.ReadRecipientEntries(paths.RecipientsFile)
 			if err != nil {
 				return err
 			}

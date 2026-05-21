@@ -28,8 +28,8 @@ func runRollback(ctx context.Context, reporter *ui.Reporter, file config.File, c
 		return fmt.Errorf("tag is required")
 	}
 	if serviceName != "" {
-		if _, ok := file.Services[serviceName]; !ok {
-			return fmt.Errorf("service %q not found", serviceName)
+		if _, err := file.Service(serviceName); err != nil {
+			return err
 		}
 	}
 
@@ -42,13 +42,13 @@ func runRollback(ctx context.Context, reporter *ui.Reporter, file config.File, c
 	}
 
 	builtImages := map[string]string{}
-	for _, name := range sortedKeys(file.Services) {
-		service := file.Services[name]
+	for _, name := range file.ServiceNames() {
+		service, err := file.Service(name)
+		if err != nil {
+			return err
+		}
 		if serviceName != "" && serviceName != name {
 			continue
-		}
-		if service.Image == "" {
-			return fmt.Errorf("services.%s.image is required", name)
 		}
 		image := config.ResolveImage(service.Image)
 		builtImages[name] = docker.FullImage(file.Registry.Server, image, tag)

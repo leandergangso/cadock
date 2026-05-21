@@ -7,22 +7,6 @@ import (
 	"strings"
 )
 
-func ResolveVolumes(project string, ownerKind string, ownerName string, volumes []*Volume) []*Volume {
-	out := make([]*Volume, 0, len(volumes))
-	for _, volume := range volumes {
-		if volume == nil {
-			out = append(out, nil)
-			continue
-		}
-		resolved := *volume
-		if resolved.Name == "" {
-			resolved.Name = VolumeName(project, ownerKind, ownerName, resolved.Target)
-		}
-		out = append(out, &resolved)
-	}
-	return out
-}
-
 func VolumeName(project string, ownerKind string, ownerName string, target string) string {
 	normalizedTarget := path.Clean(strings.TrimSpace(target))
 	if normalizedTarget == "." || normalizedTarget == "/" {

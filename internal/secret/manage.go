@@ -18,7 +18,7 @@ func Get(configFile string, key string) (string, error) {
 	if key == "" {
 		return "", errors.New("secret key is required")
 	}
-	values, err := loadSecrets(configFile)
+	values, err := ReadSecrets(configFile)
 	if err != nil {
 		return "", err
 	}
@@ -39,35 +39,19 @@ func Get(configFile string, key string) (string, error) {
 	return "", fmt.Errorf("secret %q not found", key)
 }
 
-func ListKeys(configFile string) ([]string, error) {
-	values, err := loadSecrets(configFile)
-	if err != nil {
-		return nil, err
-	}
-
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-
-	sort.Strings(keys)
-
-	return keys, nil
-}
-
 func Set(configFile string, key string, value string) error {
 	if !isEnvKey(key) {
 		return fmt.Errorf("invalid secret key %q", key)
 	}
 
-	values, err := loadSecrets(configFile)
+	values, err := ReadSecrets(configFile)
 	if err != nil {
 		return err
 	}
 
 	values[key] = value
 
-	return saveSecrets(configFile, values)
+	return saveSecretContent(configFile, renderDotenv(values))
 }
 
 func Remove(configFile string, key string) error {
@@ -75,13 +59,13 @@ func Remove(configFile string, key string) error {
 		return fmt.Errorf("invalid secret key %q", key)
 	}
 
-	values, err := loadSecrets(configFile)
+	values, err := ReadSecrets(configFile)
 	if err != nil {
 		return err
 	}
 	delete(values, key)
 
-	return saveSecrets(configFile, values)
+	return saveSecretContent(configFile, renderDotenv(values))
 }
 
 func Edit(configFile string) error {
@@ -156,7 +140,7 @@ func Rekey(configFile string) error {
 	return saveSecretContent(configFile, content)
 }
 
-func loadSecrets(configFile string) (map[string]string, error) {
+func ReadSecrets(configFile string) (map[string]string, error) {
 	content, err := loadSecretContent(configFile)
 	if err != nil {
 		return nil, err
@@ -172,11 +156,6 @@ func loadSecrets(configFile string) (map[string]string, error) {
 	}
 
 	return values, nil
-}
-
-func saveSecrets(configFile string, values map[string]string) error {
-	content := renderDotenv(values)
-	return saveSecretContent(configFile, content)
 }
 
 func loadSecretContent(configFile string) ([]byte, error) {
@@ -212,7 +191,7 @@ func saveSecretContent(configFile string, content []byte) error {
 		return err
 	}
 
-	recipients, err := readRecipients(paths.RecipientsFile)
+	recipients, err := ReadRecipients(paths.RecipientsFile)
 	if err != nil {
 		return err
 	}

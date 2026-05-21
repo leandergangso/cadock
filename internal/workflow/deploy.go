@@ -3,19 +3,13 @@ package workflow
 import (
 	"context"
 	"fmt"
-	"maps"
-	"os"
-	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
-	"github.com/joho/godotenv"
 	"github.com/leandergangso/cadock/internal/caddy"
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/docker"
-	"github.com/leandergangso/cadock/internal/git"
 	"github.com/leandergangso/cadock/internal/run"
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/ui"
@@ -34,8 +28,8 @@ func RunDeploy(ctx context.Context, file config.File, configPath string, service
 
 func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, configPath string, serviceName string, allowDirty bool) error {
 	if serviceName != "" {
-		if _, ok := file.Services[serviceName]; !ok {
-			return fmt.Errorf("service %q not found", serviceName)
+		if _, err := file.Service(serviceName); err != nil {
+			return err
 		}
 	}
 
@@ -57,14 +51,14 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 		return err
 	}
 
-	localGit := git.New(localRunner)
 	localDocker := docker.New(localRunner)
 
 	step := reporter.Step("Check GIT state")
-	isDirty, err := localGit.IsDirty(ctx)
+	result, err := localRunner.Run(ctx, "git is dirty", "git status --porcelain")
 	if err != nil {
 		return err
 	}
+	isDirty := strings.TrimSpace(result.Stdout) != ""
 	if isDirty && !allowDirty {
 		return fmt.Errorf("git worktree is dirty, stash or commit changes")
 	}
@@ -72,10 +66,11 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 		step.Warn("git worktree is dirty")
 	}
 
-	tag, err := localGit.ShortSHA(ctx)
+	result, err = localRunner.Run(ctx, "git short SHA", "git rev-parse --short HEAD")
 	if err != nil {
 		return err
 	}
+	tag := strings.TrimSpace(result.Stdout)
 	if isDirty {
 		tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
 	}
@@ -90,13 +85,13 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 	}
 
 	builtImages := map[string]string{}
-	for _, name := range sortedKeys(file.Services) {
-		service := file.Services[name]
+	for _, name := range file.ServiceNames() {
+		service, err := file.Service(name)
+		if err != nil {
+			return err
+		}
 		if serviceName != "" && serviceName != name {
 			continue
-		}
-		if service.Image == "" {
-			return fmt.Errorf("services.%s.image is required", name)
 		}
 
 		image := config.ResolveImage(service.Image)
@@ -107,12 +102,8 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 
 		build := docker.BuildSpec{
 			Image:      fullImage,
-			ContextDir: ".",
-			Dockerfile: "Dockerfile",
-		}
-		if service.Build != nil {
-			build.ContextDir = service.Build.Context
-			build.Dockerfile = service.Build.Dockerfile
+			ContextDir: service.BuildContext(),
+			Dockerfile: service.BuildDockerfile(),
 		}
 		if err := localDocker.Build(ctx, build); err != nil {
 			return err
@@ -126,14 +117,21 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 }
 
 func runRelease(ctx context.Context, reporter *ui.Reporter, file config.File, configPath string, serviceName string, builtImages map[string]string) error {
-	serverNames := sortedKeys(file.Servers)
+	serverNames := file.ServerNames()
 	if serviceName != "" {
-		serverNames = append([]string(nil), file.Services[serviceName].Servers...)
-		sort.Strings(serverNames)
+		service, err := file.Service(serviceName)
+		if err != nil {
+			return err
+		}
+		serverNames = slices.Clone(service.Servers)
+		slices.Sort(serverNames)
 	}
 
 	for _, name := range serverNames {
-		server := file.Servers[name]
+		server, err := file.Server(name)
+		if err != nil {
+			return err
+		}
 		reporter.Step("Verify server %q", name)
 		sshExec := run.NewSSH(server.Host, server.User, server.Port, reporter.Output())
 		sshDocker := docker.New(sshExec)
@@ -151,20 +149,20 @@ func runRelease(ctx context.Context, reporter *ui.Reporter, file config.File, co
 		if !hasRoutes {
 			httpsRedirect := true
 			onDemandAsk := ""
-			for _, service := range file.Services {
-				if service == nil || service.Caddy == nil {
+			for _, serviceName := range file.ServiceNames() {
+				service, err := file.Service(serviceName)
+				if err != nil {
+					return err
+				}
+				if !service.HasCaddy() {
 					continue
 				}
 				targetsServer := slices.Contains(service.Servers, name)
 				if !targetsServer {
 					continue
 				}
-				if service.Caddy.HTTPSRedirect != nil {
-					httpsRedirect = *service.Caddy.HTTPSRedirect
-				}
-				if service.Caddy.OnDemandTLS != nil {
-					onDemandAsk = strings.TrimSpace(service.Caddy.OnDemandTLS.Ask)
-				}
+				httpsRedirect = service.HTTPRedirect()
+				onDemandAsk = service.OnDemandTLSAsk()
 			}
 			if err := sshCaddy.ConfigureHTTPSRedirect(ctx, httpsRedirect); err != nil {
 				return fmt.Errorf("server %q caddy https redirect is not deploy-ready: %w", name, err)
@@ -175,13 +173,16 @@ func runRelease(ctx context.Context, reporter *ui.Reporter, file config.File, co
 		}
 	}
 
-	if serviceName == "" && len(file.Accessories) > 0 {
-		for _, name := range sortedKeys(file.Accessories) {
-			accessory := file.Accessories[name]
+	if serviceName == "" {
+		for _, name := range file.AccessoryNames() {
+			accessory, err := file.Accessory(name)
+			if err != nil {
+				return err
+			}
 			for _, serverName := range accessory.Servers {
-				server, ok := file.Servers[serverName]
-				if !ok {
-					return fmt.Errorf("accessories.%s.servers references unknown server %q", name, serverName)
+				server, err := file.Server(serverName)
+				if err != nil {
+					return fmt.Errorf("accessories.%s.servers: %w", name, err)
 				}
 				if err := deployAccessory(ctx, reporter, configPath, file, name, accessory, serverName, server); err != nil {
 					return err
@@ -190,15 +191,18 @@ func runRelease(ctx context.Context, reporter *ui.Reporter, file config.File, co
 		}
 	}
 
-	for _, name := range sortedKeys(file.Services) {
-		service := file.Services[name]
+	for _, name := range file.ServiceNames() {
+		service, err := file.Service(name)
+		if err != nil {
+			return err
+		}
 		if serviceName != "" && serviceName != name {
 			continue
 		}
 		for _, serverName := range service.Servers {
-			server, ok := file.Servers[serverName]
-			if !ok {
-				return fmt.Errorf("services.%s.servers references unknown server %q", name, serverName)
+			server, err := file.Server(serverName)
+			if err != nil {
+				return fmt.Errorf("services.%s.servers: %w", name, err)
 			}
 			if err := deployService(ctx, reporter, configPath, file, name, service, serverName, server, builtImages[name]); err != nil {
 				return err
@@ -215,26 +219,12 @@ func deployAccessory(ctx context.Context, reporter *ui.Reporter, configPath stri
 	sshRunner := run.NewSSH(server.Host, server.User, server.Port, reporter.Output())
 	sshDocker := docker.New(sshRunner)
 
-	env, err := runtimeEnv(configPath, accessory.EnvFile, accessory.Env, accessory.Secrets)
+	env, err := accessory.RuntimeEnv(configPath)
 	if err != nil {
 		return err
 	}
-	volumes := config.ResolveVolumes(file.Name, "accessory", name, accessory.Volumes)
-	fingerprint, err := config.HashData(struct {
-		Image      string            `json:"image"`
-		Entrypoint []string          `json:"entrypoint,omitempty"`
-		Command    []string          `json:"command,omitempty"`
-		Ports      []string          `json:"ports,omitempty"`
-		Env        map[string]string `json:"env,omitempty"`
-		Volumes    []*config.Volume  `json:"volumes,omitempty"`
-	}{
-		Image:      accessory.Image,
-		Entrypoint: accessory.Entrypoint,
-		Command:    accessory.Command,
-		Ports:      accessory.Ports,
-		Env:        env,
-		Volumes:    volumes,
-	})
+	volumes := accessory.ResolvedVolumes(file.Name, name)
+	fingerprint, err := accessory.Fingerprint(configPath, file.Name, name)
 	if err != nil {
 		return err
 	}
@@ -348,26 +338,12 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 		return err
 	}
 
-	env, err := runtimeEnv(configPath, service.EnvFile, service.Env, service.Secrets)
+	env, err := service.RuntimeEnv(configPath)
 	if err != nil {
 		return err
 	}
-	volumes := config.ResolveVolumes(file.Name, "service", name, service.Volumes)
-	fingerprint, err := config.HashData(struct {
-		Image      string            `json:"image"`
-		Entrypoint []string          `json:"entrypoint,omitempty"`
-		Command    []string          `json:"command,omitempty"`
-		Port       int               `json:"port,omitempty"`
-		Env        map[string]string `json:"env,omitempty"`
-		Volumes    []*config.Volume  `json:"volumes,omitempty"`
-	}{
-		Image:      image,
-		Entrypoint: service.Entrypoint,
-		Command:    service.Command,
-		Port:       upstreamPort(service),
-		Env:        env,
-		Volumes:    volumes,
-	})
+	volumes := service.ResolvedVolumes(file.Name, name)
+	fingerprint, err := service.Fingerprint(configPath, file.Name, name, image)
 	if err != nil {
 		return err
 	}
@@ -385,10 +361,10 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 	desired := map[string]struct{}{}
 	upstreams := []string{}
 	created := []string{}
-	replicas := max(service.Replicas, 1)
+	replicas := service.ReplicaCount()
 	pulled := false
 	networkName := fmt.Sprintf("cadock-%s", file.Name)
-	port := upstreamPort(service)
+	port := service.UpstreamPort()
 
 	for replica := 1; replica <= replicas; replica++ {
 		containerName := docker.ServiceContainerName(file.Name, name, serverName, fingerprint[:12], replica)
@@ -403,7 +379,7 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 					return err
 				}
 			}
-			if service.Caddy != nil {
+			if service.HasCaddy() {
 				hostPort, published, err := sshDocker.ContainerHostPort(ctx, container.Name, port)
 				if err != nil {
 					return err
@@ -416,9 +392,9 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 					delete(existing, containerName)
 					recreate = true
 				} else {
-					if started && service.Caddy.Healthcheck != nil {
-						endpoint := "http://127.0.0.1:" + hostPort + service.Caddy.Healthcheck.Path
-						interval, timeout, err := healthcheckTiming(service.Caddy.Healthcheck)
+					if started && service.HasHealthcheck() {
+						endpoint := service.HealthcheckEndpoint(hostPort)
+						interval, timeout, err := service.HealthcheckTiming()
 						if err != nil {
 							return err
 						}
@@ -468,7 +444,7 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 			return err
 		}
 
-		if service.Caddy == nil {
+		if !service.HasCaddy() {
 			continue
 		}
 
@@ -484,9 +460,9 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 		}
 
 		endpoint := "http://127.0.0.1:" + hostPort
-		if service.Caddy.Healthcheck != nil {
-			endpoint += service.Caddy.Healthcheck.Path
-			interval, timeout, err := healthcheckTiming(service.Caddy.Healthcheck)
+		if service.HasHealthcheck() {
+			endpoint = service.HealthcheckEndpoint(hostPort)
+			interval, timeout, err := service.HealthcheckTiming()
 			if err != nil {
 				cleanupDeployment(ctx, step, sshDocker, containerName, "")
 				return err
@@ -500,7 +476,7 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 		upstreams = append(upstreams, "127.0.0.1:"+hostPort)
 	}
 
-	if service.Caddy != nil {
+	if service.HasCaddy() {
 		step = reporter.Step("Switch traffic for %q on %q", name, serverName)
 		if err := ensureServiceRoute(ctx, sshCaddy, file, name, service, upstreams); err != nil {
 			for _, name := range created {
@@ -524,71 +500,12 @@ func ensureServiceRoute(ctx context.Context, sshCaddy caddy.Caddy, file config.F
 	routeID := caddy.RouteID(file.Name, name)
 	if err := sshCaddy.EnsureRoute(ctx, caddy.RouteSpec{
 		RouteID:   routeID,
-		Domains:   service.Caddy.Domains,
+		Domains:   service.CaddyDomains(),
 		Upstreams: upstreams,
 	}); err != nil {
 		return err
 	}
 	return nil
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for key := range m {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
-func runtimeEnv(configPath string, envFileRef string, inline map[string]string, secrets []string) (map[string]string, error) {
-	env := map[string]string{}
-
-	if envFileRef != "" {
-		envFile := envFileRef
-		if !filepath.IsAbs(envFile) {
-			envFile = filepath.Join(filepath.Dir(configPath), envFile)
-		}
-		if _, err := os.Stat(envFile); err != nil {
-			return nil, err
-		}
-		values, err := godotenv.Read(envFile)
-		if err != nil {
-			return nil, err
-		}
-		maps.Copy(env, values)
-	}
-
-	maps.Copy(env, inline)
-
-	for _, key := range secrets {
-		value, err := secret.Get(configPath, key)
-		if err != nil {
-			return nil, err
-		}
-		env[key] = value
-	}
-
-	return env, nil
-}
-
-func healthcheckTiming(healthcheck *config.Healthcheck) (time.Duration, time.Duration, error) {
-	interval, err := time.ParseDuration(healthcheck.Interval)
-	if err != nil {
-		return 0, 0, fmt.Errorf("invalid healthcheck interval %q: %w", healthcheck.Interval, err)
-	}
-	timeout, err := time.ParseDuration(healthcheck.Timeout)
-	if err != nil {
-		return 0, 0, fmt.Errorf("invalid healthcheck timeout %q: %w", healthcheck.Timeout, err)
-	}
-	return interval, timeout, nil
-}
-
-func upstreamPort(service *config.Service) int {
-	if service.Caddy == nil {
-		return 0
-	}
-	return service.Caddy.UpstreamPort
 }
 
 func cleanupDeployment(ctx context.Context, step *ui.Step, sshDocker docker.Docker, containerName string, imageName string) {

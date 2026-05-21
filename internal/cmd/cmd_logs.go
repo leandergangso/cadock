@@ -3,6 +3,8 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/docker"
@@ -39,9 +41,9 @@ func newLogsCmd(global *globalFlags) *cobra.Command {
 }
 
 func runLogs(ctx context.Context, file config.File, serviceName string, serverFilter string, tail int, follow bool) error {
-	service, ok := file.Services[serviceName]
-	if !ok {
-		return fmt.Errorf("service %q not found", serviceName)
+	service, err := file.Service(serviceName)
+	if err != nil {
+		return err
 	}
 	if serverFilter == "" {
 		switch len(service.Servers) {
@@ -59,9 +61,9 @@ func runLogs(ctx context.Context, file config.File, serviceName string, serverFi
 			continue
 		}
 		matched = true
-		server, ok := file.Servers[serverName]
-		if !ok {
-			return fmt.Errorf("services.%s.servers references unknown server %q", serviceName, serverName)
+		server, err := file.Server(serverName)
+		if err != nil {
+			return fmt.Errorf("services.%s.servers: %w", serviceName, err)
 		}
 		ui.Line("Logs for %q on %q", serviceName, serverName)
 		sshDocker := docker.New(run.NewSSH(server.Host, server.User, server.Port, func(line string) {
@@ -72,7 +74,9 @@ func runLogs(ctx context.Context, file config.File, serviceName string, serverFi
 		if err != nil {
 			return err
 		}
-		sortContainers(containers)
+		slices.SortFunc(containers, func(a, b docker.ContainerInfo) int {
+			return strings.Compare(a.Name, b.Name)
+		})
 
 		var container docker.ContainerInfo
 		for _, candidate := range containers {

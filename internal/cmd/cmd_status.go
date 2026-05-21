@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"sort"
+	"strings"
 
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/docker"
@@ -36,34 +36,37 @@ func newStatusCmd(global *globalFlags) *cobra.Command {
 }
 
 func runStatus(ctx context.Context, file config.File, service string) error {
-	serverNames := sortedKeys(file.Servers)
+	serverNames := file.ServerNames()
 	if service != "" {
-		serviceConfig, ok := file.Services[service]
-		if !ok {
-			return fmt.Errorf("service %q not found", service)
+		serviceConfig, err := file.Service(service)
+		if err != nil {
+			return err
 		}
-		serverNames = append([]string(nil), serviceConfig.Servers...)
-		sort.Strings(serverNames)
+		serverNames = slices.Clone(serviceConfig.Servers)
+		slices.Sort(serverNames)
 	}
 
 	for i, serverName := range serverNames {
 		if i > 0 {
 			ui.Line("")
 		}
-		server, ok := file.Servers[serverName]
-		if !ok {
-			return fmt.Errorf("services.%s.servers references unknown server %q", service, serverName)
+		server, err := file.Server(serverName)
+		if err != nil {
+			return fmt.Errorf("services.%s.servers: %w", service, err)
 		}
 		ui.Info("Server %q", serverName)
 
 		sshDocker := docker.New(run.NewSSH(server.Host, server.User, server.Port, nil))
 		printed := false
 
-		for _, name := range sortedKeys(file.Services) {
+		for _, name := range file.ServiceNames() {
 			if service != "" && service != name {
 				continue
 			}
-			svc := file.Services[name]
+			svc, err := file.Service(name)
+			if err != nil {
+				return err
+			}
 			if !slices.Contains(svc.Servers, serverName) {
 				continue
 			}
@@ -72,7 +75,9 @@ func runStatus(ctx context.Context, file config.File, service string) error {
 			if err != nil {
 				return fmt.Errorf("server %q service %q status: %w", serverName, name, err)
 			}
-			sortContainers(containers)
+			slices.SortFunc(containers, func(a, b docker.ContainerInfo) int {
+				return strings.Compare(a.Name, b.Name)
+			})
 
 			running := 0
 			for _, container := range containers {
@@ -81,7 +86,7 @@ func runStatus(ctx context.Context, file config.File, service string) error {
 				}
 			}
 
-			desired := max(svc.Replicas, 1)
+			desired := svc.ReplicaCount()
 			state := "missing"
 			switch {
 			case len(containers) == 0:
@@ -107,8 +112,11 @@ func runStatus(ctx context.Context, file config.File, service string) error {
 		}
 
 		if service == "" {
-			for _, name := range sortedKeys(file.Accessories) {
-				accessory := file.Accessories[name]
+			for _, name := range file.AccessoryNames() {
+				accessory, err := file.Accessory(name)
+				if err != nil {
+					return err
+				}
 				if !slices.Contains(accessory.Servers, serverName) {
 					continue
 				}
@@ -117,7 +125,9 @@ func runStatus(ctx context.Context, file config.File, service string) error {
 				if err != nil {
 					return fmt.Errorf("server %q accessory %q status: %w", serverName, name, err)
 				}
-				sortContainers(containers)
+				slices.SortFunc(containers, func(a, b docker.ContainerInfo) int {
+					return strings.Compare(a.Name, b.Name)
+				})
 
 				running := 0
 				for _, container := range containers {

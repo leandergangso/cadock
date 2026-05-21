@@ -8,6 +8,7 @@ import (
 
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/ui"
+	"slices"
 )
 
 func newSecretCmd(global *globalFlags) *cobra.Command {
@@ -33,14 +34,19 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 		Short: "List encrypted secret keys",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			keys, err := secret.ListKeys(global.ConfigPath)
+			values, err := secret.ReadSecrets(global.ConfigPath)
 			if err != nil {
 				return err
+			}
+			keys := make([]string, 0, len(values))
+			for key := range values {
+				keys = append(keys, key)
 			}
 			if len(keys) == 0 {
 				ui.Info("No secrets found")
 				return nil
 			}
+			slices.Sort(keys)
 			for _, key := range keys {
 				ui.Line(key)
 			}

@@ -70,32 +70,6 @@ func EnsureRecipientsFile(path string, force bool) (RecipientsFileResult, error)
 	return result, nil
 }
 
-func readRecipients(path string) ([]age.Recipient, error) {
-	entries, err := ReadRecipientEntries(path)
-	if err != nil {
-		return nil, err
-	}
-
-	recipients := make([]age.Recipient, 0, len(entries))
-	for i, entry := range entries {
-		parsed, err := age.ParseRecipients(strings.NewReader(entry.Recipient + "\n"))
-		if err != nil {
-			return nil, fmt.Errorf("error at recipient %d: %w", i+1, err)
-		}
-		recipients = append(recipients, parsed...)
-	}
-
-	return recipients, nil
-}
-
-func ListRecipients(configFile string) ([]RecipientEntry, error) {
-	paths, err := ResolvePaths(configFile)
-	if err != nil {
-		return nil, err
-	}
-	return ReadRecipientEntries(paths.RecipientsFile)
-}
-
 func AddRecipient(configFile string, recipient string) error {
 	paths, err := ResolvePaths(configFile)
 	if err != nil {
@@ -196,6 +170,24 @@ func WriteRecipientEntries(path string, entries []RecipientEntry) error {
 		return err
 	}
 	return os.WriteFile(path, recipientsFileContent(entries), 0o644)
+}
+
+func ReadRecipients(path string) ([]age.Recipient, error) {
+	entries, err := ReadRecipientEntries(path)
+	if err != nil {
+		return nil, err
+	}
+
+	recipients := make([]age.Recipient, 0, len(entries))
+	for i, entry := range entries {
+		parsed, err := age.ParseRecipients(strings.NewReader(entry.Recipient + "\n"))
+		if err != nil {
+			return nil, fmt.Errorf("error at recipient %d: %w", i+1, err)
+		}
+		recipients = append(recipients, parsed...)
+	}
+
+	return recipients, nil
 }
 
 func recipientsFileContent(entries []RecipientEntry) []byte {
