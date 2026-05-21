@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/leandergangso/cadock/internal/config"
-	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
 )
@@ -24,16 +23,9 @@ func newRollbackCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			reporter := ui.NewReporter()
-			defer reporter.Close()
-
-			err = workflow.New(reporter).RunDeploy(cmd.Context(), file, global.ConfigPath, args[0], workflow.DeployOptions{
+			return workflow.RunDeploy(cmd.Context(), file, global.ConfigPath, args[0], workflow.DeployOptions{
 				ImageTag: tag,
 			})
-			if err != nil {
-				return reporter.Failed(err)
-			}
-			return nil
 		},
 	}
 

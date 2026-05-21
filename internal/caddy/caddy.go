@@ -90,6 +90,25 @@ func (c Caddy) ConfigureOnDemandTLS(ctx context.Context, ask string) error {
 	return err
 }
 
+func (c Caddy) HasRoutes(ctx context.Context) (bool, error) {
+	serverName, err := c.ResolveHTTPServerName(ctx)
+	if err != nil {
+		return false, err
+	}
+	script := "curl -fsS " + run.ShellQuote(adminURL+"/config/apps/http/servers/"+serverName+"/routes")
+	res, err := c.runner.RunSilent(ctx, "caddy list routes", script)
+	if err != nil {
+		return false, err
+	}
+
+	var routes []json.RawMessage
+	if err := json.Unmarshal([]byte(res.Stdout), &routes); err != nil {
+		return false, err
+	}
+
+	return len(routes) > 0, nil
+}
+
 func (c Caddy) ConfigureHTTPSRedirect(ctx context.Context, enabled bool) error {
 	body := []byte(`{}`)
 	if !enabled {

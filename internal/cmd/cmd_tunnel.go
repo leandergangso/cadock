@@ -19,7 +19,6 @@ import (
 
 func newTunnelCmd(*globalFlags) *cobra.Command {
 	var flags struct {
-		sshTarget  string
 		sshPort    int
 		domains    []string
 		localAddr  string
@@ -27,190 +26,15 @@ func newTunnelCmd(*globalFlags) *cobra.Command {
 	}
 
 	cmd := &cobra.Command{
-		Use:     "tunnel",
+		Use:     "tunnel <ssh-target>",
 		Short:   "Expose a local app through Caddy and an SSH reverse tunnel",
-		Example: "cadock tunnel --ssh vps --ssh-port 2222 --domain example.com --local 3000 --remote 8080",
-		Args:    exactArgs(0),
+		Example: "cadock tunnel vps --ssh-port 2222 --domain example.com --local 3000 --remote 8080",
+		Args:    exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if flags.sshTarget == "" {
-				return fmt.Errorf("ssh target is required")
-			}
-			localHost, localPort, err := parseEndpoint(flags.localAddr, "127.0.0.1")
-			if err != nil {
-				return err
-			}
-			remoteHost, remotePort, err := parseEndpoint(flags.remoteAddr, "127.0.0.1")
-			if err != nil {
-				return err
-			}
-
-			seen := map[string]struct{}{}
-			normalizedDomains := make([]string, 0, len(flags.domains))
-			for _, domain := range flags.domains {
-				domain = strings.ToLower(strings.TrimSpace(domain))
-				if domain == "" {
-					continue
-				}
-				if _, ok := seen[domain]; ok {
-					continue
-				}
-				seen[domain] = struct{}{}
-				normalizedDomains = append(normalizedDomains, domain)
-			}
-			if len(normalizedDomains) == 0 {
-				return fmt.Errorf("at least one --domain is required")
-			}
-
-			localTarget := net.JoinHostPort(localHost, strconv.Itoa(localPort))
-			remoteTarget := net.JoinHostPort(remoteHost, strconv.Itoa(remotePort))
-			publicURL := "https://" + normalizedDomains[0]
-
-			sshRunner := run.NewSSHTarget(flags.sshTarget, flags.sshPort, func(line string) {
-				ui.Line("%s", line)
-			})
-			sshCaddy := caddy.New(sshRunner)
-
-			ui.Line("")
-			ui.Info("Starting tunnel")
-			ui.Line("  target: %s", flags.sshTarget)
-			ui.Line("  domains: %s", strings.Join(normalizedDomains, ", "))
-			ui.Line("  local: %s", localTarget)
-			ui.Line("  upstream: %s", remoteTarget)
-			if flags.sshPort > 0 {
-				ui.Line("  ssh port: %d", flags.sshPort)
-			}
-			ui.Line("")
-			ui.Info("Checking tunnel prerequisites")
-			if err := sshCaddy.EnsureInstalled(cmd.Context()); err != nil {
-				return err
-			}
-
-			portCheck := fmt.Sprintf(`
-if ss -H -ltn %s | grep -q .; then
-	echo "remote port %d is already in use" >&2
-	exit 1
-fi
-`, run.ShellQuote(fmt.Sprintf("sport = :%d", remotePort)), remotePort)
-			if _, err := sshRunner.Run(cmd.Context(), "check tunnel port", portCheck); err != nil {
-				return err
-			}
-
-			ui.Info("Preparing Caddy route")
-			hash, err := config.HashData(struct {
-				SSHTarget string   `json:"ssh_target"`
-				SSHPort   int      `json:"ssh_port"`
-				Domains   []string `json:"domains"`
-				Local     string   `json:"local"`
-				Remote    string   `json:"remote"`
-			}{
-				SSHTarget: flags.sshTarget,
-				SSHPort:   flags.sshPort,
-				Domains:   normalizedDomains,
-				Local:     localTarget,
-				Remote:    remoteTarget,
-			})
-			if err != nil {
-				return err
-			}
-			routeName := hash[:12]
-			routeID := caddy.RouteID("tunnel", routeName)
-
-			if err := sshCaddy.EnsureRoute(cmd.Context(), caddy.RouteSpec{
-				RouteID:   routeID,
-				Domains:   normalizedDomains,
-				Upstreams: []string{remoteTarget},
-			}); err != nil {
-				return err
-			}
-
-			ui.Info("Launching SSH tunnel")
-			defer func() {
-				if err := sshCaddy.DeleteRoute(context.Background(), routeID); err != nil {
-					ui.Warn("could not remove tunnel route: %v", err)
-				}
-			}()
-
-			ui.Line("")
-			ui.Success("Tunnel ready")
-			ui.Line("  public URL: %s", publicURL)
-			if len(normalizedDomains) > 1 {
-				ui.Line("  domains: %s", strings.Join(normalizedDomains, ", "))
-			}
-			ui.Line("  ssh target: %s", flags.sshTarget)
-			ui.Line("  local app: %s", localTarget)
-			ui.Line("  caddy upstream: %s", remoteTarget)
-			if flags.sshPort > 0 {
-				ui.Line("  reverse tunnel: ssh -p %d -N -R %s:%d:%s %s", flags.sshPort, remoteHost, remotePort, localTarget, flags.sshTarget)
-			} else {
-				ui.Line("  reverse tunnel: ssh -N -R %s:%d:%s %s", remoteHost, remotePort, localTarget, flags.sshTarget)
-			}
-			ui.Line("")
-
-			var qr bytes.Buffer
-			qrterminal.GenerateWithConfig(publicURL, qrterminal.Config{
-				HalfBlocks: true,
-				Level:      qrterminal.M,
-				Writer:     &qr,
-			})
-			for line := range strings.SplitSeq(strings.TrimRight(qr.String(), "\n"), "\n") {
-				ui.Line("%s", line)
-			}
-			ui.Line("")
-
-			sshArgs := []string{
-				"-o", "BatchMode=yes",
-				"-o", "ConnectTimeout=10",
-				"-o", "ExitOnForwardFailure=yes",
-				"-o", "ServerAliveInterval=15",
-				"-o", "ServerAliveCountMax=3",
-				"-o", "StrictHostKeyChecking=accept-new",
-			}
-			if flags.sshPort > 0 {
-				sshArgs = append(sshArgs, "-p", strconv.Itoa(flags.sshPort))
-			}
-			sshArgs = append(sshArgs,
-				"-N",
-				"-R", fmt.Sprintf("%s:%d:%s", remoteHost, remotePort, localTarget),
-				flags.sshTarget,
-			)
-
-			proc, err := run.StartCommand(cmd.Context(), run.CommandSpec{
-				Program: "ssh",
-				Args:    sshArgs,
-				Stdin:   os.Stdin,
-				Output: func(line string) {
-					ui.Line("%s", line)
-				},
-				Label:  "ssh tunnel",
-				Target: flags.sshTarget,
-			})
-			if err != nil {
-				return err
-			}
-
-			doneCh := make(chan error, 1)
-			go func() {
-				_, err := proc.Wait()
-				doneCh <- err
-			}()
-
-			select {
-			case err := <-doneCh:
-				if err == nil {
-					ui.Success("Tunnel exited")
-				}
-				return err
-			case <-cmd.Context().Done():
-				_, _ = fmt.Fprint(os.Stdout, ui.ClearCurrentLine())
-				ui.Info("Stopping tunnel...")
-				<-doneCh
-				ui.Success("Tunnel stopped")
-				return nil
-			}
+			return runTunnel(cmd.Context(), args[0], flags.sshPort, flags.domains, flags.localAddr, flags.remoteAddr)
 		},
 	}
 
-	cmd.Flags().StringVar(&flags.sshTarget, "ssh", "", "SSH target string like user@host or a host alias from ~/.ssh/config")
 	cmd.Flags().IntVar(&flags.sshPort, "ssh-port", 0, "SSH port for the tunnel target")
 	cmd.Flags().StringSliceVar(&flags.domains, "domain", nil, "domain to expose through Caddy")
 	cmd.Flags().StringVar(&flags.localAddr, "local", "127.0.0.1:3000", "local app address or port")
@@ -243,4 +67,179 @@ func parseEndpoint(value string, defaultHost string) (string, int, error) {
 		return "", 0, fmt.Errorf("invalid port %q", portText)
 	}
 	return host, port, nil
+}
+
+func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []string, localAddr string, remoteAddr string) error {
+	localHost, localPort, err := parseEndpoint(localAddr, "127.0.0.1")
+	if err != nil {
+		return err
+	}
+	remoteHost, remotePort, err := parseEndpoint(remoteAddr, "127.0.0.1")
+	if err != nil {
+		return err
+	}
+
+	seen := map[string]struct{}{}
+	normalizedDomains := make([]string, 0, len(domains))
+	for _, domain := range domains {
+		domain = strings.ToLower(strings.TrimSpace(domain))
+		if domain == "" {
+			continue
+		}
+		if _, ok := seen[domain]; ok {
+			continue
+		}
+		seen[domain] = struct{}{}
+		normalizedDomains = append(normalizedDomains, domain)
+	}
+	if len(normalizedDomains) == 0 {
+		return fmt.Errorf("at least one --domain is required")
+	}
+
+	localTarget := net.JoinHostPort(localHost, strconv.Itoa(localPort))
+	remoteTarget := net.JoinHostPort(remoteHost, strconv.Itoa(remotePort))
+	publicURL := "https://" + normalizedDomains[0]
+
+	sshRunner := run.NewSSHTarget(sshTarget, sshPort, func(line string) {
+		ui.Line("%s", line)
+	})
+	sshCaddy := caddy.New(sshRunner)
+
+	ui.Line("")
+	ui.Info("Starting tunnel")
+	ui.Line("  target: %s", sshTarget)
+	ui.Line("  domains: %s", strings.Join(normalizedDomains, ", "))
+	ui.Line("  local: %s", localTarget)
+	ui.Line("  upstream: %s", remoteTarget)
+	if sshPort > 0 {
+		ui.Line("  ssh port: %d", sshPort)
+	}
+	ui.Line("")
+	ui.Info("Checking tunnel prerequisites")
+	if err := sshCaddy.EnsureInstalled(ctx); err != nil {
+		return err
+	}
+
+	portCheck := fmt.Sprintf(`
+if ss -H -ltn %s | grep -q .; then
+	echo "remote port %d is already in use" >&2
+	exit 1
+fi
+`, run.ShellQuote(fmt.Sprintf("sport = :%d", remotePort)), remotePort)
+	if _, err := sshRunner.Run(ctx, "check tunnel port", portCheck); err != nil {
+		return err
+	}
+
+	ui.Info("Preparing Caddy route")
+	hash, err := config.HashData(struct {
+		SSHTarget string   `json:"ssh_target"`
+		SSHPort   int      `json:"ssh_port"`
+		Domains   []string `json:"domains"`
+		Local     string   `json:"local"`
+		Remote    string   `json:"remote"`
+	}{
+		SSHTarget: sshTarget,
+		SSHPort:   sshPort,
+		Domains:   normalizedDomains,
+		Local:     localTarget,
+		Remote:    remoteTarget,
+	})
+	if err != nil {
+		return err
+	}
+	routeName := hash[:12]
+	routeID := caddy.RouteID("tunnel", routeName)
+
+	if err := sshCaddy.EnsureRoute(ctx, caddy.RouteSpec{
+		RouteID:   routeID,
+		Domains:   normalizedDomains,
+		Upstreams: []string{remoteTarget},
+	}); err != nil {
+		return err
+	}
+
+	ui.Info("Launching SSH tunnel")
+	defer func() {
+		if err := sshCaddy.DeleteRoute(context.Background(), routeID); err != nil {
+			ui.Warn("could not remove tunnel route: %v", err)
+		}
+	}()
+
+	ui.Line("")
+	ui.Success("Tunnel ready")
+	ui.Line("  public URL: %s", publicURL)
+	if len(normalizedDomains) > 1 {
+		ui.Line("  domains: %s", strings.Join(normalizedDomains, ", "))
+	}
+	ui.Line("  ssh target: %s", sshTarget)
+	ui.Line("  local app: %s", localTarget)
+	ui.Line("  caddy upstream: %s", remoteTarget)
+	if sshPort > 0 {
+		ui.Line("  reverse tunnel: ssh -p %d -N -R %s:%d:%s %s", sshPort, remoteHost, remotePort, localTarget, sshTarget)
+	} else {
+		ui.Line("  reverse tunnel: ssh -N -R %s:%d:%s %s", remoteHost, remotePort, localTarget, sshTarget)
+	}
+	ui.Line("")
+
+	var qr bytes.Buffer
+	qrterminal.GenerateWithConfig(publicURL, qrterminal.Config{
+		HalfBlocks: true,
+		Level:      qrterminal.M,
+		Writer:     &qr,
+	})
+	for line := range strings.SplitSeq(strings.TrimRight(qr.String(), "\n"), "\n") {
+		ui.Line("%s", line)
+	}
+	ui.Line("")
+
+	sshArgs := []string{
+		"-o", "BatchMode=yes",
+		"-o", "ConnectTimeout=10",
+		"-o", "ExitOnForwardFailure=yes",
+		"-o", "ServerAliveInterval=15",
+		"-o", "ServerAliveCountMax=3",
+		"-o", "StrictHostKeyChecking=accept-new",
+	}
+	if sshPort > 0 {
+		sshArgs = append(sshArgs, "-p", strconv.Itoa(sshPort))
+	}
+	sshArgs = append(sshArgs,
+		"-N",
+		"-R", fmt.Sprintf("%s:%d:%s", remoteHost, remotePort, localTarget),
+		sshTarget,
+	)
+
+	proc, err := run.StartCommand(ctx, run.CommandSpec{
+		Program: "ssh",
+		Args:    sshArgs,
+		Stdin:   os.Stdin,
+		Output: func(line string) {
+			ui.Line("%s", line)
+		},
+		Label:  "ssh tunnel",
+		Target: sshTarget,
+	})
+	if err != nil {
+		return err
+	}
+
+	doneCh := make(chan error, 1)
+	go func() {
+		_, err := proc.Wait()
+		doneCh <- err
+	}()
+
+	select {
+	case err := <-doneCh:
+		if err == nil {
+			ui.Success("Tunnel exited")
+		}
+		return err
+	case <-ctx.Done():
+		_, _ = fmt.Fprint(os.Stdout, ui.ClearCurrentLine())
+		ui.Info("Stopping tunnel...")
+		<-doneCh
+		ui.Success("Tunnel stopped")
+		return nil
+	}
 }

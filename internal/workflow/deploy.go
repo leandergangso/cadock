@@ -27,7 +27,18 @@ type DeployOptions struct {
 	ImageTag   string
 }
 
-func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, opts DeployOptions) error {
+func RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, opts DeployOptions) error {
+	reporter := ui.NewReporter()
+	defer reporter.Close()
+
+	err := runDeploy(ctx, reporter, file, configPath, serviceName, opts)
+	if err != nil {
+		return reporter.Failed(err)
+	}
+	return nil
+}
+
+func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, configPath string, serviceName string, opts DeployOptions) error {
 	imageTag := strings.TrimSpace(opts.ImageTag)
 	buildMode := imageTag == ""
 	if serviceName != "" {
@@ -36,15 +47,15 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		}
 	}
 
-	localRunner := run.NewLocal(w.reporter.Output())
+	localRunner := run.NewLocal(reporter.Output())
 	localSys := system.New(localRunner)
 
-	w.reporter.Step("Check client system")
+	reporter.Step("Check client system")
 	if buildMode {
 		if err := localSys.Require(ctx, []string{"git", "ssh", "docker"}); err != nil {
 			return err
 		}
-		w.reporter.Step("Check local docker daemon")
+		reporter.Step("Check local docker daemon")
 		if _, err := localRunner.RunSilent(ctx, "check local docker daemon", "docker info"); err != nil {
 			return err
 		}
@@ -58,7 +69,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		localGit := git.New(localRunner)
 		localDocker = docker.New(localRunner)
 
-		step := w.reporter.Step("Check GIT state")
+		step := reporter.Step("Check GIT state")
 		isDirty, err := localGit.IsDirty(ctx)
 		if err != nil {
 			return err
@@ -78,7 +89,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 			tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
 		}
 
-		w.reporter.Step("Login to registry")
+		reporter.Step("Login to registry")
 		password, err := secret.Get(configPath, file.Registry.Password)
 		if err != nil {
 			return err
@@ -105,7 +116,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		builtImages[name] = fullImage
 
 		if buildMode {
-			w.reporter.Step("Build & push image for %q", name)
+			reporter.Step("Build & push image for %q", name)
 
 			build := docker.BuildSpec{
 				Image:      fullImage,
@@ -133,8 +144,8 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 
 	for _, name := range serverNames {
 		server := file.Servers[name]
-		w.reporter.Step("Verify server %q", name)
-		sshExec := run.NewSSH(server.Host, server.User, server.Port, w.reporter.Output())
+		reporter.Step("Verify server %q", name)
+		sshExec := run.NewSSH(server.Host, server.User, server.Port, reporter.Output())
 		sshDocker := docker.New(sshExec)
 		sshCaddy := caddy.New(sshExec)
 		if err := sshDocker.EnsureInstalled(ctx); err != nil {
@@ -143,28 +154,34 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 		if err := sshCaddy.EnsureInstalled(ctx); err != nil {
 			return fmt.Errorf("server %q caddy admin api is not deploy-ready: %w", name, err)
 		}
-		httpsRedirect := true
-		onDemandAsk := ""
-		for _, service := range file.Services {
-			if service == nil || service.Caddy == nil {
-				continue
-			}
-			targetsServer := slices.Contains(service.Servers, name)
-			if !targetsServer {
-				continue
-			}
-			if service.Caddy.HTTPSRedirect != nil {
-				httpsRedirect = *service.Caddy.HTTPSRedirect
-			}
-			if service.Caddy.OnDemandTLS != nil {
-				onDemandAsk = strings.TrimSpace(service.Caddy.OnDemandTLS.Ask)
-			}
+		hasRoutes, err := sshCaddy.HasRoutes(ctx)
+		if err != nil {
+			return err
 		}
-		if err := sshCaddy.ConfigureHTTPSRedirect(ctx, httpsRedirect); err != nil {
-			return fmt.Errorf("server %q caddy https redirect is not deploy-ready: %w", name, err)
-		}
-		if err := sshCaddy.ConfigureOnDemandTLS(ctx, onDemandAsk); err != nil {
-			return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", name, err)
+		if !hasRoutes {
+			httpsRedirect := true
+			onDemandAsk := ""
+			for _, service := range file.Services {
+				if service == nil || service.Caddy == nil {
+					continue
+				}
+				targetsServer := slices.Contains(service.Servers, name)
+				if !targetsServer {
+					continue
+				}
+				if service.Caddy.HTTPSRedirect != nil {
+					httpsRedirect = *service.Caddy.HTTPSRedirect
+				}
+				if service.Caddy.OnDemandTLS != nil {
+					onDemandAsk = strings.TrimSpace(service.Caddy.OnDemandTLS.Ask)
+				}
+			}
+			if err := sshCaddy.ConfigureHTTPSRedirect(ctx, httpsRedirect); err != nil {
+				return fmt.Errorf("server %q caddy https redirect is not deploy-ready: %w", name, err)
+			}
+			if err := sshCaddy.ConfigureOnDemandTLS(ctx, onDemandAsk); err != nil {
+				return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", name, err)
+			}
 		}
 	}
 
@@ -176,7 +193,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 				if !ok {
 					return fmt.Errorf("accessories.%s.servers references unknown server %q", name, serverName)
 				}
-				if err := w.deployAccessory(ctx, configPath, file, name, accessory, serverName, server); err != nil {
+				if err := deployAccessory(ctx, reporter, configPath, file, name, accessory, serverName, server); err != nil {
 					return err
 				}
 			}
@@ -193,7 +210,7 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 			if !ok {
 				return fmt.Errorf("services.%s.servers references unknown server %q", name, serverName)
 			}
-			if err := w.deployService(ctx, configPath, file, name, service, serverName, server, builtImages[name]); err != nil {
+			if err := deployService(ctx, reporter, configPath, file, name, service, serverName, server, builtImages[name]); err != nil {
 				return err
 			}
 		}
@@ -202,10 +219,10 @@ func (w workflow) RunDeploy(ctx context.Context, file config.File, configPath st
 	return nil
 }
 
-func (w workflow) deployAccessory(ctx context.Context, configPath string, file config.File, name string, accessory *config.Accessory, serverName string, server *config.Server) error {
-	step := w.reporter.Step("Deploy accessory %q on %q", name, serverName)
+func deployAccessory(ctx context.Context, reporter *ui.Reporter, configPath string, file config.File, name string, accessory *config.Accessory, serverName string, server *config.Server) error {
+	step := reporter.Step("Deploy accessory %q on %q", name, serverName)
 
-	sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter.Output())
+	sshRunner := run.NewSSH(server.Host, server.User, server.Port, reporter.Output())
 	sshDocker := docker.New(sshRunner)
 
 	env, err := runtimeEnv(configPath, accessory.EnvFile, accessory.Env, accessory.Secrets)
@@ -247,7 +264,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 					if old.Name == containerName {
 						continue
 					}
-					w.cleanupDeployment(ctx, step, sshDocker, old.Name, old.Image)
+					cleanupDeployment(ctx, step, sshDocker, old.Name, old.Image)
 				}
 				return nil
 			}
@@ -259,7 +276,7 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 
 	created := false
 	if !desiredExists {
-		w.reporter.Step("Prepare accessory %q on %q", name, serverName)
+		reporter.Step("Prepare accessory %q on %q", name, serverName)
 		if err := sshDocker.Pull(ctx, accessory.Image); err != nil {
 			return err
 		}
@@ -286,14 +303,14 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 
 	stoppedOld := []docker.ContainerInfo{}
 	if len(oldContainers) > 0 {
-		step = w.reporter.Step("Stop old accessory %q on %q", name, serverName)
+		step = reporter.Step("Stop old accessory %q on %q", name, serverName)
 		for _, old := range oldContainers {
 			if old.State != "running" {
 				continue
 			}
 			if err := sshDocker.Stop(ctx, old.Name); err != nil {
 				if created {
-					w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
+					cleanupDeployment(ctx, step, sshDocker, containerName, "")
 				}
 				for _, stopped := range stoppedOld {
 					if err := sshDocker.Start(ctx, stopped.Name); err != nil {
@@ -306,10 +323,10 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 		}
 	}
 
-	step = w.reporter.Step("Start accessory %q on %q", name, serverName)
+	step = reporter.Step("Start accessory %q on %q", name, serverName)
 	if err := sshDocker.Start(ctx, containerName); err != nil {
 		if created {
-			w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
+			cleanupDeployment(ctx, step, sshDocker, containerName, "")
 		}
 		for _, old := range stoppedOld {
 			if err := sshDocker.Start(ctx, old.Name); err != nil {
@@ -320,16 +337,16 @@ func (w workflow) deployAccessory(ctx context.Context, configPath string, file c
 	}
 
 	for _, container := range oldContainers {
-		w.cleanupDeployment(ctx, step, sshDocker, container.Name, container.Image)
+		cleanupDeployment(ctx, step, sshDocker, container.Name, container.Image)
 	}
 
 	return nil
 }
 
-func (w workflow) deployService(ctx context.Context, configPath string, file config.File, name string, service *config.Service, serverName string, server *config.Server, image string) error {
-	step := w.reporter.Step("Deploy service %q on %q", name, serverName)
+func deployService(ctx context.Context, reporter *ui.Reporter, configPath string, file config.File, name string, service *config.Service, serverName string, server *config.Server, image string) error {
+	step := reporter.Step("Deploy service %q on %q", name, serverName)
 
-	sshRunner := run.NewSSH(server.Host, server.User, server.Port, w.reporter.Output())
+	sshRunner := run.NewSSH(server.Host, server.User, server.Port, reporter.Output())
 	sshDocker := docker.New(sshRunner)
 	sshCaddy := caddy.New(sshRunner)
 
@@ -390,7 +407,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 		if container, ok := existing[containerName]; ok {
 			started := container.State != "running"
 			if started {
-				step = w.reporter.Step("Start service %q on %q", name, serverName)
+				step = reporter.Step("Start service %q on %q", name, serverName)
 				if err := sshDocker.Start(ctx, container.Name); err != nil {
 					return err
 				}
@@ -415,7 +432,7 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 			continue
 		}
 
-		step = w.reporter.Step("Prepare service %q on %q", name, serverName)
+		step = reporter.Step("Prepare service %q on %q", name, serverName)
 		if !pulled {
 			if err := sshDocker.Pull(ctx, image); err != nil {
 				return err
@@ -437,14 +454,14 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 			Volumes:    volumes,
 		}); err != nil {
 			for _, name := range created {
-				w.cleanupDeployment(ctx, step, sshDocker, name, "")
+				cleanupDeployment(ctx, step, sshDocker, name, "")
 			}
 			return err
 		}
 		created = append(created, containerName)
 
 		if err := sshDocker.Start(ctx, containerName); err != nil {
-			w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
+			cleanupDeployment(ctx, step, sshDocker, containerName, "")
 			return err
 		}
 
@@ -452,10 +469,10 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 			continue
 		}
 
-		step = w.reporter.Step("Wait for service %q on %q", name, serverName)
+		step = reporter.Step("Wait for service %q on %q", name, serverName)
 		hostPort, err := sshDocker.ContainerHostPort(ctx, containerName, port)
 		if err != nil {
-			w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
+			cleanupDeployment(ctx, step, sshDocker, containerName, "")
 			return err
 		}
 
@@ -464,11 +481,11 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 			endpoint += service.Caddy.Healthcheck.Path
 			interval, timeout, err := healthcheckTiming(service.Caddy.Healthcheck)
 			if err != nil {
-				w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
+				cleanupDeployment(ctx, step, sshDocker, containerName, "")
 				return err
 			}
 			if _, err := sshDocker.WaitOnHTTP(ctx, endpoint, interval, timeout, 60); err != nil {
-				w.cleanupDeployment(ctx, step, sshDocker, containerName, "")
+				cleanupDeployment(ctx, step, sshDocker, containerName, "")
 				return err
 			}
 		}
@@ -477,10 +494,10 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 	}
 
 	if service.Caddy != nil {
-		step = w.reporter.Step("Switch traffic for %q on %q", name, serverName)
-		if err := w.ensureServiceRoute(ctx, sshCaddy, file, name, service, upstreams); err != nil {
+		step = reporter.Step("Switch traffic for %q on %q", name, serverName)
+		if err := ensureServiceRoute(ctx, sshCaddy, file, name, service, upstreams); err != nil {
 			for _, name := range created {
-				w.cleanupDeployment(ctx, step, sshDocker, name, "")
+				cleanupDeployment(ctx, step, sshDocker, name, "")
 			}
 			return err
 		}
@@ -490,13 +507,13 @@ func (w workflow) deployService(ctx context.Context, configPath string, file con
 		if _, ok := desired[container.Name]; ok {
 			continue
 		}
-		w.cleanupDeployment(ctx, step, sshDocker, container.Name, container.Image)
+		cleanupDeployment(ctx, step, sshDocker, container.Name, container.Image)
 	}
 
 	return nil
 }
 
-func (w workflow) ensureServiceRoute(ctx context.Context, sshCaddy caddy.Caddy, file config.File, name string, service *config.Service, upstreams []string) error {
+func ensureServiceRoute(ctx context.Context, sshCaddy caddy.Caddy, file config.File, name string, service *config.Service, upstreams []string) error {
 	routeID := caddy.RouteID(file.Name, name)
 	if err := sshCaddy.EnsureRoute(ctx, caddy.RouteSpec{
 		RouteID:   routeID,
@@ -506,6 +523,21 @@ func (w workflow) ensureServiceRoute(ctx context.Context, sshCaddy caddy.Caddy, 
 		return err
 	}
 	return nil
+}
+
+func sortContainers(containers []docker.ContainerInfo) {
+	sort.SliceStable(containers, func(i, j int) bool {
+		return strings.Compare(containers[i].Name, containers[j].Name) < 0
+	})
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func runtimeEnv(configPath string, envFileRef string, inline map[string]string, secrets []string) (map[string]string, error) {
@@ -558,7 +590,7 @@ func upstreamPort(service *config.Service) int {
 	return service.Caddy.UpstreamPort
 }
 
-func (w workflow) cleanupDeployment(ctx context.Context, step *ui.Step, sshDocker docker.Docker, containerName string, imageName string) {
+func cleanupDeployment(ctx context.Context, step *ui.Step, sshDocker docker.Docker, containerName string, imageName string) {
 	cleanupCtx := ctx
 	if cleanupCtx == nil || cleanupCtx.Err() != nil {
 		cleanupCtx = context.Background()

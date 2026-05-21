@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
 )
@@ -20,13 +19,7 @@ func newHardenCmd(*globalFlags) *cobra.Command {
 		Short: "Apply a VPS hardening baseline",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			reporter := ui.NewReporter()
-			defer reporter.Close()
-			err := workflow.New(reporter).RunHarden(cmd.Context(), args[0], flags.sshPort, flags.timezone, flags.user, flags.sshKey, flags.yes)
-			if err != nil {
-				return reporter.Failed(err)
-			}
-			return nil
+			return workflow.RunHarden(cmd.Context(), args[0], flags.sshPort, flags.timezone, flags.user, flags.sshKey, flags.yes)
 		},
 	}
 

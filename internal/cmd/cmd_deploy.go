@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"github.com/leandergangso/cadock/internal/config"
-	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
 )
@@ -25,15 +24,9 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			reporter := ui.NewReporter()
-			defer reporter.Close()
-			err = workflow.New(reporter).RunDeploy(cmd.Context(), file, global.ConfigPath, service, workflow.DeployOptions{
+			return workflow.RunDeploy(cmd.Context(), file, global.ConfigPath, service, workflow.DeployOptions{
 				AllowDirty: flags.allowDirty,
 			})
-			if err != nil {
-				return reporter.Failed(err)
-			}
-			return nil
 		},
 	}
 
