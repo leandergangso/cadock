@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 
-set -u
-
 VM="${VM:-debian-vps}"
 CPU="${CPU:-2}"
 MEMORY="${MEMORY:-4096}"
@@ -56,7 +54,6 @@ ensure_key() {
 
 download_image() {
 	mkdir -p "$IMAGE_DIR"
-
 	if [ ! -f "$BASE_IMAGE" ]; then
 		curl -fL "$IMAGE_URL" -o "$BASE_IMAGE" >/dev/null || fail "could not download Debian image"
 	fi
