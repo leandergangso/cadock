@@ -24,7 +24,6 @@ import (
 
 type DeployOptions struct {
 	AllowDirty bool
-	ImageTag   string
 }
 
 func RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, opts DeployOptions) error {
@@ -39,8 +38,6 @@ func RunDeploy(ctx context.Context, file config.File, configPath string, service
 }
 
 func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, configPath string, serviceName string, opts DeployOptions) error {
-	imageTag := strings.TrimSpace(opts.ImageTag)
-	buildMode := imageTag == ""
 	if serviceName != "" {
 		if _, ok := file.Services[serviceName]; !ok {
 			return fmt.Errorf("service %q not found", serviceName)
@@ -51,54 +48,45 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 	localSys := system.New(localRunner)
 
 	reporter.Step("Check client system")
-	if buildMode {
-		if err := localSys.Require(ctx, []string{"git", "ssh", "docker"}); err != nil {
-			return err
-		}
-		reporter.Step("Check local docker daemon")
-		if _, err := localRunner.RunSilent(ctx, "check local docker daemon", "docker info"); err != nil {
-			return err
-		}
-	} else if err := localSys.Require(ctx, []string{"ssh"}); err != nil {
+	if err := localSys.Require(ctx, []string{"git", "ssh", "docker"}); err != nil {
+		return err
+	}
+	reporter.Step("Check local docker daemon")
+	if _, err := localRunner.RunSilent(ctx, "check local docker daemon", "docker info"); err != nil {
 		return err
 	}
 
-	var tag string
 	var localDocker docker.Docker
-	if buildMode {
-		localGit := git.New(localRunner)
-		localDocker = docker.New(localRunner)
+	localGit := git.New(localRunner)
+	localDocker = docker.New(localRunner)
 
-		step := reporter.Step("Check GIT state")
-		isDirty, err := localGit.IsDirty(ctx)
-		if err != nil {
-			return err
-		}
-		if isDirty && !opts.AllowDirty {
-			return fmt.Errorf("git worktree is dirty, stash or commit changes")
-		}
-		if isDirty {
-			step.Warn("git worktree is dirty")
-		}
+	step := reporter.Step("Check GIT state")
+	isDirty, err := localGit.IsDirty(ctx)
+	if err != nil {
+		return err
+	}
+	if isDirty && !opts.AllowDirty {
+		return fmt.Errorf("git worktree is dirty, stash or commit changes")
+	}
+	if isDirty {
+		step.Warn("git worktree is dirty")
+	}
 
-		tag, err = localGit.ShortSHA(ctx)
-		if err != nil {
-			return err
-		}
-		if isDirty {
-			tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
-		}
+	tag, err := localGit.ShortSHA(ctx)
+	if err != nil {
+		return err
+	}
+	if isDirty {
+		tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
+	}
 
-		reporter.Step("Login to registry")
-		password, err := secret.Get(configPath, file.Registry.Password)
-		if err != nil {
-			return err
-		}
-		if err := localDocker.Login(ctx, file.Registry.Server, file.Registry.Username, password); err != nil {
-			return err
-		}
-	} else {
-		tag = imageTag
+	reporter.Step("Login to registry")
+	password, err := secret.Get(configPath, file.Registry.Password)
+	if err != nil {
+		return err
+	}
+	if err := localDocker.Login(ctx, file.Registry.Server, file.Registry.Username, password); err != nil {
+		return err
 	}
 
 	builtImages := map[string]string{}
@@ -115,27 +103,29 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 		fullImage := docker.FullImage(file.Registry.Server, image, tag)
 		builtImages[name] = fullImage
 
-		if buildMode {
-			reporter.Step("Build & push image for %q", name)
+		reporter.Step("Build & push image for %q", name)
 
-			build := docker.BuildSpec{
-				Image:      fullImage,
-				ContextDir: ".",
-				Dockerfile: "Dockerfile",
-			}
-			if service.Build != nil {
-				build.ContextDir = service.Build.Context
-				build.Dockerfile = service.Build.Dockerfile
-			}
-			if err := localDocker.Build(ctx, build); err != nil {
-				return err
-			}
-			if err := localDocker.Push(ctx, file.Registry.Server, image, tag); err != nil {
-				return err
-			}
+		build := docker.BuildSpec{
+			Image:      fullImage,
+			ContextDir: ".",
+			Dockerfile: "Dockerfile",
+		}
+		if service.Build != nil {
+			build.ContextDir = service.Build.Context
+			build.Dockerfile = service.Build.Dockerfile
+		}
+		if err := localDocker.Build(ctx, build); err != nil {
+			return err
+		}
+		if err := localDocker.Push(ctx, file.Registry.Server, image, tag); err != nil {
+			return err
 		}
 	}
 
+	return runRelease(ctx, reporter, file, configPath, serviceName, builtImages)
+}
+
+func runRelease(ctx context.Context, reporter *ui.Reporter, file config.File, configPath string, serviceName string, builtImages map[string]string) error {
 	serverNames := sortedKeys(file.Servers)
 	if serviceName != "" {
 		serverNames = append([]string(nil), file.Services[serviceName].Servers...)
@@ -405,6 +395,7 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 		desired[containerName] = struct{}{}
 
 		if container, ok := existing[containerName]; ok {
+			recreate := false
 			started := container.State != "running"
 			if started {
 				step = reporter.Step("Start service %q on %q", name, serverName)
@@ -413,23 +404,35 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 				}
 			}
 			if service.Caddy != nil {
-				hostPort, err := sshDocker.ContainerHostPort(ctx, container.Name, port)
+				hostPort, published, err := sshDocker.ContainerHostPort(ctx, container.Name, port)
 				if err != nil {
 					return err
 				}
-				if started && service.Caddy.Healthcheck != nil {
-					endpoint := "http://127.0.0.1:" + hostPort + service.Caddy.Healthcheck.Path
-					interval, timeout, err := healthcheckTiming(service.Caddy.Healthcheck)
-					if err != nil {
+				if !published {
+					step.Warn("service %q on %q is missing published port %d; recreating", name, serverName, port)
+					if err := sshDocker.Remove(ctx, container.Name); err != nil {
 						return err
 					}
-					if _, err := sshDocker.WaitOnHTTP(ctx, endpoint, interval, timeout, 60); err != nil {
-						return err
+					delete(existing, containerName)
+					recreate = true
+				} else {
+					if started && service.Caddy.Healthcheck != nil {
+						endpoint := "http://127.0.0.1:" + hostPort + service.Caddy.Healthcheck.Path
+						interval, timeout, err := healthcheckTiming(service.Caddy.Healthcheck)
+						if err != nil {
+							return err
+						}
+						if _, err := sshDocker.WaitOnHTTP(ctx, endpoint, interval, timeout, 60); err != nil {
+							return err
+						}
 					}
+					upstreams = append(upstreams, "127.0.0.1:"+hostPort)
+					continue
 				}
-				upstreams = append(upstreams, "127.0.0.1:"+hostPort)
 			}
-			continue
+			if !recreate {
+				continue
+			}
 		}
 
 		step = reporter.Step("Prepare service %q on %q", name, serverName)
@@ -470,10 +473,14 @@ func deployService(ctx context.Context, reporter *ui.Reporter, configPath string
 		}
 
 		step = reporter.Step("Wait for service %q on %q", name, serverName)
-		hostPort, err := sshDocker.ContainerHostPort(ctx, containerName, port)
+		hostPort, published, err := sshDocker.ContainerHostPort(ctx, containerName, port)
 		if err != nil {
 			cleanupDeployment(ctx, step, sshDocker, containerName, "")
 			return err
+		}
+		if !published {
+			cleanupDeployment(ctx, step, sshDocker, containerName, "")
+			return fmt.Errorf("service %q on %q did not publish port %d", name, serverName, port)
 		}
 
 		endpoint := "http://127.0.0.1:" + hostPort
@@ -523,12 +530,6 @@ func ensureServiceRoute(ctx context.Context, sshCaddy caddy.Caddy, file config.F
 		return err
 	}
 	return nil
-}
-
-func sortContainers(containers []docker.ContainerInfo) {
-	sort.SliceStable(containers, func(i, j int) bool {
-		return strings.Compare(containers[i].Name, containers[j].Name) < 0
-	})
 }
 
 func sortedKeys[V any](m map[string]V) []string {

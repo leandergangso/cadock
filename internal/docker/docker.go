@@ -83,7 +83,7 @@ func (d Docker) Login(ctx context.Context, server string, username string, passw
 	if strings.TrimSpace(password) == "" {
 		return fmt.Errorf("registry password is empty")
 	}
-	script := fmt.Sprintf("printf '%%s' %s | docker login %s -u %s --password-stdin", run.ShellQuote(password), run.ShellQuote(server), run.ShellQuote(username))
+	script := fmt.Sprintf("printf '%%s' %s | docker login %s -u %s --password-stdin >/dev/null", run.ShellQuote(password), run.ShellQuote(server), run.ShellQuote(username))
 	_, err := d.runner.Run(ctx, "docker login", script)
 	return err
 }
@@ -94,9 +94,9 @@ func (d Docker) EnsureNetwork(ctx context.Context, name string) error {
 	return err
 }
 
-func (d Docker) ContainerHostPort(ctx context.Context, name string, containerPort int) (string, error) {
+func (d Docker) ContainerHostPort(ctx context.Context, name string, containerPort int) (string, bool, error) {
 	if containerPort <= 0 {
-		return "", fmt.Errorf("container port is required for %q", name)
+		return "", false, fmt.Errorf("container port is required for %q", name)
 	}
 
 	script := fmt.Sprintf(
@@ -105,28 +105,28 @@ func (d Docker) ContainerHostPort(ctx context.Context, name string, containerPor
 	)
 	res, err := d.runner.Run(ctx, "docker container host port", script)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 
 	ports := map[string][]inspectPortBinding{}
 	if err := json.Unmarshal([]byte(strings.TrimSpace(res.Stdout)), &ports); err != nil {
-		return "", err
+		return "", false, err
 	}
 
 	bindings := ports[fmt.Sprintf("%d/tcp", containerPort)]
 	if len(bindings) == 0 {
-		return "", fmt.Errorf("container %q did not publish port %d", name, containerPort)
+		return "", false, nil
 	}
 	if len(bindings) > 1 {
-		return "", fmt.Errorf("container %q published port %d more than once", name, containerPort)
+		return "", false, fmt.Errorf("container %q published port %d more than once", name, containerPort)
 	}
 	for _, binding := range bindings {
 		if binding.HostPort != "" {
-			return binding.HostPort, nil
+			return binding.HostPort, true, nil
 		}
 	}
 
-	return "", fmt.Errorf("container %q did not publish port %d", name, containerPort)
+	return "", false, nil
 }
 
 func (d Docker) ServiceContainers(ctx context.Context, project string, service string, server string) ([]ContainerInfo, error) {

@@ -23,9 +23,7 @@ func newRollbackCmd(global *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return workflow.RunDeploy(cmd.Context(), file, global.ConfigPath, args[0], workflow.DeployOptions{
-				ImageTag: tag,
-			})
+			return workflow.RunRollback(cmd.Context(), file, global.ConfigPath, args[0], tag)
 		},
 	}
 
