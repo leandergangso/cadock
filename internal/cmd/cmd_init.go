@@ -57,14 +57,8 @@ func runInit(name string, force bool) error {
 	if err != nil {
 		return err
 	}
-	if file.Secrets != nil {
-		if file.Secrets.File != "" {
-			secretFile = file.Secrets.File
-		}
-		if file.Secrets.Recipients != "" {
-			recipientsFile = file.Secrets.Recipients
-		}
-	}
+	secretFile = file.Secrets.File
+	recipientsFile = file.Secrets.Recipients
 
 	result, err := secret.EnsureRecipientsFile(recipientsFile, force)
 	if err != nil {

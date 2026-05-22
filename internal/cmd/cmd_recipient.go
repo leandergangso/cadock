@@ -34,9 +34,7 @@ func newRecipientListCmd(global *globalFlags) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if file.Secrets != nil && file.Secrets.Recipients != "" {
-					recipientsFile = file.Secrets.Recipients
-				}
+				recipientsFile = file.Secrets.Recipients
 			}
 			entries, err := secret.ReadRecipientEntries(recipientsFile)
 			if err != nil {
@@ -68,14 +66,8 @@ func newRecipientAddCmd(global *globalFlags) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if file.Secrets != nil {
-					if file.Secrets.File != "" {
-						secretFile = file.Secrets.File
-					}
-					if file.Secrets.Recipients != "" {
-						recipientsFile = file.Secrets.Recipients
-					}
-				}
+				secretFile = file.Secrets.File
+				recipientsFile = file.Secrets.Recipients
 			}
 			if err := secret.AddRecipient(recipientsFile, args[0]); err != nil {
 				return err
@@ -103,14 +95,8 @@ func newRecipientRemoveCmd(global *globalFlags) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if file.Secrets != nil {
-					if file.Secrets.File != "" {
-						secretFile = file.Secrets.File
-					}
-					if file.Secrets.Recipients != "" {
-						recipientsFile = file.Secrets.Recipients
-					}
-				}
+				secretFile = file.Secrets.File
+				recipientsFile = file.Secrets.Recipients
 			}
 			if err := secret.RemoveRecipient(recipientsFile, args[0]); err != nil {
 				return err

@@ -10,7 +10,8 @@ import (
 
 func JSONSchema() ([]byte, error) {
 	reflector := jsonschema.Reflector{
-		Anonymous: true,
+		Anonymous:                  true,
+		RequiredFromJSONSchemaTags: true,
 	}
 	schema := reflector.Reflect(&File{})
 	return json.MarshalIndent(schema, "", "  ")

@@ -40,9 +40,7 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if file.Secrets != nil && file.Secrets.File != "" {
-					secretFile = file.Secrets.File
-				}
+				secretFile = file.Secrets.File
 			}
 			values, err := secret.ReadSecrets(secretFile)
 			if err != nil {
@@ -85,14 +83,8 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if file.Secrets != nil {
-					if file.Secrets.File != "" {
-						secretFile = file.Secrets.File
-					}
-					if file.Secrets.Recipients != "" {
-						recipientsFile = file.Secrets.Recipients
-					}
-				}
+				secretFile = file.Secrets.File
+				recipientsFile = file.Secrets.Recipients
 			}
 
 			if err := secret.Set(secretFile, recipientsFile, key, value); err != nil {
@@ -120,14 +112,8 @@ func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if file.Secrets != nil {
-					if file.Secrets.File != "" {
-						secretFile = file.Secrets.File
-					}
-					if file.Secrets.Recipients != "" {
-						recipientsFile = file.Secrets.Recipients
-					}
-				}
+				secretFile = file.Secrets.File
+				recipientsFile = file.Secrets.Recipients
 			}
 
 			if err := secret.Remove(secretFile, recipientsFile, key); err != nil {
@@ -153,14 +139,8 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if file.Secrets != nil {
-					if file.Secrets.File != "" {
-						secretFile = file.Secrets.File
-					}
-					if file.Secrets.Recipients != "" {
-						recipientsFile = file.Secrets.Recipients
-					}
-				}
+				secretFile = file.Secrets.File
+				recipientsFile = file.Secrets.Recipients
 			}
 
 			if err := secret.Edit(secretFile, recipientsFile); err != nil {
@@ -186,14 +166,8 @@ func newSecretsRekeyCmd(global *globalFlags) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if file.Secrets != nil {
-					if file.Secrets.File != "" {
-						secretFile = file.Secrets.File
-					}
-					if file.Secrets.Recipients != "" {
-						recipientsFile = file.Secrets.Recipients
-					}
-				}
+				secretFile = file.Secrets.File
+				recipientsFile = file.Secrets.Recipients
 			}
 
 			if err := secret.Rekey(secretFile, recipientsFile); err != nil {

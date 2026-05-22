@@ -27,9 +27,6 @@ type BuildSpec struct {
 }
 
 type ContainerSpec struct {
-	Project    string
-	OwnerKind  string
-	OwnerName  string
 	Name       string
 	Image      string
 	Network    string
@@ -38,7 +35,7 @@ type ContainerSpec struct {
 	Entrypoint []string
 	Command    []string
 	Env        map[string]string
-	Volumes    []*config.Volume
+	Volumes    []config.Volume
 }
 
 func New(runner run.Runner) Docker {
@@ -91,7 +88,7 @@ func stripDigest(image string) string {
 	return image
 }
 
-func volumeName(project string, ownerKind string, ownerName string, target string) string {
+func volumeName(containerName string, target string) string {
 	normalizedTarget := path.Clean(strings.TrimSpace(target))
 	if normalizedTarget == "." || normalizedTarget == "/" {
 		normalizedTarget = strings.TrimSpace(target)
@@ -99,14 +96,12 @@ func volumeName(project string, ownerKind string, ownerName string, target strin
 
 	base := strings.Join([]string{
 		"cadock",
-		project,
-		ownerKind,
-		ownerName,
+		containerName,
 		strings.TrimPrefix(normalizedTarget, "/"),
 	}, "-")
 	base = normalizeVolumeName(base)
 
-	sum := sha256.Sum256([]byte(project + "\x00" + ownerKind + "\x00" + ownerName + "\x00" + normalizedTarget))
+	sum := sha256.Sum256([]byte(containerName + "\x00" + normalizedTarget))
 	return base + "-" + hex.EncodeToString(sum[:])[:12]
 }
 
@@ -143,20 +138,15 @@ func normalizeVolumeName(value string) string {
 	return name
 }
 
-func serviceContainerPrefix(project string, service string, server string) string {
-	return strings.Join([]string{"cadock", project, service, server}, "-") + "-"
+func ManagedContainerPrefix(project string, workload string, server string) string {
+	return fmt.Sprintf("cadock-%s-%s-%s-", project, workload, server)
 }
 
-func accessoryContainerName(project string, accessory string, server string) string {
-	return strings.Join([]string{"cadock", project, accessory, server}, "-")
-}
-
-func (d Docker) ServiceContainers(ctx context.Context, project string, service string, server string) ([]string, error) {
-	return d.ContainersByPrefix(ctx, serviceContainerPrefix(project, service, server))
-}
-
-func (d Docker) AccessoryContainers(ctx context.Context, project string, accessory string, server string) ([]string, error) {
-	return d.ContainersByPrefix(ctx, accessoryContainerName(project, accessory, server)+"-")
+func ManagedContainerName(project string, workload string, server string, revision string, replica int) string {
+	if replica > 0 {
+		return fmt.Sprintf("cadock-%s-%s-%s-%s-%d", project, workload, server, revision, replica)
+	}
+	return fmt.Sprintf("cadock-%s-%s-%s-%s", project, workload, server, revision)
 }
 
 func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
@@ -249,26 +239,6 @@ exit 0
 	return "", false, nil
 }
 
-func (d Docker) ContainerByName(ctx context.Context, name string) (string, bool, error) {
-	if name == "" {
-		return "", false, fmt.Errorf("container name is required")
-	}
-	script := fmt.Sprintf("docker ps -a --filter name=%s --format '{{.Names}}\\t{{.Image}}\\t{{.State}}'", run.ShellQuote("^/"+regexp.QuoteMeta(name)+"$"))
-	res, err := d.runner.Run(ctx, "docker inspect container", script)
-	if err != nil {
-		return "", false, err
-	}
-
-	image, running, ok, err := parseContainerStatus(strings.TrimSpace(res.Stdout))
-	if err != nil {
-		return "", false, err
-	}
-	if !ok {
-		return "", false, fmt.Errorf("container %q not found", name)
-	}
-	return image, running, nil
-}
-
 func (d Docker) ContainersByPrefix(ctx context.Context, prefix string) ([]string, error) {
 	if prefix == "" {
 		return nil, fmt.Errorf("container prefix is required")
@@ -310,18 +280,11 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 		}
 	}
 	for _, volume := range spec.Volumes {
-		if volume == nil {
-			continue
+		resolved := volume
+		if resolved.Name == "" {
+			resolved.Name = volumeName(spec.Name, resolved.Target)
 		}
-		if volume.Name == "" {
-			if spec.Project == "" || spec.OwnerKind == "" || spec.OwnerName == "" {
-				return fmt.Errorf("volume name is required for container %q", spec.Name)
-			}
-			resolved := *volume
-			resolved.Name = volumeName(spec.Project, spec.OwnerKind, spec.OwnerName, resolved.Target)
-			volume = &resolved
-		}
-		args = append(args, "--volume", volume.Name+":"+volume.Target)
+		args = append(args, "--volume", resolved.Name+":"+resolved.Target)
 	}
 	if len(spec.Entrypoint) > 1 {
 		return fmt.Errorf("entrypoint can contain at most one value for container %q", spec.Name)
@@ -351,14 +314,8 @@ func (d Docker) Stop(ctx context.Context, name string) error {
 }
 
 func (d Docker) Remove(ctx context.Context, name string) error {
-	script := fmt.Sprintf("docker container inspect %s >/dev/null 2>&1 || exit 0\ndocker rm -f %s", run.ShellQuote(name), run.ShellQuote(name))
+	script := "docker rm -f " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker remove", script)
-	return err
-}
-
-func (d Docker) RemoveImage(ctx context.Context, name string) error {
-	script := fmt.Sprintf("docker image inspect %s >/dev/null 2>&1 || exit 0\ndocker image rm %s", run.ShellQuote(name), run.ShellQuote(name))
-	_, err := d.runner.Run(ctx, "docker remove image", script)
 	return err
 }
 
@@ -422,23 +379,4 @@ func parseContainerNames(output string) ([]string, error) {
 		containers = append(containers, strings.TrimPrefix(parts[0], "/"))
 	}
 	return containers, nil
-}
-
-func parseContainerStatus(output string) (string, bool, bool, error) {
-	if output == "" {
-		return "", false, false, nil
-	}
-	lines := strings.SplitSeq(output, "\n")
-	for line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		parts := strings.Split(line, "\t")
-		if len(parts) != 3 {
-			return "", false, false, fmt.Errorf("invalid docker ps output: %q", line)
-		}
-		return parts[1], parts[2] == "running", true, nil
-	}
-	return "", false, false, nil
 }

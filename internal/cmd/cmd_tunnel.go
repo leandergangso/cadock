@@ -54,14 +54,8 @@ func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []str
 		return err
 	}
 
-	normalizedDomains := caddy.NormalizeDomains(domains)
-	if len(normalizedDomains) == 0 {
-		return fmt.Errorf("at least one --domain is required")
-	}
-
 	localTarget := net.JoinHostPort(localHost, strconv.Itoa(localPort))
 	remoteTarget := net.JoinHostPort(remoteHost, strconv.Itoa(remotePort))
-	publicURL := "https://" + normalizedDomains[0]
 
 	sshRunner := run.NewSSH(sshTarget, "", sshPort, func(line string) {
 		ui.Line("%s", line)
@@ -71,7 +65,7 @@ func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []str
 	ui.Line("")
 	ui.Info("Starting tunnel")
 	ui.Line("  target: %s", sshTarget)
-	ui.Line("  domains: %s", strings.Join(normalizedDomains, ", "))
+	ui.Line("  domains: %s", strings.Join(domains, ", "))
 	ui.Line("  local: %s", localTarget)
 	ui.Line("  upstream: %s", remoteTarget)
 	if sshPort > 0 {
@@ -96,28 +90,27 @@ fi
 	}
 
 	ui.Info("Preparing temporary Caddy route")
-	routeName := caddy.RouteName(normalizedDomains, []string{remoteTarget}, sshTarget, sshPort)
-
-	if err := sshCaddy.EnsureRoute(ctx, caddy.RouteSpec{
-		Name:      routeName,
-		Domains:   normalizedDomains,
+	routeSpec := caddy.RouteSpec{
+		Domains:   domains,
 		Upstreams: []string{remoteTarget},
-	}); err != nil {
+	}
+	if err := sshCaddy.EnsureRoute(ctx, &routeSpec); err != nil {
 		return err
 	}
 
 	ui.Info("Launching SSH tunnel")
 	defer func() {
-		if err := sshCaddy.DeleteRoute(context.Background(), routeName); err != nil {
+		if err := sshCaddy.DeleteRoute(context.Background(), routeSpec); err != nil {
 			ui.Warn("could not remove tunnel route: %v", err)
 		}
 	}()
 
+	publicURL := "https://" + routeSpec.Domains[0]
 	ui.Line("")
 	ui.Success("Tunnel ready")
 	ui.Line("  public URL: %s", publicURL)
-	if len(normalizedDomains) > 1 {
-		ui.Line("  domains: %s", strings.Join(normalizedDomains, ", "))
+	if len(routeSpec.Domains) > 1 {
+		ui.Line("  domains: %s", strings.Join(routeSpec.Domains, ", "))
 	}
 	ui.Line("  ssh target: %s", sshTarget)
 	ui.Line("  local app: %s", localTarget)
