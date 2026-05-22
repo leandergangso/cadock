@@ -170,7 +170,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 	for _, serverName := range slices.Sorted(maps.Keys(selectedServers)) {
 		server := file.Servers[serverName]
 		reporter.Step("Verify server %q", serverName)
-		sshExec := run.NewSSH(server.Host, server.User, server.Port, nil)
+		sshExec := run.NewSSH(server.Host, server.User, server.Port, reporter.Output())
 		sshDocker := docker.New(sshExec)
 		sshCaddy := caddy.New(sshExec)
 		if err := sshDocker.EnsureInstalled(ctx); err != nil {
