@@ -142,6 +142,10 @@ func ManagedContainerPrefix(project string, workload string, server string) stri
 	return fmt.Sprintf("cadock-%s-%s-%s-", project, workload, server)
 }
 
+func ManagedProjectPrefix(project string) string {
+	return fmt.Sprintf("cadock-%s-", project)
+}
+
 func ManagedContainerName(project string, workload string, server string, revision string, replica int) string {
 	if replica > 0 {
 		return fmt.Sprintf("cadock-%s-%s-%s-%s-%d", project, workload, server, revision, replica)

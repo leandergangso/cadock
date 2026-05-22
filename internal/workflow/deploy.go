@@ -130,6 +130,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 		docker docker.Docker
 		caddy  caddy.Caddy
 	}{}
+	desiredManagedContainers := map[string]map[string]struct{}{}
 
 	selectedServers := map[string]struct{}{}
 	for _, name := range selectedServices {
@@ -194,6 +195,9 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				step := reporter.Step("Deploy accessory %q on %q", name, serverName)
 				runtime := servers[serverName]
 				sshDocker := runtime.docker
+				if desiredManagedContainers[serverName] == nil {
+					desiredManagedContainers[serverName] = map[string]struct{}{}
+				}
 				env := map[string]string{}
 				if strings.TrimSpace(accessory.EnvFile) != "" {
 					envFile := accessory.EnvFile
@@ -231,6 +235,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 
 				prefix := docker.ManagedContainerPrefix(file.Name, name, serverName)
 				containerName := docker.ManagedContainerName(file.Name, name, serverName, fingerprint[:12], 0)
+				desiredManagedContainers[serverName][containerName] = struct{}{}
 				containers, err := sshDocker.ContainersByPrefix(ctx, prefix)
 				if err != nil {
 					return err
@@ -291,6 +296,9 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 			runtime := servers[serverName]
 			sshDocker := runtime.docker
 			sshCaddy := runtime.caddy
+			if desiredManagedContainers[serverName] == nil {
+				desiredManagedContainers[serverName] = map[string]struct{}{}
+			}
 
 			password, err := secret.Get(secretFile, file.Registry.Password)
 			if err != nil {
@@ -363,6 +371,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 			for replica := 1; replica <= service.Replicas; replica++ {
 				containerName := docker.ManagedContainerName(file.Name, name, serverName, fingerprint[:12], replica)
 				desired[containerName] = struct{}{}
+				desiredManagedContainers[serverName][containerName] = struct{}{}
 				if _, ok := existing[containerName]; ok {
 					if err := sshDocker.Remove(ctx, containerName); err != nil {
 						for _, containerName := range created {
@@ -492,6 +501,27 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				}
 				if err := sshDocker.Remove(ctx, existingName); err != nil {
 					step.Warn("could not remove old service %q: %v", existingName, err)
+				}
+			}
+		}
+	}
+
+	if serviceName == "" {
+		for _, serverName := range slices.Sorted(maps.Keys(selectedServers)) {
+			runtime := servers[serverName]
+			sshDocker := runtime.docker
+			step := reporter.Step("Prune managed containers on %q", serverName)
+			containers, err := sshDocker.ContainersByPrefix(ctx, docker.ManagedProjectPrefix(file.Name))
+			if err != nil {
+				return err
+			}
+			desired := desiredManagedContainers[serverName]
+			for _, containerName := range containers {
+				if _, ok := desired[containerName]; ok {
+					continue
+				}
+				if err := sshDocker.Remove(ctx, containerName); err != nil {
+					step.Warn("could not remove stale container %q: %v", containerName, err)
 				}
 			}
 		}
