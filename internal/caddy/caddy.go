@@ -77,6 +77,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec *RouteSpec) error {
 	if len(spec.Upstreams) == 0 {
 		return fmt.Errorf("upstreams are required")
 	}
+	spec.LoadBalancing.Normalize()
 	upstreamBodies := make([]map[string]string, 0, len(spec.Upstreams))
 	for _, upstream := range spec.Upstreams {
 		upstreamBodies = append(upstreamBodies, map[string]string{"dial": upstream})
