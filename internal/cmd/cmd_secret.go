@@ -32,6 +32,7 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List encrypted secret keys",
+		Aliases: []string{"ls"},
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			secretFile := config.DefaultSecretsFile
@@ -101,6 +102,7 @@ func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "remove <key>",
 		Short: "Remove an encrypted secret",
+		Aliases: []string{"rm"},
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
