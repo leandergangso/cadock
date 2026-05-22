@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"sort"
 	"strings"
 
@@ -27,6 +28,36 @@ type RouteSpec struct {
 	Upstreams     []string
 	LoadBalancing *config.LoadBalancing
 	Healthcheck   *config.Healthcheck
+}
+
+func RouteName(domains []string, upstreams []string, sshTarget string, sshPort int) string {
+	data := strings.Join([]string{
+		strings.Join(NormalizeDomains(domains), ","),
+		strings.Join(upstreams, ","),
+		sshTarget,
+		fmt.Sprintf("%d", sshPort),
+	}, "\x00")
+	h := fnv.New128a()
+	_, _ = h.Write([]byte(data))
+	sum := h.Sum(nil)
+	return fmt.Sprintf("%x", sum)[:12]
+}
+
+func NormalizeDomains(domains []string) []string {
+	seen := map[string]struct{}{}
+	normalized := make([]string, 0, len(domains))
+	for _, domain := range domains {
+		domain = strings.ToLower(strings.TrimSpace(domain))
+		if domain == "" {
+			continue
+		}
+		if _, ok := seen[domain]; ok {
+			continue
+		}
+		seen[domain] = struct{}{}
+		normalized = append(normalized, domain)
+	}
+	return normalized
 }
 
 func New(runner run.Runner) Caddy {
@@ -82,6 +113,10 @@ func (c Caddy) postJSON(ctx context.Context, label string, url string, body []by
 func (c Caddy) EnsureRoute(ctx context.Context, spec RouteSpec) error {
 	if spec.Name == "" {
 		return fmt.Errorf("route name is required")
+	}
+	spec.Domains = NormalizeDomains(spec.Domains)
+	if len(spec.Domains) == 0 {
+		return fmt.Errorf("domains are required")
 	}
 	upstreams := spec.Upstreams
 	if len(upstreams) == 0 {

@@ -14,12 +14,23 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
-const DefaultCadockDir = ".cadock"
-const DefaultDeployPath = "deploy.yaml"
-const DefaultSchemaPath = ".cadock/schema.json"
-const DefaultGitignorePath = ".cadock/.gitignore"
-const DefaultSecretsFile = ".cadock/secrets.env.age"
-const DefaultRecipientsFile = ".cadock/recipients.txt"
+const (
+	DefaultCadockDir      = ".cadock"
+	DefaultDeployPath     = "deploy.yaml"
+	DefaultSchemaPath     = ".cadock/schema.json"
+	DefaultGitignorePath  = ".cadock/.gitignore"
+	DefaultSecretsFile    = ".cadock/secrets.env.age"
+	DefaultRecipientsFile = ".cadock/recipients.txt"
+)
+
+var allowedLoadBalancingPolicies = map[string]struct{}{
+	"random":         {},
+	"first":          {},
+	"round_robin":    {},
+	"least_conn":     {},
+	"ip_hash":        {},
+	"client_ip_hash": {},
+}
 
 type File struct {
 	Name        string                `json:"name" jsonschema:"title=Project name,description=Stable project identity used for Docker names and Caddy IDs.,minLength=1"`
@@ -75,7 +86,7 @@ type CaddyService struct {
 }
 
 type LoadBalancing struct {
-	Policy      string `json:"policy,omitempty" jsonschema:"title=Selection policy,description=Caddy reverse_proxy selection policy. Use a policy suitable for multiple replicas, such as random, first, round_robin, least_conn, ip_hash, or client_ip_hash."`
+	Policy      string `json:"policy,omitempty" jsonschema:"title=Selection policy,description=Caddy reverse_proxy selection policy.,enum=random,enum=first,enum=round_robin,enum=least_conn,enum=ip_hash,enum=client_ip_hash"`
 	Retries     int    `json:"retries,omitempty" jsonschema:"title=Retries,description=Number of upstream reselection attempts per request.,minimum=0"`
 	TryDuration string `json:"try_duration,omitempty" jsonschema:"title=Try duration,description=How long to keep retrying upstream selection.,example=5s"`
 	TryInterval string `json:"try_interval,omitempty" jsonschema:"title=Try interval,description=Delay between upstream selection attempts.,example=250ms"`
@@ -119,6 +130,7 @@ func Load(path string) (File, error) {
 	if err != nil {
 		return file, err
 	}
+	file.Normalize()
 	err = file.Validate()
 	if err != nil {
 		return file, err
@@ -128,6 +140,8 @@ func Load(path string) (File, error) {
 }
 
 func (f File) Validate() error {
+	f.Normalize()
+
 	var errs []error
 
 	if strings.TrimSpace(f.Name) == "" {
@@ -219,6 +233,14 @@ func (f File) Validate() error {
 					errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.timeout is invalid: %w", serviceName, err))
 				}
 			}
+			if service.Caddy.LoadBalancing != nil {
+				policy := strings.TrimSpace(service.Caddy.LoadBalancing.Policy)
+				if policy != "" {
+					if _, ok := allowedLoadBalancingPolicies[policy]; !ok {
+						errs = append(errs, fmt.Errorf("services.%s.caddy.load_balancing.policy must be one of random, first, round_robin, least_conn, ip_hash, client_ip_hash", serviceName))
+					}
+				}
+			}
 			for _, serverName := range service.Servers {
 				if service.Caddy.OnDemandTLS != nil {
 					ask := strings.TrimSpace(service.Caddy.OnDemandTLS.Ask)
@@ -287,6 +309,70 @@ func (f File) Validate() error {
 	}
 
 	return errors.Join(errs...)
+}
+
+func (f *File) Normalize() {
+	for _, service := range f.Services {
+		service.Normalize()
+	}
+	for _, accessory := range f.Accessories {
+		accessory.Normalize()
+	}
+}
+
+func (s *Service) Normalize() {
+	if s == nil {
+		return
+	}
+	if s.Replicas == 0 {
+		s.Replicas = 1
+	}
+	if s.Build == nil {
+		s.Build = &Build{}
+	}
+	s.Build.Normalize()
+	if s.Caddy != nil {
+		s.Caddy.Normalize()
+	}
+}
+
+func (b *Build) Normalize() {
+	if b == nil {
+		return
+	}
+	if strings.TrimSpace(b.Context) == "" {
+		b.Context = "."
+	}
+	if strings.TrimSpace(b.Dockerfile) == "" {
+		b.Dockerfile = "Dockerfile"
+	}
+}
+
+func (c *CaddyService) Normalize() {
+	if c == nil {
+		return
+	}
+	if c.Healthcheck != nil {
+		c.Healthcheck.Normalize()
+	}
+}
+
+func (a *Accessory) Normalize() {
+	if a == nil {
+		return
+	}
+}
+
+func (h *Healthcheck) Normalize() {
+	if h == nil {
+		return
+	}
+	if strings.TrimSpace(h.Interval) == "" {
+		h.Interval = "1s"
+	}
+	if strings.TrimSpace(h.Timeout) == "" {
+		h.Timeout = "5s"
+	}
 }
 
 func HashData(v any) (string, error) {
