@@ -57,9 +57,7 @@ func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []str
 	localTarget := net.JoinHostPort(localHost, strconv.Itoa(localPort))
 	remoteTarget := net.JoinHostPort(remoteHost, strconv.Itoa(remotePort))
 
-	sshRunner := run.NewSSH(sshTarget, "", sshPort, func(line string) {
-		ui.Line("%s", line)
-	})
+	sshRunner := run.NewSSH(sshTarget, "", sshPort, nil)
 	sshCaddy := caddy.New(sshRunner)
 
 	ui.Line("")
