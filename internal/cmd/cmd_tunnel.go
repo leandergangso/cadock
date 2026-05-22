@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/leandergangso/cadock/internal/caddy"
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/run"
 	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/mdp/qrterminal/v3"
@@ -88,27 +89,23 @@ fi
 	}
 
 	ui.Info("Preparing temporary Caddy route")
-	routeSpec := caddy.RouteSpec{
-		Domains:   domains,
-		Upstreams: []string{remoteTarget},
-	}
-	if err := sshCaddy.EnsureRoute(ctx, &routeSpec); err != nil {
+	if err := sshCaddy.EnsureRoute(ctx, domains, []string{remoteTarget}, config.LoadBalancing{}, config.Healthcheck{}); err != nil {
 		return err
 	}
 
 	ui.Info("Launching SSH tunnel")
 	defer func() {
-		if err := sshCaddy.DeleteRoute(context.Background(), routeSpec); err != nil {
+		if err := sshCaddy.DeleteRoute(context.Background(), domains, []string{remoteTarget}); err != nil {
 			ui.Warn("could not remove tunnel route: %v", err)
 		}
 	}()
 
-	publicURL := "https://" + routeSpec.Domains[0]
+	publicURL := "https://" + domains[0]
 	ui.Line("")
 	ui.Success("Tunnel ready")
 	ui.Line("  public URL: %s", publicURL)
-	if len(routeSpec.Domains) > 1 {
-		ui.Line("  domains: %s", strings.Join(routeSpec.Domains, ", "))
+	if len(domains) > 1 {
+		ui.Line("  domains: %s", strings.Join(domains, ", "))
 	}
 	ui.Line("  ssh target: %s", sshTarget)
 	ui.Line("  local app: %s", localTarget)

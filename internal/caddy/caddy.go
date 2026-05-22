@@ -22,14 +22,6 @@ func routeID(name string) string {
 	return "cadock-route-" + name
 }
 
-type RouteSpec struct {
-	Name          string
-	Domains       []string
-	Upstreams     []string
-	LoadBalancing config.LoadBalancing
-	Healthcheck   config.Healthcheck
-}
-
 func normalizeDomains(domains []string) []string {
 	seen := map[string]struct{}{}
 	normalized := make([]string, 0, len(domains))
@@ -47,11 +39,8 @@ func normalizeDomains(domains []string) []string {
 	return normalized
 }
 
-func routeName(spec RouteSpec) string {
-	if spec.Name != "" {
-		return spec.Name
-	}
-	sum := sha256.Sum256([]byte(strings.Join(normalizeDomains(spec.Domains), ",") + "\x00" + strings.Join(spec.Upstreams, ",")))
+func routeName(domains []string, upstreams []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(normalizeDomains(domains), ",") + "\x00" + strings.Join(upstreams, ",")))
 	return hex.EncodeToString(sum[:])[:12]
 }
 
@@ -69,17 +58,17 @@ func (c Caddy) postJSON(ctx context.Context, label string, url string, body []by
 	return c.run(ctx, label, script)
 }
 
-func (c Caddy) EnsureRoute(ctx context.Context, spec *RouteSpec) error {
-	spec.Domains = normalizeDomains(spec.Domains)
-	if len(spec.Domains) == 0 {
+func (c Caddy) EnsureRoute(ctx context.Context, domains []string, upstreams []string, loadBalancing config.LoadBalancing, healthcheck config.Healthcheck) error {
+	domains = normalizeDomains(domains)
+	if len(domains) == 0 {
 		return fmt.Errorf("domains are required")
 	}
-	if len(spec.Upstreams) == 0 {
+	if len(upstreams) == 0 {
 		return fmt.Errorf("upstreams are required")
 	}
-	spec.LoadBalancing.Normalize()
-	upstreamBodies := make([]map[string]string, 0, len(spec.Upstreams))
-	for _, upstream := range spec.Upstreams {
+	loadBalancing.Normalize()
+	upstreamBodies := make([]map[string]string, 0, len(upstreams))
+	for _, upstream := range upstreams {
 		upstreamBodies = append(upstreamBodies, map[string]string{"dial": upstream})
 	}
 	handle := map[string]any{
@@ -87,33 +76,33 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec *RouteSpec) error {
 		"upstreams": upstreamBodies,
 	}
 	lb := map[string]any{
-		"selection_policy": map[string]any{"policy": spec.LoadBalancing.Policy},
+		"selection_policy": map[string]any{"policy": loadBalancing.Policy},
 	}
-	if spec.LoadBalancing.Retries > 0 {
-		lb["retries"] = spec.LoadBalancing.Retries
+	if loadBalancing.Retries > 0 {
+		lb["retries"] = loadBalancing.Retries
 	}
-	if spec.LoadBalancing.TryDuration != "" {
-		lb["try_duration"] = spec.LoadBalancing.TryDuration
+	if loadBalancing.TryDuration != "" {
+		lb["try_duration"] = loadBalancing.TryDuration
 	}
-	if spec.LoadBalancing.TryInterval != "" {
-		lb["try_interval"] = spec.LoadBalancing.TryInterval
+	if loadBalancing.TryInterval != "" {
+		lb["try_interval"] = loadBalancing.TryInterval
 	}
 	handle["load_balancing"] = lb
-	if spec.Healthcheck.Path != "" {
+	if healthcheck.Path != "" {
 		handle["health_checks"] = map[string]any{
 			"active": map[string]any{
-				"uri":           spec.Healthcheck.Path,
-				"interval":      spec.Healthcheck.Interval,
-				"timeout":       spec.Healthcheck.Timeout,
+				"uri":           healthcheck.Path,
+				"interval":      healthcheck.Interval,
+				"timeout":       healthcheck.Timeout,
 				"method":        "GET",
 				"expect_status": 200,
 			},
 		}
 	}
 	body, err := json.Marshal(map[string]any{
-		"@id": routeID(routeName(*spec)),
+		"@id": routeID(routeName(domains, upstreams)),
 		"match": []map[string]any{
-			{"host": spec.Domains},
+			{"host": domains},
 		},
 		"handle": []map[string]any{
 			handle,
@@ -122,7 +111,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, spec *RouteSpec) error {
 	if err != nil {
 		return err
 	}
-	deleteURL := adminURL + "/id/" + routeID(routeName(*spec))
+	deleteURL := adminURL + "/id/" + routeID(routeName(domains, upstreams))
 	if err := c.run(ctx, "caddy remove route", fmt.Sprintf("curl -fsS -X DELETE %s >/dev/null 2>&1 || true", run.ShellQuote(deleteURL))); err != nil {
 		return err
 	}
@@ -165,7 +154,7 @@ func (c Caddy) HasRoutes(ctx context.Context) (bool, error) {
 	return len(routes) > 0, nil
 }
 
-func (c Caddy) DeleteRoute(ctx context.Context, spec RouteSpec) error {
-	url := adminURL + "/id/" + routeID(routeName(spec))
+func (c Caddy) DeleteRoute(ctx context.Context, domains []string, upstreams []string) error {
+	url := adminURL + "/id/" + routeID(routeName(domains, upstreams))
 	return c.run(ctx, "caddy delete route", fmt.Sprintf("curl -fsS -X DELETE %s >/dev/null 2>&1 || true", run.ShellQuote(url)))
 }

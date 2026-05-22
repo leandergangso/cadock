@@ -442,12 +442,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 
 		if service.Caddy != nil {
 			reporter.Step("Switch traffic for %q on %q", name, serverName)
-			if err := sshCaddy.EnsureRoute(ctx, &caddy.RouteSpec{
-				Domains:       service.Caddy.Domains,
-				Upstreams:     upstreams,
-				LoadBalancing: service.Caddy.LoadBalancing,
-				Healthcheck:   service.Caddy.Healthcheck,
-			}); err != nil {
+			if err := sshCaddy.EnsureRoute(ctx, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck); err != nil {
 				cleanupCreated(step, sshDocker, created)
 				return err
 			}
