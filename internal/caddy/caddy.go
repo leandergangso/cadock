@@ -30,7 +30,6 @@ func (c Caddy) EnsureRoute(ctx context.Context, domains []string, upstreams []st
 	if len(upstreams) == 0 {
 		return fmt.Errorf("upstreams are required")
 	}
-	loadBalancing.Normalize()
 	upstreamBodies := make([]map[string]string, 0, len(upstreams))
 	for _, upstream := range upstreams {
 		upstreamBodies = append(upstreamBodies, map[string]string{"dial": upstream})

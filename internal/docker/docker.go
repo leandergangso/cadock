@@ -75,8 +75,8 @@ func (d Docker) Push(ctx context.Context, server string, image string, tag strin
 	return err
 }
 
-func (d Docker) Pull(ctx context.Context, image string) error {
-	script := "docker pull " + run.ShellQuote(image)
+func (d Docker) Pull(ctx context.Context, registry string, image string, tag string) error {
+	script := "docker pull " + run.ShellQuote(imageRef(registry, image, tag))
 	_, err := d.runner.Run(ctx, "docker pull", script)
 	return err
 }
@@ -143,7 +143,7 @@ func (d Docker) ContainersByPrefix(ctx context.Context, prefix string) ([]string
 	}
 	filter := "^/" + regexp.QuoteMeta(prefix)
 	script := fmt.Sprintf("docker ps -a --filter name=%s --format '{{.Names}}\\t{{.Image}}\\t{{.State}}'", run.ShellQuote(filter))
-	res, err := d.runner.Run(ctx, "docker inspect containers", script)
+	res, err := d.runner.Run(ctx, "docker list containers", script)
 	if err != nil {
 		return nil, err
 	}
@@ -244,21 +244,6 @@ exit 1
 	return d.runner.Run(ctx, "docker wait healthy", script)
 }
 
-func (d Docker) StreamLogs(ctx context.Context, name string, tail int, follow bool) error {
-	args := []string{"docker", "logs"}
-
-	if tail > 0 {
-		args = append(args, "--tail", fmt.Sprintf("%d", tail))
-	}
-	if follow {
-		args = append(args, "--follow")
-	}
-
-	args = append(args, name)
-	_, err := d.runner.Run(ctx, "docker logs", run.ShellJoin(args))
-	return err
-}
-
 func parseContainerNames(output string) ([]string, error) {
 	if output == "" {
 		return nil, nil
@@ -295,6 +280,9 @@ func ManagedContainerName(project string, workload string, server string, revisi
 }
 
 func imageRef(registry string, image string, tag string) string {
+	if strings.TrimSpace(registry) == "" && tag == "" {
+		return strings.TrimLeft(strings.TrimSpace(image), "/")
+	}
 	image = resolveImage(image)
 	if strings.TrimSpace(registry) != "" {
 		image = strings.TrimRight(registry, "/") + "/" + strings.TrimLeft(image, "/")

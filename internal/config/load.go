@@ -43,7 +43,7 @@ func Load(path string) (File, error) {
 	if err != nil {
 		return file, err
 	}
-	file.Normalize()
+	file.normalize()
 	err = file.Validate()
 	if err != nil {
 		return file, err
@@ -53,7 +53,7 @@ func Load(path string) (File, error) {
 }
 
 func (f File) Validate() error {
-	f.Normalize()
+	f.normalize()
 
 	var errs []error
 
@@ -193,25 +193,25 @@ func (f File) Validate() error {
 	return errors.Join(errs...)
 }
 
-func (f *File) Normalize() {
-	f.Secrets.Normalize()
+func (f *File) normalize() {
+	f.Secrets.normalize()
 	for name, service := range f.Services {
-		service.Normalize()
+		service.normalize()
 		f.Services[name] = service
 	}
 }
 
-func (s *Service) Normalize() {
+func (s *Service) normalize() {
 	if s.Replicas == 0 {
 		s.Replicas = 1
 	}
-	s.Build.Normalize()
+	s.Build.normalize()
 	if s.Caddy != nil {
-		s.Caddy.Normalize()
+		s.Caddy.normalize()
 	}
 }
 
-func (b *Build) Normalize() {
+func (b *Build) normalize() {
 	if strings.TrimSpace(b.Context) == "" {
 		b.Context = "."
 	}
@@ -220,15 +220,15 @@ func (b *Build) Normalize() {
 	}
 }
 
-func (c *CaddyService) Normalize() {
+func (c *CaddyService) normalize() {
 	if c == nil {
 		return
 	}
-	c.LoadBalancing.Normalize()
-	c.Healthcheck.Normalize()
+	c.LoadBalancing.normalize()
+	c.Healthcheck.normalize()
 }
 
-func (s *Secrets) Normalize() {
+func (s *Secrets) normalize() {
 	if strings.TrimSpace(s.File) == "" {
 		s.File = DefaultSecretsFile
 	}
@@ -237,7 +237,7 @@ func (s *Secrets) Normalize() {
 	}
 }
 
-func (h *Healthcheck) Normalize() {
+func (h *Healthcheck) normalize() {
 	if strings.TrimSpace(h.Interval) == "" {
 		h.Interval = "1s"
 	}
@@ -246,7 +246,7 @@ func (h *Healthcheck) Normalize() {
 	}
 }
 
-func (l *LoadBalancing) Normalize() {
+func (l *LoadBalancing) normalize() {
 	l.Policy = strings.TrimSpace(l.Policy)
 	if l.Policy == "" {
 		l.Policy = "round_robin"

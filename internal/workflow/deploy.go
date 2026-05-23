@@ -242,14 +242,20 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 					existing[existingName] = struct{}{}
 				}
 				if _, ok := existing[containerName]; ok {
-					if err := sshDocker.Remove(ctx, containerName); err != nil {
-						return err
+					for _, existingName := range containers {
+						if existingName == containerName {
+							continue
+						}
+						if err := sshDocker.Remove(ctx, existingName); err != nil {
+							step.Warn("could not remove old accessory %q: %v", existingName, err)
+						}
 					}
+					continue
 				}
 
 				reporter.Step("Prepare accessory %q on %q", name, serverName)
 				networkName := fmt.Sprintf("cadock-%s", file.Name)
-				if err := sshDocker.Pull(ctx, accessory.Image); err != nil {
+				if err := sshDocker.Pull(ctx, "", accessory.Image, ""); err != nil {
 					return err
 				}
 				if err := sshDocker.EnsureNetwork(ctx, networkName); err != nil {
@@ -366,8 +372,30 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				containerName := docker.ManagedContainerName(file.Name, name, serverName, fingerprint[:12], replica)
 				desired[containerName] = struct{}{}
 				desiredManagedContainers[serverName][containerName] = struct{}{}
-				if _, ok := existing[containerName]; ok {
-					if err := sshDocker.Remove(ctx, containerName); err != nil {
+				if _, ok := existing[containerName]; !ok {
+					if !pulled {
+						reporter.Step("Prepare service %q on %q", name, serverName)
+						if err := sshDocker.Pull(ctx, file.Registry.Server, service.Image, imageTag); err != nil {
+							return err
+						}
+						if err := sshDocker.EnsureNetwork(ctx, networkName); err != nil {
+							return err
+						}
+						pulled = true
+					}
+
+					if err := sshDocker.Create(ctx, docker.ContainerSpec{
+						Name:       containerName,
+						Registry:   file.Registry.Server,
+						Image:      service.Image,
+						Tag:        imageTag,
+						Network:    networkName,
+						Port:       port,
+						Entrypoint: service.Entrypoint,
+						Command:    service.Command,
+						Env:        env,
+						Volumes:    service.Volumes,
+					}); err != nil {
 						for _, containerName := range created {
 							if err := sshDocker.Remove(ctx, containerName); err != nil {
 								step.Warn("could not remove container %q: %v", containerName, err)
@@ -375,46 +403,16 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 						}
 						return err
 					}
-				}
-				if !pulled {
-					reporter.Step("Prepare service %q on %q", name, serverName)
-					if err := sshDocker.Pull(ctx, service.Image); err != nil {
+					if err := sshDocker.Start(ctx, containerName); err != nil {
+						for _, containerName := range append(created, containerName) {
+							if err := sshDocker.Remove(ctx, containerName); err != nil {
+								step.Warn("could not remove container %q: %v", containerName, err)
+							}
+						}
 						return err
 					}
-					if err := sshDocker.EnsureNetwork(ctx, networkName); err != nil {
-						return err
-					}
-					pulled = true
+					created = append(created, containerName)
 				}
-
-				if err := sshDocker.Create(ctx, docker.ContainerSpec{
-					Name:       containerName,
-					Registry:   file.Registry.Server,
-					Image:      service.Image,
-					Tag:        imageTag,
-					Network:    networkName,
-					Port:       port,
-					Entrypoint: service.Entrypoint,
-					Command:    service.Command,
-					Env:        env,
-					Volumes:    service.Volumes,
-				}); err != nil {
-					for _, containerName := range created {
-						if err := sshDocker.Remove(ctx, containerName); err != nil {
-							step.Warn("could not remove container %q: %v", containerName, err)
-						}
-					}
-					return err
-				}
-				if err := sshDocker.Start(ctx, containerName); err != nil {
-					for _, containerName := range append(created, containerName) {
-						if err := sshDocker.Remove(ctx, containerName); err != nil {
-							step.Warn("could not remove container %q: %v", containerName, err)
-						}
-					}
-					return err
-				}
-				created = append(created, containerName)
 
 				if service.Caddy == nil {
 					continue
