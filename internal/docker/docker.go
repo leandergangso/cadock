@@ -21,14 +21,18 @@ type Docker struct {
 }
 
 type BuildSpec struct {
+	Registry   string
 	Image      string
+	Tag        string
 	ContextDir string
 	Dockerfile string
 }
 
 type ContainerSpec struct {
 	Name       string
+	Registry   string
 	Image      string
+	Tag        string
 	Network    string
 	Port       int
 	Ports      []string
@@ -42,117 +46,6 @@ func New(runner run.Runner) Docker {
 	return Docker{runner}
 }
 
-func ResolveImage(image string) string {
-	image = strings.TrimSpace(image)
-	image = strings.TrimLeft(image, "/")
-
-	image = stripDigest(image)
-	image = stripRegistryHost(image)
-	image = stripTag(image)
-
-	return image
-}
-
-func stripRegistryHost(image string) string {
-	parts := strings.Split(image, "/")
-	if len(parts) < 2 {
-		return image
-	}
-	if hasRegistryHost(parts[0]) {
-		return strings.Join(parts[1:], "/")
-	}
-	return image
-}
-
-func hasRegistryHost(first string) bool {
-	return strings.Contains(first, ".") ||
-		strings.Contains(first, ":") ||
-		first == "localhost" ||
-		first == "127.0.0.1"
-}
-
-func stripTag(image string) string {
-	lastSlash := strings.LastIndex(image, "/")
-	lastColon := strings.LastIndex(image, ":")
-	if lastColon > lastSlash {
-		return image[:lastColon]
-	}
-	return image
-}
-
-func stripDigest(image string) string {
-	before, _, ok := strings.Cut(image, "@")
-	if ok {
-		return before
-	}
-	return image
-}
-
-func volumeName(containerName string, target string) string {
-	normalizedTarget := path.Clean(strings.TrimSpace(target))
-	if normalizedTarget == "." || normalizedTarget == "/" {
-		normalizedTarget = strings.TrimSpace(target)
-	}
-
-	base := strings.Join([]string{
-		"cadock",
-		containerName,
-		strings.TrimPrefix(normalizedTarget, "/"),
-	}, "-")
-	base = normalizeVolumeName(base)
-
-	sum := sha256.Sum256([]byte(containerName + "\x00" + normalizedTarget))
-	return base + "-" + hex.EncodeToString(sum[:])[:12]
-}
-
-func normalizeVolumeName(value string) string {
-	value = strings.ToLower(value)
-
-	var builder strings.Builder
-	builder.Grow(len(value))
-
-	lastDash := false
-	for _, r := range value {
-		switch {
-		case r >= 'a' && r <= 'z':
-			builder.WriteRune(r)
-			lastDash = false
-		case r >= '0' && r <= '9':
-			builder.WriteRune(r)
-			lastDash = false
-		case r == '_' || r == '.':
-			builder.WriteRune(r)
-			lastDash = false
-		default:
-			if !lastDash {
-				builder.WriteByte('-')
-				lastDash = true
-			}
-		}
-	}
-
-	name := strings.Trim(builder.String(), "-.")
-	if name == "" {
-		return "cadock-volume"
-	}
-	return name
-}
-
-func ManagedContainerPrefix(project string, workload string, server string) string {
-	return fmt.Sprintf("cadock-%s-%s-%s-", project, workload, server)
-}
-
-func ManagedProjectPrefix(project string) string {
-	return fmt.Sprintf("cadock-%s-", project)
-}
-
-func ManagedContainerName(project string, workload string, server string, revision string, replica int) string {
-	if replica > 0 {
-		return fmt.Sprintf("cadock-%s-%s-%s-%s-%d", project, workload, server, revision, replica)
-	}
-	return fmt.Sprintf("cadock-%s-%s-%s-%s", project, workload, server, revision)
-}
-
 func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 	contextDir := spec.ContextDir
 	if contextDir == "" {
@@ -162,19 +55,20 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 	if dockerfile == "" {
 		dockerfile = "Dockerfile"
 	}
-	script := fmt.Sprintf("docker build -t %s -f %s %s", run.ShellQuote(spec.Image), run.ShellQuote(dockerfile), run.ShellQuote(contextDir))
+	imageRef := imageRef(spec.Registry, spec.Image, spec.Tag)
+	script := fmt.Sprintf("docker build -t %s -f %s %s", run.ShellQuote(imageRef), run.ShellQuote(dockerfile), run.ShellQuote(contextDir))
 	_, err := d.runner.Run(ctx, "docker build", script)
 	return err
 }
 
 func (d Docker) Push(ctx context.Context, server string, image string, tag string, latest bool) error {
-	fullImg := path.Join(server, image)
-	script := fmt.Sprintf("docker push %s", run.ShellQuote(fullImg+":"+tag))
+	fullImg := imageRef(server, image, tag)
+	script := fmt.Sprintf("docker push %s", run.ShellQuote(fullImg))
 	if latest {
 		script += fmt.Sprintf("\ndocker tag %s %s\ndocker push %s",
-			run.ShellQuote(fullImg+":"+tag),
-			run.ShellQuote(fullImg+":latest"),
-			run.ShellQuote(fullImg+":latest"),
+			run.ShellQuote(fullImg),
+			run.ShellQuote(imageRef(server, image, "latest")),
+			run.ShellQuote(imageRef(server, image, "latest")),
 		)
 	}
 	_, err := d.runner.Run(ctx, "docker push", script)
@@ -297,7 +191,7 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 		args = append(args, "--entrypoint", spec.Entrypoint[0])
 	}
 
-	args = append(args, spec.Image)
+	args = append(args, imageRef(spec.Registry, spec.Image, spec.Tag))
 	args = append(args, spec.Command...)
 
 	script := run.ShellJoin(args)
@@ -383,4 +277,126 @@ func parseContainerNames(output string) ([]string, error) {
 		containers = append(containers, strings.TrimPrefix(parts[0], "/"))
 	}
 	return containers, nil
+}
+
+func ManagedContainerPrefix(project string, workload string, server string) string {
+	return fmt.Sprintf("cadock-%s-%s-%s-", project, workload, server)
+}
+
+func ManagedProjectPrefix(project string) string {
+	return fmt.Sprintf("cadock-%s-", project)
+}
+
+func ManagedContainerName(project string, workload string, server string, revision string, replica int) string {
+	if replica > 0 {
+		return fmt.Sprintf("cadock-%s-%s-%s-%s-%d", project, workload, server, revision, replica)
+	}
+	return fmt.Sprintf("cadock-%s-%s-%s-%s", project, workload, server, revision)
+}
+
+func imageRef(registry string, image string, tag string) string {
+	image = resolveImage(image)
+	if strings.TrimSpace(registry) != "" {
+		image = strings.TrimRight(registry, "/") + "/" + strings.TrimLeft(image, "/")
+	}
+	if tag != "" {
+		image += ":" + tag
+	}
+	return image
+}
+
+func resolveImage(image string) string {
+	image = strings.TrimSpace(image)
+	image = strings.TrimLeft(image, "/")
+
+	image = stripDigest(image)
+	image = stripRegistryHost(image)
+	image = stripTag(image)
+
+	return image
+}
+
+func stripRegistryHost(image string) string {
+	parts := strings.Split(image, "/")
+	if len(parts) < 2 {
+		return image
+	}
+	if hasRegistryHost(parts[0]) {
+		return strings.Join(parts[1:], "/")
+	}
+	return image
+}
+
+func hasRegistryHost(first string) bool {
+	return strings.Contains(first, ".") ||
+		strings.Contains(first, ":") ||
+		first == "localhost" ||
+		first == "127.0.0.1"
+}
+
+func stripTag(image string) string {
+	lastSlash := strings.LastIndex(image, "/")
+	lastColon := strings.LastIndex(image, ":")
+	if lastColon > lastSlash {
+		return image[:lastColon]
+	}
+	return image
+}
+
+func stripDigest(image string) string {
+	before, _, ok := strings.Cut(image, "@")
+	if ok {
+		return before
+	}
+	return image
+}
+
+func volumeName(containerName string, target string) string {
+	normalizedTarget := path.Clean(strings.TrimSpace(target))
+	if normalizedTarget == "." || normalizedTarget == "/" {
+		normalizedTarget = strings.TrimSpace(target)
+	}
+
+	base := strings.Join([]string{
+		"cadock",
+		containerName,
+		strings.TrimPrefix(normalizedTarget, "/"),
+	}, "-")
+	base = normalizeVolumeName(base)
+
+	sum := sha256.Sum256([]byte(containerName + "\x00" + normalizedTarget))
+	return base + "-" + hex.EncodeToString(sum[:])[:12]
+}
+
+func normalizeVolumeName(value string) string {
+	value = strings.ToLower(value)
+
+	var builder strings.Builder
+	builder.Grow(len(value))
+
+	lastDash := false
+	for _, r := range value {
+		switch {
+		case r >= 'a' && r <= 'z':
+			builder.WriteRune(r)
+			lastDash = false
+		case r >= '0' && r <= '9':
+			builder.WriteRune(r)
+			lastDash = false
+		case r == '_' || r == '.':
+			builder.WriteRune(r)
+			lastDash = false
+		default:
+			if !lastDash {
+				builder.WriteByte('-')
+				lastDash = true
+			}
+		}
+	}
+
+	name := strings.Trim(builder.String(), "-.")
+	if name == "" {
+		return "cadock-volume"
+	}
+	return name
 }

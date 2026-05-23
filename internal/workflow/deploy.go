@@ -102,11 +102,6 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 	for _, name := range selectedServices {
 		service := file.Services[name]
 
-		image := docker.ResolveImage(service.Image)
-		fullImageRef := strings.TrimRight(file.Registry.Server, "/") + "/" + strings.TrimLeft(image, "/")
-		if imageTag != "" {
-			fullImageRef += ":" + imageTag
-		}
 		if useExistingTag {
 			continue
 		}
@@ -114,14 +109,16 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 		reporter.Step("Build & push image for %q", name)
 
 		build := docker.BuildSpec{
-			Image:      fullImageRef,
+			Registry:   file.Registry.Server,
+			Image:      service.Image,
+			Tag:        imageTag,
 			ContextDir: service.Build.Context,
 			Dockerfile: service.Build.Dockerfile,
 		}
 		if err := localDocker.Build(ctx, build); err != nil {
 			return err
 		}
-		if err := localDocker.Push(ctx, file.Registry.Server, image, imageTag, true); err != nil {
+		if err := localDocker.Push(ctx, file.Registry.Server, service.Image, imageTag, true); err != nil {
 			return err
 		}
 	}
@@ -308,11 +305,6 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				return err
 			}
 
-			image := strings.TrimRight(file.Registry.Server, "/") + "/" + strings.TrimLeft(docker.ResolveImage(service.Image), "/")
-			if imageTag != "" {
-				image += ":" + imageTag
-			}
-
 			env := map[string]string{}
 			if strings.TrimSpace(service.EnvFile) != "" {
 				envFile := service.EnvFile
@@ -342,7 +334,9 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				port = service.Caddy.UpstreamPort
 			}
 			fingerprint, err := config.HashData(map[string]any{
-				"image":      image,
+				"registry":   file.Registry.Server,
+				"image":      service.Image,
+				"tag":        imageTag,
 				"entrypoint": service.Entrypoint,
 				"command":    service.Command,
 				"port":       port,
@@ -384,7 +378,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				}
 				if !pulled {
 					reporter.Step("Prepare service %q on %q", name, serverName)
-					if err := sshDocker.Pull(ctx, image); err != nil {
+					if err := sshDocker.Pull(ctx, service.Image); err != nil {
 						return err
 					}
 					if err := sshDocker.EnsureNetwork(ctx, networkName); err != nil {
@@ -395,7 +389,9 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 
 				if err := sshDocker.Create(ctx, docker.ContainerSpec{
 					Name:       containerName,
-					Image:      image,
+					Registry:   file.Registry.Server,
+					Image:      service.Image,
+					Tag:        imageTag,
 					Network:    networkName,
 					Port:       port,
 					Entrypoint: service.Entrypoint,

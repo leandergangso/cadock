@@ -18,44 +18,8 @@ type Caddy struct {
 
 const adminURL = "http://127.0.0.1:2019"
 
-func routeID(name string) string {
-	return "cadock-route-" + name
-}
-
-func normalizeDomains(domains []string) []string {
-	seen := map[string]struct{}{}
-	normalized := make([]string, 0, len(domains))
-	for _, domain := range domains {
-		domain = strings.ToLower(strings.TrimSpace(domain))
-		if domain == "" {
-			continue
-		}
-		if _, ok := seen[domain]; ok {
-			continue
-		}
-		seen[domain] = struct{}{}
-		normalized = append(normalized, domain)
-	}
-	return normalized
-}
-
-func routeName(domains []string, upstreams []string) string {
-	sum := sha256.Sum256([]byte(strings.Join(normalizeDomains(domains), ",") + "\x00" + strings.Join(upstreams, ",")))
-	return hex.EncodeToString(sum[:])[:12]
-}
-
 func New(runner run.Runner) Caddy {
 	return Caddy{runner: runner}
-}
-
-func (c Caddy) run(ctx context.Context, label string, script string) error {
-	_, err := c.runner.Run(ctx, label, script)
-	return err
-}
-
-func (c Caddy) postJSON(ctx context.Context, label string, url string, body []byte) error {
-	script := fmt.Sprintf("printf '%%s' %s | curl -fsS -o /dev/null -X POST %s -H 'Content-Type: application/json' --data-binary @-", run.ShellQuote(string(body)), run.ShellQuote(url))
-	return c.run(ctx, label, script)
 }
 
 func (c Caddy) EnsureRoute(ctx context.Context, domains []string, upstreams []string, loadBalancing config.LoadBalancing, healthcheck config.Healthcheck) error {
@@ -111,11 +75,16 @@ func (c Caddy) EnsureRoute(ctx context.Context, domains []string, upstreams []st
 	if err != nil {
 		return err
 	}
-	deleteURL := adminURL + "/id/" + routeID(routeName(domains, upstreams))
-	if err := c.run(ctx, "caddy remove route", fmt.Sprintf("curl -fsS -X DELETE %s >/dev/null 2>&1 || true", run.ShellQuote(deleteURL))); err != nil {
+	managedRouteID := routeID(routeName(domains, upstreams))
+	if exists, err := c.hasRoute(ctx, managedRouteID); err != nil {
 		return err
+	} else if exists {
+		if _, err := c.request(ctx, "caddy remove route", "DELETE", adminURL+"/id/"+managedRouteID, nil); err != nil {
+			return err
+		}
 	}
-	return c.postJSON(ctx, "caddy ensure route", adminURL+"/config/apps/http/servers/srv0/routes", body)
+	_, err = c.request(ctx, "caddy ensure route", "POST", adminURL+"/config/apps/http/servers/srv0/routes", body)
+	return err
 }
 
 func (c Caddy) OnDemandTLS(ctx context.Context, ask string) error {
@@ -137,11 +106,12 @@ func (c Caddy) OnDemandTLS(ctx context.Context, ask string) error {
 	if err != nil {
 		return err
 	}
-	return c.postJSON(ctx, "caddy configure on-demand tls", adminURL+"/config/apps/tls", body)
+	_, err = c.request(ctx, "caddy configure on-demand tls", "POST", adminURL+"/config/apps/tls", body)
+	return err
 }
 
 func (c Caddy) HasRoutes(ctx context.Context) (bool, error) {
-	res, err := c.runner.Run(ctx, "caddy list routes", "curl -fsS "+run.ShellQuote(adminURL+"/config/apps/http/servers/srv0/routes"))
+	res, err := c.request(ctx, "caddy list routes", "GET", adminURL+"/config/apps/http/servers/srv0/routes", nil)
 	if err != nil {
 		return false, err
 	}
@@ -155,6 +125,72 @@ func (c Caddy) HasRoutes(ctx context.Context) (bool, error) {
 }
 
 func (c Caddy) DeleteRoute(ctx context.Context, domains []string, upstreams []string) error {
-	url := adminURL + "/id/" + routeID(routeName(domains, upstreams))
-	return c.run(ctx, "caddy delete route", fmt.Sprintf("curl -fsS -X DELETE %s >/dev/null 2>&1 || true", run.ShellQuote(url)))
+	managedRouteID := routeID(routeName(domains, upstreams))
+	exists, err := c.hasRoute(ctx, managedRouteID)
+	if err != nil || !exists {
+		return err
+	}
+	_, err = c.request(ctx, "caddy delete route", "DELETE", adminURL+"/id/"+managedRouteID, nil)
+	return err
+}
+
+func (c Caddy) request(ctx context.Context, label string, method string, url string, body []byte) (run.Result, error) {
+	if method == "GET" {
+		return c.runner.Run(ctx, label, run.ShellJoin([]string{"curl", "-fsS", url}))
+	}
+
+	curlArgs := []string{"curl", "-fsS", "-X", method, "-o", "/dev/null"}
+	if len(body) > 0 {
+		curlArgs = append(curlArgs, "-H", "Content-Type: application/json", "--data-binary", "@-")
+	}
+	curlArgs = append(curlArgs, url)
+	if len(body) == 0 {
+		return c.runner.Run(ctx, label, run.ShellJoin(curlArgs))
+	}
+	script := "printf '%s' " + run.ShellQuote(string(body)) + " | " + run.ShellJoin(curlArgs)
+	return c.runner.Run(ctx, label, script)
+}
+
+func (c Caddy) hasRoute(ctx context.Context, routeID string) (bool, error) {
+	res, err := c.request(ctx, "caddy list routes", "GET", adminURL+"/config/apps/http/servers/srv0/routes", nil)
+	if err != nil {
+		return false, err
+	}
+
+	var routes []map[string]any
+	if err := json.Unmarshal([]byte(res.Stdout), &routes); err != nil {
+		return false, err
+	}
+	for _, route := range routes {
+		if id, _ := route["@id"].(string); id == routeID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func routeID(name string) string {
+	return "cadock-route-" + name
+}
+
+func normalizeDomains(domains []string) []string {
+	seen := map[string]struct{}{}
+	normalized := make([]string, 0, len(domains))
+	for _, domain := range domains {
+		domain = strings.ToLower(strings.TrimSpace(domain))
+		if domain == "" {
+			continue
+		}
+		if _, ok := seen[domain]; ok {
+			continue
+		}
+		seen[domain] = struct{}{}
+		normalized = append(normalized, domain)
+	}
+	return normalized
+}
+
+func routeName(domains []string, upstreams []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(normalizeDomains(domains), ",") + "\x00" + strings.Join(upstreams, ",")))
+	return hex.EncodeToString(sum[:])[:12]
 }
