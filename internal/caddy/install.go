@@ -46,6 +46,12 @@ if [ -n "$SUDO" ]; then
 	fi
 fi
 
+if command -v caddy >/dev/null 2>&1; then
+	caddy_was_installed=1
+else
+	caddy_was_installed=0
+fi
+
 $SUDO apt-get update
 $SUDO apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gpg
 
@@ -68,6 +74,10 @@ if ! $SUDO systemctl restart caddy-api; then
 fi
 
 curl -fsS http://127.0.0.1:2019/config/ >/dev/null
+
+if [ "$caddy_was_installed" -eq 1 ]; then
+	exit 0
+fi
 
 cat <<'JSON' | curl -fsS -X POST http://127.0.0.1:2019/load -H 'Content-Type: application/json' --data-binary @-
 {
