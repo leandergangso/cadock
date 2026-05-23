@@ -29,17 +29,19 @@ type BuildSpec struct {
 }
 
 type ContainerSpec struct {
-	Name       string
-	Registry   string
-	Image      string
-	Tag        string
-	Network    string
-	Port       int
-	Ports      []string
-	Entrypoint []string
-	Command    []string
-	Env        map[string]string
-	Volumes    []config.Volume
+	Name        string
+	Alias       string
+	VolumeOwner string
+	Registry    string
+	Image       string
+	Tag         string
+	Network     string
+	Port        int
+	Ports       []string
+	Entrypoint  []string
+	Command     []string
+	Env         map[string]string
+	Volumes     []config.Volume
 }
 
 func New(runner run.Runner) Docker {
@@ -157,6 +159,9 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 	if spec.Network != "" {
 		args = append(args, "--network", spec.Network)
 	}
+	if spec.Alias != "" {
+		args = append(args, "--network-alias", spec.Alias)
+	}
 	if spec.Port > 0 {
 		mapping := fmt.Sprintf("127.0.0.1::%d", spec.Port)
 		args = append(args, "-p", mapping)
@@ -180,7 +185,11 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 	for _, volume := range spec.Volumes {
 		resolved := volume
 		if resolved.Name == "" {
-			resolved.Name = volumeName(spec.Name, resolved.Target)
+			volumeNameOwner := spec.VolumeOwner
+			if volumeNameOwner == "" {
+				volumeNameOwner = spec.Name
+			}
+			resolved.Name = volumeName(volumeNameOwner, resolved.Target)
 		}
 		args = append(args, "--volume", resolved.Name+":"+resolved.Target)
 	}
@@ -203,6 +212,15 @@ func (d Docker) Start(ctx context.Context, name string) error {
 	script := "docker start " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker start", script)
 	return err
+}
+
+func (d Docker) Running(ctx context.Context, name string) (bool, error) {
+	script := "docker inspect -f '{{.State.Running}}' " + run.ShellQuote(name)
+	result, err := d.runner.Run(ctx, "docker running", script)
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(result.Stdout) == "true", nil
 }
 
 func (d Docker) Stop(ctx context.Context, name string) error {
