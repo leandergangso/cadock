@@ -46,6 +46,9 @@ func newTunnelCmd(*globalFlags) *cobra.Command {
 }
 
 func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []string, localAddr string, remoteAddr string) error {
+	if len(domains) == 0 {
+		return fmt.Errorf("at least one domain is required")
+	}
 	localHost, localPort, err := parseEndpoint(localAddr, "127.0.0.1")
 	if err != nil {
 		return err
@@ -89,7 +92,7 @@ fi
 	}
 
 	ui.Info("Preparing temporary Caddy route")
-	if err := sshCaddy.EnsureRoute(ctx, domains, []string{remoteTarget}, config.LoadBalancing{}, config.Healthcheck{}); err != nil {
+	if err := sshCaddy.EnsureRoute(ctx, domains, []string{remoteTarget}, config.LoadBalancing{Policy: "round_robin"}, config.Healthcheck{}); err != nil {
 		return err
 	}
 

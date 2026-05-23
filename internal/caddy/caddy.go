@@ -173,6 +173,11 @@ func routeID(name string) string {
 	return "cadock-route-" + name
 }
 
+func routeName(domains []string, upstreams []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(normalizeDomains(domains), ",") + "\x00" + strings.Join(upstreams, ",")))
+	return hex.EncodeToString(sum[:])[:12]
+}
+
 func normalizeDomains(domains []string) []string {
 	seen := map[string]struct{}{}
 	normalized := make([]string, 0, len(domains))
@@ -188,9 +193,4 @@ func normalizeDomains(domains []string) []string {
 		normalized = append(normalized, domain)
 	}
 	return normalized
-}
-
-func routeName(domains []string, upstreams []string) string {
-	sum := sha256.Sum256([]byte(strings.Join(normalizeDomains(domains), ",") + "\x00" + strings.Join(upstreams, ",")))
-	return hex.EncodeToString(sum[:])[:12]
 }
