@@ -8,7 +8,6 @@ import (
 )
 
 type Result struct {
-	Target   string // NOTE: can probably be removed
 	Label    string
 	Stdout   string
 	Stderr   string
@@ -27,9 +26,6 @@ type ExitError struct {
 func (e *ExitError) Error() string {
 	if e.Result.ExitCode == 255 {
 		return e.Err.Error()
-	}
-	if e.Result.Target != "" {
-		return fmt.Sprintf("command %q failed on %s with exit code %d", e.Result.Label, e.Result.Target, e.Result.ExitCode)
 	}
 	return fmt.Sprintf("command %q failed with exit code %d", e.Result.Label, e.Result.ExitCode)
 }

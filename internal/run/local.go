@@ -15,5 +15,5 @@ type Local struct {
 }
 
 func (l *Local) Run(ctx context.Context, label string, script string) (Result, error) {
-	return runScript(ctx, "bash", []string{"-s"}, script, l.output, label, "local")
+	return runScript(ctx, "bash", []string{"-s"}, script, label, l.output)
 }

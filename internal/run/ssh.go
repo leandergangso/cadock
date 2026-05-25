@@ -42,7 +42,7 @@ func (ssh *SSH) Run(ctx context.Context, label string, script string) (Result, e
 	}
 
 	args = append(args, "bash", "-s")
-	return runScript(ctx, "ssh", args, script, ssh.output, label, host)
+	return runScript(ctx, "ssh", args, script, label, ssh.output)
 }
 
 func (ssh SSH) args(host string) ([]string, error) {
