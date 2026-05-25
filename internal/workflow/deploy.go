@@ -17,8 +17,6 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
-// NOTE: perhpas
-
 func RunDeploy(ctx context.Context, file config.File, serviceName string, tag string, allowDirty bool) error {
 	reporter := ui.NewReporter()
 	defer reporter.Close()
