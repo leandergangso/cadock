@@ -220,6 +220,8 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				}
 				fingerprint, err := config.HashData(map[string]any{
 					"image":      accessory.Image,
+					"env_file":   accessory.EnvFile,
+					"secrets":    accessory.Secrets,
 					"entrypoint": accessory.Entrypoint,
 					"command":    accessory.Command,
 					"ports":      accessory.Ports,
@@ -230,8 +232,8 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 					return err
 				}
 
-				prefix := docker.ManagedContainerPrefix(file.Name, name, serverName)
-				containerName := docker.ManagedContainerName(file.Name, name, serverName, fingerprint[:12], 0)
+				prefix := deployContainerPrefix(file.Name, name, serverName)
+				containerName := deployContainerName(file.Name, name, serverName, fingerprint[:12], 0)
 				desiredManagedContainers[serverName][containerName] = struct{}{}
 				containers, err := sshDocker.ContainersByPrefix(ctx, prefix)
 				if err != nil {
@@ -264,7 +266,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 
 				reporter.Step("Prepare accessory %q on %q", name, serverName)
 				networkName := fmt.Sprintf("cadock-%s", file.Name)
-				volumeOwner := fmt.Sprintf("cadock-%s-%s-%s", file.Name, name, serverName)
+				volumeOwner := fmt.Sprintf("%s-%s-%s", file.Name, name, serverName)
 				if err := sshDocker.Pull(ctx, "", accessory.Image, ""); err != nil {
 					return err
 				}
@@ -355,6 +357,8 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				"registry":   file.Registry.Server,
 				"image":      service.Image,
 				"tag":        imageTag,
+				"env_file":   service.EnvFile,
+				"secrets":    service.Secrets,
 				"entrypoint": service.Entrypoint,
 				"command":    service.Command,
 				"port":       port,
@@ -365,7 +369,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				return err
 			}
 
-			prefix := docker.ManagedContainerPrefix(file.Name, name, serverName)
+			prefix := deployContainerPrefix(file.Name, name, serverName)
 			containers, err := sshDocker.ContainersByPrefix(ctx, prefix)
 			if err != nil {
 				return err
@@ -381,7 +385,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 			pulled := false
 
 			for replica := 1; replica <= service.Replicas; replica++ {
-				containerName := docker.ManagedContainerName(file.Name, name, serverName, fingerprint[:12], replica)
+				containerName := deployContainerName(file.Name, name, serverName, fingerprint[:12], replica)
 				desired[containerName] = struct{}{}
 				desiredManagedContainers[serverName][containerName] = struct{}{}
 				if _, ok := existing[containerName]; ok {
@@ -408,7 +412,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 						pulled = true
 					}
 
-					volumeOwner := fmt.Sprintf("cadock-%s-%s-%s-%d", file.Name, name, serverName, replica)
+					volumeOwner := fmt.Sprintf("%s-%s-%s-%d", file.Name, name, serverName, replica)
 					if err := sshDocker.Create(ctx, docker.ContainerSpec{
 						Name:        containerName,
 						Alias:       name,
@@ -533,7 +537,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 			runtime := servers[serverName]
 			sshDocker := runtime.docker
 			step := reporter.Step("Prune managed containers on %q", serverName)
-			containers, err := sshDocker.ContainersByPrefix(ctx, docker.ManagedProjectPrefix(file.Name))
+			containers, err := sshDocker.ContainersByPrefix(ctx, deployProjectPrefix(file.Name))
 			if err != nil {
 				return err
 			}
@@ -550,4 +554,19 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 	}
 
 	return nil
+}
+
+func deployContainerPrefix(project string, workload string, server string) string {
+	return fmt.Sprintf("cadock-%s-%s-%s-", project, workload, server)
+}
+
+func deployProjectPrefix(project string) string {
+	return fmt.Sprintf("cadock-%s-", project)
+}
+
+func deployContainerName(project string, workload string, server string, revision string, replica int) string {
+	if replica > 0 {
+		return fmt.Sprintf("cadock-%s-%s-%s-%s-%d", project, workload, server, revision, replica)
+	}
+	return fmt.Sprintf("cadock-%s-%s-%s-%s", project, workload, server, revision)
 }

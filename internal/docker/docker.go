@@ -183,15 +183,11 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 		}
 	}
 	for _, volume := range spec.Volumes {
-		resolved := volume
-		if resolved.Name == "" {
-			volumeNameOwner := spec.VolumeOwner
-			if volumeNameOwner == "" {
-				volumeNameOwner = spec.Name
-			}
-			resolved.Name = volumeName(volumeNameOwner, resolved.Target)
+		volumeNameOwner := spec.VolumeOwner
+		if volumeNameOwner == "" {
+			volumeNameOwner = spec.Name
 		}
-		args = append(args, "--volume", resolved.Name+":"+resolved.Target)
+		args = append(args, "--volume", volumeName(volumeNameOwner, volume.Target)+":"+volume.Target)
 	}
 	if len(spec.Entrypoint) > 1 {
 		return fmt.Errorf("entrypoint can contain at most one value for container %q", spec.Name)
@@ -280,21 +276,6 @@ func parseContainerNames(output string) ([]string, error) {
 		containers = append(containers, strings.TrimPrefix(parts[0], "/"))
 	}
 	return containers, nil
-}
-
-func ManagedContainerPrefix(project string, workload string, server string) string {
-	return fmt.Sprintf("cadock-%s-%s-%s-", project, workload, server)
-}
-
-func ManagedProjectPrefix(project string) string {
-	return fmt.Sprintf("cadock-%s-", project)
-}
-
-func ManagedContainerName(project string, workload string, server string, revision string, replica int) string {
-	if replica > 0 {
-		return fmt.Sprintf("cadock-%s-%s-%s-%s-%d", project, workload, server, revision, replica)
-	}
-	return fmt.Sprintf("cadock-%s-%s-%s-%s", project, workload, server, revision)
 }
 
 func imageRef(registry string, image string, tag string) string {

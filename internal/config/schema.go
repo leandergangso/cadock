@@ -84,5 +84,4 @@ type Accessory struct {
 
 type Volume struct {
 	Target string `json:"target" jsonschema:"required,title=Target,description=Target path in container to mount.,minLength=1"`
-	Name   string `json:"name" jsonschema:"title=Name,description=Name to use for volume. If omitted, a deterministic name is generated.,minLength=1"`
 }
