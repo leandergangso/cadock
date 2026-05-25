@@ -4,14 +4,11 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/joho/godotenv"
 	"github.com/leandergangso/cadock/internal/caddy"
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/docker"
@@ -20,18 +17,20 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
-func RunDeploy(ctx context.Context, file config.File, configPath string, serviceName string, tag string, allowDirty bool) error {
+// NOTE: perhpas
+
+func RunDeploy(ctx context.Context, file config.File, serviceName string, tag string, allowDirty bool) error {
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
-	err := runDeploy(ctx, reporter, file, configPath, serviceName, tag, allowDirty)
+	err := runDeploy(ctx, reporter, file, serviceName, tag, allowDirty)
 	if err != nil {
 		return reporter.Failed(err)
 	}
 	return nil
 }
 
-func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, configPath string, serviceName string, tag string, allowDirty bool) error {
+func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, serviceName string, tag string, allowDirty bool) error {
 	if serviceName != "" {
 		if _, ok := file.Services[serviceName]; !ok {
 			return fmt.Errorf("service %q not found", serviceName)
@@ -78,7 +77,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 		if err != nil {
 			return err
 		}
-		imageTag = strings.TrimSpace(result.Stdout)
+		imageTag = result.Stdout
 		if isDirty {
 			imageTag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
 		}
@@ -93,7 +92,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 		}
 	}
 
-	selectedServices := []string{}
+	var selectedServices []string
 	if serviceName != "" {
 		selectedServices = []string{serviceName}
 	} else {
@@ -193,64 +192,64 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				runtime := servers[serverName]
 				sshDocker := runtime.docker
 				if desiredManagedContainers[serverName] == nil {
-					desiredManagedContainers[serverName] = map[string]struct{}{}
+					desiredManagedContainers[serverName] = make(map[string]struct{})
 				}
-				env := map[string]string{}
-				if strings.TrimSpace(accessory.EnvFile) != "" {
-					envFile := accessory.EnvFile
-					if !filepath.IsAbs(envFile) {
-						envFile = filepath.Join(filepath.Dir(configPath), envFile)
-					}
-					if _, err := os.Stat(envFile); err != nil {
-						return err
-					}
-					values, err := godotenv.Read(envFile)
-					if err != nil {
-						return err
-					}
-					maps.Copy(env, values)
-				}
-				maps.Copy(env, accessory.Env)
-				for _, key := range accessory.Secrets {
-					value, err := secret.Get(secretFile, key)
-					if err != nil {
-						return err
-					}
-					env[key] = value
-				}
+				var env = make(map[string]string)
+				//if strings.TrimSpace(accessory.EnvFile) != "" {
+				//	envFile := accessory.EnvFile
+				//	if !filepath.IsAbs(envFile) {
+				//		envFile = filepath.Join(filepath.Dir(configPath), envFile)
+				//	}
+				//	if _, err := os.Stat(envFile); err != nil {
+				//		return err
+				//	}
+				//	values, err := godotenv.Read(envFile)
+				//	if err != nil {
+				//		return err
+				//	}
+				//	maps.Copy(env, values)
+				//}
+				//maps.Copy(env, accessory.Env)
+				//for _, key := range accessory.Secrets {
+				//	value, err := secret.Get(secretFile, key)
+				//	if err != nil {
+				//		return err
+				//	}
+				//	env[key] = value
+				//}
 				fingerprint, err := config.HashData(map[string]any{
 					"image":      accessory.Image,
-					"env_file":   accessory.EnvFile,
-					"secrets":    accessory.Secrets,
 					"entrypoint": accessory.Entrypoint,
 					"command":    accessory.Command,
 					"ports":      accessory.Ports,
-					"env":        env,
 					"volumes":    accessory.Volumes,
+					"secrets":    accessory.Secrets,
+					"env_file":   accessory.EnvFile,
+					"env":        accessory.Env,
 				})
 				if err != nil {
 					return err
 				}
+				_ = fingerprint[:12] // DEL:
 
-				prefix := deployContainerPrefix(file.Name, name, serverName)
-				containerName := deployContainerName(file.Name, name, serverName, fingerprint[:12], 0)
-				desiredManagedContainers[serverName][containerName] = struct{}{}
-				containers, err := sshDocker.ContainersByPrefix(ctx, prefix)
+				// FIX:
+				desiredManagedContainers[serverName]["FIXME"] = struct{}{}
+				containers, err := sshDocker.ContainersByPrefix(ctx, "FIXME")
 				if err != nil {
 					return err
 				}
-				existing := map[string]struct{}{}
+				var existing = make(map[string]struct{})
 				for _, existingName := range containers {
 					existing[existingName] = struct{}{}
 				}
-				if _, ok := existing[containerName]; ok {
-					running, err := sshDocker.Running(ctx, containerName)
+				if _, ok := existing["FIXME"]; ok {
+					running, err := sshDocker.Running(ctx, "FIXME")
 					if err != nil {
 						return err
 					}
 					if running {
 						for _, existingName := range containers {
-							if existingName == containerName {
+							if existingName == "FIXME" {
 								continue
 							}
 							if err := sshDocker.Remove(ctx, existingName); err != nil {
@@ -259,7 +258,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 						}
 						continue
 					}
-					if err := sshDocker.Remove(ctx, containerName); err != nil {
+					if err := sshDocker.Remove(ctx, "TODO"); err != nil {
 						return err
 					}
 				}
@@ -274,7 +273,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 					return err
 				}
 				if err := sshDocker.Create(ctx, docker.ContainerSpec{
-					Name:        containerName,
+					Name:        "TODO",
 					Alias:       name,
 					VolumeOwner: volumeOwner,
 					Image:       accessory.Image,
@@ -287,15 +286,15 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				}); err != nil {
 					return err
 				}
-				if err := sshDocker.Start(ctx, containerName); err != nil {
-					if err := sshDocker.Remove(ctx, containerName); err != nil {
-						step.Warn("could not remove container %q: %v", containerName, err)
+				if err := sshDocker.Start(ctx, "TODO"); err != nil {
+					if err := sshDocker.Remove(ctx, "TODO"); err != nil {
+						step.Warn("could not remove container %q: %v", "TODO", err)
 					}
 					return err
 				}
 
 				for _, existingName := range containers {
-					if existingName == containerName {
+					if existingName == "TODO" {
 						continue
 					}
 					if err := sshDocker.Remove(ctx, existingName); err != nil {
@@ -326,28 +325,28 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 			}
 
 			env := map[string]string{}
-			if strings.TrimSpace(service.EnvFile) != "" {
-				envFile := service.EnvFile
-				if !filepath.IsAbs(envFile) {
-					envFile = filepath.Join(filepath.Dir(configPath), envFile)
-				}
-				if _, err := os.Stat(envFile); err != nil {
-					return err
-				}
-				values, err := godotenv.Read(envFile)
-				if err != nil {
-					return err
-				}
-				maps.Copy(env, values)
-			}
-			maps.Copy(env, service.Env)
-			for _, key := range service.Secrets {
-				value, err := secret.Get(secretFile, key)
-				if err != nil {
-					return err
-				}
-				env[key] = value
-			}
+			//if strings.TrimSpace(service.EnvFile) != "" {
+			//	envFile := service.EnvFile
+			//	if !filepath.IsAbs(envFile) {
+			//		envFile = filepath.Join(filepath.Dir(configPath), envFile)
+			//	}
+			//	if _, err := os.Stat(envFile); err != nil {
+			//		return err
+			//	}
+			//	values, err := godotenv.Read(envFile)
+			//	if err != nil {
+			//		return err
+			//	}
+			//	maps.Copy(env, values)
+			//}
+			//maps.Copy(env, service.Env)
+			//for _, key := range service.Secrets {
+			//	value, err := secret.Get(secretFile, key)
+			//	if err != nil {
+			//		return err
+			//	}
+			//	env[key] = value
+			//}
 
 			port := 0
 			if service.Caddy != nil {
@@ -357,50 +356,49 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				"registry":   file.Registry.Server,
 				"image":      service.Image,
 				"tag":        imageTag,
-				"env_file":   service.EnvFile,
-				"secrets":    service.Secrets,
 				"entrypoint": service.Entrypoint,
 				"command":    service.Command,
 				"port":       port,
-				"env":        env,
 				"volumes":    service.Volumes,
+				"secrets":    service.Secrets,
+				"env_file":   service.EnvFile,
+				"env":        service.EnvMap,
 			})
 			if err != nil {
 				return err
 			}
+			_ = fingerprint // DEL:
 
-			prefix := deployContainerPrefix(file.Name, name, serverName)
-			containers, err := sshDocker.ContainersByPrefix(ctx, prefix)
+			containers, err := sshDocker.ContainersByPrefix(ctx, "TODO")
 			if err != nil {
 				return err
 			}
-			existing := map[string]struct{}{}
+			var existing = make(map[string]struct{})
 			for _, existingName := range containers {
 				existing[existingName] = struct{}{}
 			}
-			desired := map[string]struct{}{}
-			upstreams := []string{}
-			created := []string{}
+			var desired = make(map[string]struct{})
+			var upstreams []string
+			var created []string
 			networkName := fmt.Sprintf("cadock-%s", file.Name)
 			pulled := false
 
 			for replica := 1; replica <= service.Replicas; replica++ {
-				containerName := deployContainerName(file.Name, name, serverName, fingerprint[:12], replica)
-				desired[containerName] = struct{}{}
-				desiredManagedContainers[serverName][containerName] = struct{}{}
-				if _, ok := existing[containerName]; ok {
-					running, err := sshDocker.Running(ctx, containerName)
+				desired["TODO"] = struct{}{}
+				desiredManagedContainers[serverName]["TODO"] = struct{}{}
+				if _, ok := existing["TODO"]; ok {
+					running, err := sshDocker.Running(ctx, "TODO")
 					if err != nil {
 						return err
 					}
 					if !running {
-						if err := sshDocker.Remove(ctx, containerName); err != nil {
+						if err := sshDocker.Remove(ctx, "TODO"); err != nil {
 							return err
 						}
-						delete(existing, containerName)
+						delete(existing, "TODO")
 					}
 				}
-				if _, ok := existing[containerName]; !ok {
+				if _, ok := existing["TODO"]; !ok {
 					if !pulled {
 						reporter.Step("Prepare service %q on %q", name, serverName)
 						if err := sshDocker.Pull(ctx, file.Registry.Server, service.Image, imageTag); err != nil {
@@ -414,7 +412,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 
 					volumeOwner := fmt.Sprintf("%s-%s-%s-%d", file.Name, name, serverName, replica)
 					if err := sshDocker.Create(ctx, docker.ContainerSpec{
-						Name:        containerName,
+						Name:        "TODO",
 						Alias:       name,
 						VolumeOwner: volumeOwner,
 						Registry:    file.Registry.Server,
@@ -434,15 +432,15 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 						}
 						return err
 					}
-					if err := sshDocker.Start(ctx, containerName); err != nil {
-						for _, containerName := range append(created, containerName) {
+					if err := sshDocker.Start(ctx, "TODO"); err != nil {
+						for _, containerName := range append(created, "TODO") {
 							if err := sshDocker.Remove(ctx, containerName); err != nil {
 								step.Warn("could not remove container %q: %v", containerName, err)
 							}
 						}
 						return err
 					}
-					created = append(created, containerName)
+					created = append(created, "TODO")
 				}
 
 				if service.Caddy == nil {
@@ -450,7 +448,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 				}
 
 				reporter.Step("Wait for service %q on %q", name, serverName)
-				hostPort, published, err := sshDocker.ContainerHostPort(ctx, containerName, port)
+				hostPort, published, err := sshDocker.ContainerHostPort(ctx, "TODO", port)
 				if err != nil {
 					for _, containerName := range created {
 						if err := sshDocker.Remove(ctx, containerName); err != nil {
@@ -537,7 +535,8 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 			runtime := servers[serverName]
 			sshDocker := runtime.docker
 			step := reporter.Step("Prune managed containers on %q", serverName)
-			containers, err := sshDocker.ContainersByPrefix(ctx, deployProjectPrefix(file.Name))
+			// FIX: file.Name needs to be looked at maybe
+			containers, err := sshDocker.ContainersByPrefix(ctx, file.Name)
 			if err != nil {
 				return err
 			}
@@ -554,19 +553,4 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 	}
 
 	return nil
-}
-
-func deployContainerPrefix(project string, workload string, server string) string {
-	return fmt.Sprintf("cadock-%s-%s-%s-", project, workload, server)
-}
-
-func deployProjectPrefix(project string) string {
-	return fmt.Sprintf("cadock-%s-", project)
-}
-
-func deployContainerName(project string, workload string, server string, revision string, replica int) string {
-	if replica > 0 {
-		return fmt.Sprintf("cadock-%s-%s-%s-%s-%d", project, workload, server, revision, replica)
-	}
-	return fmt.Sprintf("cadock-%s-%s-%s-%s", project, workload, server, revision)
 }

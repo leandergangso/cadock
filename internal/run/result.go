@@ -8,7 +8,7 @@ import (
 )
 
 type Result struct {
-	Target   string
+	Target   string // NOTE: can probably be removed
 	Label    string
 	Stdout   string
 	Stderr   string
@@ -17,20 +17,6 @@ type Result struct {
 
 func (r Result) OK() bool {
 	return r.ExitCode == 0
-}
-
-func exitCode(err error) int {
-	if err == nil {
-		return 0
-	}
-
-	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-		if status, ok := exitErr.Sys().(syscall.WaitStatus); ok {
-			return status.ExitStatus()
-		}
-	}
-
-	return 1
 }
 
 type ExitError struct {
@@ -50,4 +36,16 @@ func (e *ExitError) Error() string {
 
 func (e *ExitError) Unwrap() error {
 	return e.Err
+}
+
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		if status, ok := exitErr.Sys().(syscall.WaitStatus); ok {
+			return status.ExitStatus()
+		}
+	}
+	return 1
 }

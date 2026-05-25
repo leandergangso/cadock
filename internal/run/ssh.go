@@ -22,6 +22,7 @@ type SSH struct {
 	User string
 	Port int
 
+	// NOTE: any need for these to be available? why not always on?
 	DisableMultiplexing bool
 	ControlPersist      string
 	ControlDir          string
@@ -30,10 +31,6 @@ type SSH struct {
 }
 
 func (ssh *SSH) Run(ctx context.Context, label string, script string) (Result, error) {
-	return ssh.run(ctx, label, script)
-}
-
-func (ssh *SSH) run(ctx context.Context, label string, script string) (Result, error) {
 	host, err := ssh.target()
 	if err != nil {
 		return Result{}, err
@@ -96,14 +93,11 @@ func (ssh SSH) controlPath() (string, error) {
 	if controlDir == "" {
 		controlDir = filepath.Join(os.TempDir(), "cadock-ssh")
 	}
-
 	if err := os.MkdirAll(controlDir, 0700); err != nil {
 		return "", err
 	}
-
 	if err := os.Chmod(controlDir, 0700); err != nil {
 		return "", err
 	}
-
 	return filepath.Join(controlDir, "%C"), nil
 }
