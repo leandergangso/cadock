@@ -463,7 +463,8 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, con
 					}
 					return fmt.Errorf("service %q on %q did not publish port %d", name, serverName, port)
 				}
-				if path := strings.TrimSpace(service.Caddy.Healthcheck.Path); path != "" {
+				path := strings.TrimSpace(service.Caddy.Healthcheck.Path)
+				if path != "" {
 					healthPort, err := strconv.Atoi(hostPort)
 					if err != nil {
 						for _, containerName := range created {
