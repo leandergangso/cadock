@@ -21,7 +21,7 @@ type BuildSpec struct {
 	Registry   string
 	Image      string
 	Tag        string
-	Context string
+	Context    string
 	Dockerfile string
 }
 

@@ -169,8 +169,7 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 }
 
 func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
-	d.reporter.Step("Verify server %q", serverName)
-
+	d.reporter.Step("Ensure docker on %q", serverName)
 	err := sshDocker.EnsureInstalled(ctx)
 	if err != nil {
 		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
@@ -192,35 +191,13 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker
 		return nil
 	}
 
+	d.reporter.Step("Ensure caddy on %q", serverName)
 	err = sshCaddy.EnsureInstalled(ctx)
 	if err != nil {
 		return fmt.Errorf("server %q caddy is not deploy-ready: %w", serverName, err)
 	}
 
-	ask := d.file.Caddy.OnDemandTLS.Ask
-	currentAsk, hasAsk, err := sshCaddy.OnDemandTLSAsk(ctx)
-	if err != nil {
-		return err
-	}
-	if hasAsk {
-		if ask != "" && currentAsk != ask {
-			return fmt.Errorf("server %q caddy on-demand tls ask is already %q, refusing to overwrite with %q", serverName, currentAsk, ask)
-		}
-		return nil
-	}
-
-	hasRoutes, err := sshCaddy.HasRoutes(ctx)
-	if err != nil {
-		return err
-	}
-	if hasRoutes {
-		if ask != "" {
-			return fmt.Errorf("server %q already has caddy routes, refusing to replace tls automation with on-demand tls ask %q", serverName, ask)
-		}
-		return nil
-	}
-
-	err = sshCaddy.OnDemandTLS(ctx, ask)
+	err = sshCaddy.EnsureOnDemandTLS(ctx, d.file.Caddy.OnDemandTLS.Ask)
 	if err != nil {
 		return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
 	}
@@ -589,7 +566,7 @@ func (d *deploy) waitService(ctx context.Context, sshDocker docker.Docker, servi
 }
 
 func (d *deploy) prune(ctx context.Context, serverName string, sshDocker docker.Docker) error {
-	step := d.reporter.Step("Prune managed containers on %q", serverName)
+	step := d.reporter.Step("Prune tracked containers on %q", serverName)
 	containers, err := sshDocker.ContainersByLabels(ctx, map[string]string{
 		"cadock-managed": "true",
 		"cadock-project": d.file.Name,
@@ -665,6 +642,7 @@ func (d *deploy) readEnvFile(path string) (map[string]string, error) {
 }
 
 func (d *deploy) verifyProjectID(ctx context.Context, serverName string, sshDocker docker.Docker) error {
+	// DEL: ?
 	containers, err := sshDocker.ContainersByLabels(ctx, map[string]string{
 		"cadock-managed": "true",
 		"cadock-project": d.file.Name,

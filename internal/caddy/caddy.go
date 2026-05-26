@@ -13,20 +13,56 @@ import (
 	"github.com/leandergangso/cadock/internal/run"
 )
 
+const adminURL = "http://127.0.0.1:2019"
+
+type mapAny = map[string]any
+
 type Caddy struct {
 	runner run.Runner
 }
-
-const adminURL = "http://127.0.0.1:2019"
 
 func New(runner run.Runner) Caddy {
 	return Caddy{runner: runner}
 }
 
+func (c Caddy) EnsureOnDemandTLS(ctx context.Context, ask string) error {
+	if ask == "" {
+		return nil
+	}
+
+	currentAsk, hasAsk, err := c.GetOnDemandTLS(ctx)
+	if err != nil {
+		return err
+	}
+	if hasAsk {
+		if currentAsk != ask {
+			return fmt.Errorf("caddy on-demand tls ask is already %q, refusing to overwrite with %q", currentAsk, ask)
+		}
+		return nil
+	}
+
+	return c.OnDemandTLS(ctx, ask)
+}
+
 func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, upstreams []string, loadBalancing config.LoadBalancing, healthcheck config.Healthcheck) error {
-	domains = normalizeDomains(domains)
-	name = routeID(name)
-	if len(domains) == 0 {
+	normalizedDomains := make([]string, 0, len(domains))
+	seenDomains := map[string]struct{}{}
+	for _, domain := range domains {
+		domain = strings.ToLower(domain)
+		if domain == "" {
+			continue
+		}
+		if _, ok := seenDomains[domain]; ok {
+			continue
+		}
+		seenDomains[domain] = struct{}{}
+		normalizedDomains = append(normalizedDomains, domain)
+	}
+	sort.Strings(normalizedDomains)
+
+	routeID := routeID(name)
+
+	if len(normalizedDomains) == 0 {
 		return fmt.Errorf("domains are required")
 	}
 	if len(upstreams) == 0 {
@@ -36,12 +72,12 @@ func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, u
 	for _, upstream := range upstreams {
 		upstreamBodies = append(upstreamBodies, map[string]string{"dial": upstream})
 	}
-	handle := map[string]any{
+	handle := mapAny{
 		"handler":   "reverse_proxy",
 		"upstreams": upstreamBodies,
 	}
-	lb := map[string]any{
-		"selection_policy": map[string]any{"policy": loadBalancing.Policy},
+	lb := mapAny{
+		"selection_policy": mapAny{"policy": loadBalancing.Policy},
 	}
 	if loadBalancing.Retries > 0 {
 		lb["retries"] = loadBalancing.Retries
@@ -54,8 +90,8 @@ func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, u
 	}
 	handle["load_balancing"] = lb
 	if healthcheck.Path != "" {
-		handle["health_checks"] = map[string]any{
-			"active": map[string]any{
+		handle["health_checks"] = mapAny{
+			"active": mapAny{
 				"uri":           healthcheck.Path,
 				"interval":      healthcheck.Interval,
 				"timeout":       healthcheck.Timeout,
@@ -64,50 +100,44 @@ func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, u
 			},
 		}
 	}
-	body, err := json.Marshal(map[string]any{
+	body, err := json.Marshal(mapAny{
 		"@id": name,
-		"match": []map[string]any{
-			{"host": domains},
+		"match": []mapAny{
+			{"host": normalizedDomains},
 		},
-		"handle": []map[string]any{
+		"handle": []mapAny{
 			handle,
 		},
 	})
 	if err != nil {
 		return err
 	}
-	err = c.deleteManagedRoutesForDomains(ctx, name, domains)
-	if err != nil {
-		return err
-	}
-	_, err = c.request(ctx, "caddy ensure route", "POST", adminURL+"/config/apps/http/servers/srv0/routes", body)
+
+	_, err = c.request(ctx, "caddy ensure route", "POST", adminURL+"/id/"+routeID, body)
 	return err
 }
 
 func (c Caddy) OnDemandTLS(ctx context.Context, ask string) error {
-	hasTLSConfig, err := c.HasTLSConfig(ctx)
+	_, err := c.request(ctx, "caddy read tls config", "GET", adminURL+"/config/apps/tls", nil)
 	if err != nil {
+		if isNotFound(err) {
+			return fmt.Errorf("caddy tls automation already exists")
+		}
 		return err
 	}
-	if hasTLSConfig {
-		return fmt.Errorf("caddy tls automation already exists")
-	}
 
-	policies := []map[string]any{{}}
-	automation := map[string]any{
-		"policies": policies,
+	automation := mapAny{
+		"policies": []mapAny{},
 	}
 	if ask != "" {
-		automation["on_demand"] = map[string]string{
+		automation["on_demand"] = mapAny{
 			"ask": ask,
 		}
-		automation["policies"] = []map[string]any{
+		automation["policies"] = []mapAny{
 			{"on_demand": true},
 		}
 	}
-	body, err := json.Marshal(map[string]any{
-		"automation": automation,
-	})
+	body, err := json.Marshal(mapAny{"automation": automation})
 	if err != nil {
 		return err
 	}
@@ -115,68 +145,38 @@ func (c Caddy) OnDemandTLS(ctx context.Context, ask string) error {
 	return err
 }
 
-func (c Caddy) HasTLSConfig(ctx context.Context) (bool, error) {
-	res, err := c.request(ctx, "caddy read config", "GET", adminURL+"/config/", nil)
+func (c Caddy) GetOnDemandTLS(ctx context.Context) (string, bool, error) {
+	res, err := c.request(ctx, "caddy read tls config", "GET", adminURL+"/config/apps/tls", nil)
 	if err != nil {
-		return false, err
-	}
-	var cfg struct {
-		Apps map[string]json.RawMessage `json:"apps"`
-	}
-	if err := json.Unmarshal([]byte(res.StdoutRaw), &cfg); err != nil {
-		return false, err
-	}
-	_, ok := cfg.Apps["tls"]
-	return ok, nil
-}
-
-func (c Caddy) OnDemandTLSAsk(ctx context.Context) (string, bool, error) {
-	res, err := c.request(ctx, "caddy read config", "GET", adminURL+"/config/", nil)
-	if err != nil {
+		if isNotFound(err) {
+			return "", false, nil
+		}
 		return "", false, err
 	}
 
 	var cfg struct {
-		Apps struct {
-			TLS struct {
-				Automation struct {
-					OnDemand struct {
-						Ask string `json:"ask"`
-					} `json:"on_demand"`
-				} `json:"automation"`
-			} `json:"tls"`
-		} `json:"apps"`
+		Automation struct {
+			OnDemand struct {
+				Ask string `json:"ask"`
+			} `json:"on_demand"`
+		} `json:"automation"`
 	}
 	if err := json.Unmarshal([]byte(res.StdoutRaw), &cfg); err != nil {
 		return "", false, err
 	}
 
-	ask := cfg.Apps.TLS.Automation.OnDemand.Ask
+	ask := cfg.Automation.OnDemand.Ask
 	return ask, ask != "", nil
 }
 
-func (c Caddy) HasRoutes(ctx context.Context) (bool, error) {
-	res, err := c.request(ctx, "caddy list routes", "GET", adminURL+"/config/apps/http/servers/srv0/routes", nil)
-	if err != nil {
-		return false, err
-	}
-
-	var routes []json.RawMessage
-	if err := json.Unmarshal([]byte(res.StdoutRaw), &routes); err != nil {
-		return false, err
-	}
-
-	return len(routes) > 0, nil
-}
-
 func (c Caddy) DeleteRoute(ctx context.Context, name string) error {
-	managedRouteID := routeID(name)
-	exists, err := c.hasRoute(ctx, managedRouteID)
-	if err != nil || !exists {
+	routeID := routeID(name)
+
+	_, err := c.request(ctx, "caddy delete route", "DELETE", adminURL+"/id/"+routeID, nil)
+	if err != nil && !isNotFound(err) {
 		return err
 	}
-	_, err = c.request(ctx, "caddy delete route", "DELETE", adminURL+"/id/"+managedRouteID, nil)
-	return err
+	return nil
 }
 
 func (c Caddy) request(ctx context.Context, label string, method string, url string, body []byte) (run.Result, error) {
@@ -196,92 +196,12 @@ func (c Caddy) request(ctx context.Context, label string, method string, url str
 	return c.runner.Run(ctx, label, script)
 }
 
-func (c Caddy) hasRoute(ctx context.Context, routeID string) (bool, error) {
-	res, err := c.request(ctx, "caddy list routes", "GET", adminURL+"/config/apps/http/servers/srv0/routes", nil)
-	if err != nil {
-		return false, err
-	}
-
-	var routes []map[string]any
-	if err := json.Unmarshal([]byte(res.StdoutRaw), &routes); err != nil {
-		return false, err
-	}
-	for _, route := range routes {
-		if id, _ := route["@id"].(string); id == routeID {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func (c Caddy) deleteManagedRoutesForDomains(ctx context.Context, keepRouteID string, domains []string) error {
-	res, err := c.request(ctx, "caddy list routes", "GET", adminURL+"/config/apps/http/servers/srv0/routes", nil)
-	if err != nil {
-		return err
-	}
-
-	var routes []struct {
-		ID    string `json:"@id"`
-		Match []struct {
-			Host []string `json:"host"`
-		} `json:"match"`
-	}
-	if err := json.Unmarshal([]byte(res.StdoutRaw), &routes); err != nil {
-		return err
-	}
-
-	for _, route := range routes {
-		if !strings.HasPrefix(route.ID, "cadock-route-") {
-			continue
-		}
-		if route.ID != keepRouteID && !sameDomains(route.Match, domains) {
-			continue
-		}
-		_, err = c.request(ctx, "caddy remove route", "DELETE", adminURL+"/id/"+route.ID, nil)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func sameDomains(matches []struct {
-	Host []string `json:"host"`
-}, domains []string) bool {
-	if len(matches) != 1 {
-		return false
-	}
-	hosts := normalizeDomains(matches[0].Host)
-	if len(hosts) != len(domains) {
-		return false
-	}
-	for i := range hosts {
-		if hosts[i] != domains[i] {
-			return false
-		}
-	}
-	return true
-}
-
 func routeID(name string) string {
-	sum := sha256.Sum256([]byte(name))
-	return "cadock-route-" + hex.EncodeToString(sum[:])[:12]
+	routeHash := sha256.Sum256([]byte(name))
+	return "cadock-route-" + hex.EncodeToString(routeHash[:])[:12]
 }
 
-func normalizeDomains(domains []string) []string {
-	seen := map[string]struct{}{}
-	normalized := make([]string, 0, len(domains))
-	for _, domain := range domains {
-		domain = strings.ToLower(domain)
-		if domain == "" {
-			continue
-		}
-		if _, ok := seen[domain]; ok {
-			continue
-		}
-		seen[domain] = struct{}{}
-		normalized = append(normalized, domain)
-	}
-	sort.Strings(normalized)
-	return normalized
+func isNotFound(err error) bool {
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, "404") || strings.Contains(message, "not found")
 }
