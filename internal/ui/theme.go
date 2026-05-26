@@ -1,10 +1,7 @@
 package ui
 
 import (
-	"image/color"
 	"os"
-
-	"charm.land/lipgloss/v2"
 )
 
 const (
@@ -16,19 +13,23 @@ const (
 )
 
 type Theme struct {
-	ColorPending color.Color
-	ColorSuccess color.Color
-	ColorWarning color.Color
-	ColorFailure color.Color
-	ColorMuted   color.Color
-	ColorDefault color.Color
+	Pending Style
+	Success Style
+	Warning Style
+	Failure Style
+	Muted   Style
+	Default Style
+}
 
-	Pending lipgloss.Style
-	Success lipgloss.Style
-	Warning lipgloss.Style
-	Failure lipgloss.Style
-	Muted   lipgloss.Style
-	Default lipgloss.Style
+type Style struct {
+	color string
+}
+
+func (s Style) Render(text string) string {
+	if s.color == "" {
+		return text
+	}
+	return "\x1b[38;2;" + s.color + "m" + text + "\x1b[0m"
 }
 
 func NewTheme() Theme {
@@ -36,28 +37,13 @@ func NewTheme() Theme {
 
 	t := Theme{}
 
-	if noColor {
-		no := lipgloss.NoColor{}
-		t.ColorPending = no
-		t.ColorSuccess = no
-		t.ColorWarning = no
-		t.ColorFailure = no
-		t.ColorMuted = no
-	} else {
-		t.ColorPending = lipgloss.Color("#5FAFFF")
-		t.ColorSuccess = lipgloss.Color("#00D787")
-		t.ColorWarning = lipgloss.Color("#D7A550")
-		t.ColorFailure = lipgloss.Color("#D75F5F")
-		t.ColorMuted = lipgloss.Color("#A0A0A0")
+	if !noColor {
+		t.Pending = Style{color: "95;175;255"}
+		t.Success = Style{color: "0;215;135"}
+		t.Warning = Style{color: "215;165;80"}
+		t.Failure = Style{color: "215;95;95"}
+		t.Muted = Style{color: "160;160;160"}
 	}
-	t.ColorDefault = lipgloss.NoColor{}
-
-	t.Pending = lipgloss.NewStyle().Foreground(t.ColorPending)
-	t.Success = lipgloss.NewStyle().Foreground(t.ColorSuccess)
-	t.Warning = lipgloss.NewStyle().Foreground(t.ColorWarning)
-	t.Failure = lipgloss.NewStyle().Foreground(t.ColorFailure)
-	t.Muted = lipgloss.NewStyle().Foreground(t.ColorMuted)
-	t.Default = lipgloss.NewStyle()
 
 	return t
 }
