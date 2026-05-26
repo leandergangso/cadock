@@ -17,6 +17,7 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 		Short: "Build, push, and deploy services",
 		Args:  maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// TODO: remove service arg
 			var service string
 			if len(args) == 1 {
 				service = args[0]

@@ -116,7 +116,7 @@ func (c Caddy) HasRoutes(ctx context.Context) (bool, error) {
 	}
 
 	var routes []json.RawMessage
-	if err := json.Unmarshal([]byte(res.Stdout), &routes); err != nil {
+	if err := json.Unmarshal([]byte(res.StdoutRaw), &routes); err != nil {
 		return false, err
 	}
 
@@ -157,7 +157,7 @@ func (c Caddy) hasRoute(ctx context.Context, routeID string) (bool, error) {
 	}
 
 	var routes []map[string]any
-	if err := json.Unmarshal([]byte(res.Stdout), &routes); err != nil {
+	if err := json.Unmarshal([]byte(res.StdoutRaw), &routes); err != nil {
 		return false, err
 	}
 	for _, route := range routes {

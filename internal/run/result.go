@@ -4,14 +4,23 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strings"
 	"syscall"
 )
 
 type Result struct {
-	Label    string
-	Stdout   string
-	Stderr   string
-	ExitCode int
+	Label     string
+	StdoutRaw string
+	StderrRaw string
+	ExitCode  int
+}
+
+func (r Result) StdoutText() string {
+	return strings.TrimSpace(r.StdoutRaw)
+}
+
+func (r Result) StderrText() string {
+	return strings.TrimSpace(r.StderrRaw)
 }
 
 func (r Result) OK() bool {

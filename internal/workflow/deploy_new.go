@@ -15,51 +15,52 @@ import (
 
 // NOTE: this is a new development idea file, to see if an alternative appraoch to the current worklfows could be improved and made better
 
-func RunDeployNEW(ctx context.Context, file config.File, serviceName string, tag string, allowDirty bool) error {
+func RunDeployNEW(ctx context.Context, deploy *Deploy) error {
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
-	d := deploy{
-		reporter,
-		file,
-		serviceName,
-		allowDirty,
-		tag,
-	}
-	err := d.runDeployNEW(ctx)
+	err := deploy.run(ctx)
 	if err != nil {
 		return reporter.Failed(err)
 	}
 	return nil
 }
 
-type deploy struct {
-	reporter    *ui.Reporter
-	file        config.File
-	serviceName string
-	allowDirty  bool
-	tag         string
+type Deploy struct {
+	Reporter   *ui.Reporter
+	File       config.File
+	Tag        string
+	AllowDirty bool
+
+	isDirty  bool
+	imageTag string
 }
 
-func (d deploy) runDeployNEW(ctx context.Context) error {
-	if d.serviceName != "" {
-		if _, ok := d.file.Services[d.serviceName]; !ok {
-			return fmt.Errorf("service %q not found", d.serviceName)
-		}
-	}
-
-	if d.tag == "" {
-		err := d.checkGIT(ctx)
+func (d *Deploy) run(ctx context.Context) error {
+	if d.Tag == "" {
+		err := d.checkLocal(ctx)
 		if err != nil {
 			return err
 		}
-		err = d.buildpush(ctx)
+		err = d.buildpush(ctx, nil)
 		if err != nil {
 			return err
 		}
 	}
 
-	for _, server := range d.file.Servers {
+	// TODO:
+	// validate deploy input
+	// create deploy plan
+	// resolve image tag
+	// if building:
+	//   - prepare local machine
+	//   - build and push service images
+	// prepare selected servers
+	// deploy selected accessories
+	// deploy selected services
+	// prune stale containers
+
+	for _, server := range d.File.Servers {
 		err := d.serverSetup(ctx, server)
 		if err != nil {
 			return err
@@ -69,66 +70,89 @@ func (d deploy) runDeployNEW(ctx context.Context) error {
 	return nil
 }
 
-func (d deploy) checkGIT(ctx context.Context) error {
-	localRunner := run.NewLocal(d.reporter.Output())
-	localDocker := docker.New(localRunner)
+func (d *Deploy) checkLocal(ctx context.Context) error {
+	localRunner := run.NewLocal(d.Reporter.Output())
 
-	d.reporter.Step("Check client system")
+	d.Reporter.Step("Check client system")
 	var missing []string
 	for _, command := range []string{"git", "ssh", "docker"} {
 		script := fmt.Sprintf("command -v %s >/dev/null", run.ShellQuote(command))
-		if _, err := localRunner.Run(ctx, "check client system", script); err != nil {
+		_, err := localRunner.Run(ctx, "check client system", script)
+		if err != nil {
 			missing = append(missing, command)
 		}
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("missing required commands: %s", strings.Join(missing, ", "))
 	}
-	d.reporter.Step("Check local docker daemon")
-	if _, err := localRunner.Run(ctx, "check local docker daemon", "docker info"); err != nil {
+
+	d.Reporter.Step("Check docker daemon")
+	_, err := localRunner.Run(ctx, "check docker daemon", "docker info >/dev/null")
+	if err != nil {
 		return err
 	}
 
-	step := d.reporter.Step("Check GIT state")
+	step := d.Reporter.Step("Check GIT state")
 	result, err := localRunner.Run(ctx, "git is dirty", "git status --porcelain")
 	if err != nil {
 		return err
 	}
-	isDirty := strings.TrimSpace(result.Stdout) != ""
-	if isDirty && !d.allowDirty {
+	d.isDirty = result.StdoutText() != ""
+	if d.isDirty && !d.AllowDirty {
 		return fmt.Errorf("git worktree is dirty, stash or commit changes")
 	}
-	if isDirty {
+	if d.isDirty {
 		step.Warn("git worktree is dirty")
 	}
 
-	result, err = localRunner.Run(ctx, "git short SHA", "git rev-parse --short HEAD")
+	return nil
+}
+
+func (d *Deploy) buildpush(ctx context.Context, service config.Service) error {
+	localRunner := run.NewLocal(d.Reporter.Output())
+	localDocker := docker.New(localRunner)
+
+	result, err := localRunner.Run(ctx, "git short SHA", "git rev-parse --short HEAD")
 	if err != nil {
 		return err
 	}
-	imageTag := result.Stdout // FIX:
-	if isDirty {
-		imageTag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
+	d.imageTag = result.StdoutText()
+	if d.isDirty {
+		d.imageTag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
 	}
 
-	d.reporter.Step("Login to registry")
-	password, err := secret.Get(d.file.Secrets.File, d.file.Registry.Password)
+	d.Reporter.Step("Login to registry")
+	password, err := secret.Get(d.File.Secrets.File, d.File.Registry.Password)
 	if err != nil {
 		return err
 	}
-	if err := localDocker.Login(ctx, d.file.Registry.Server, d.file.Registry.Username, password); err != nil {
+	err = localDocker.Login(ctx, d.File.Registry.Server, d.File.Registry.Username, password)
+	if err != nil {
+		return err
+	}
+
+	d.Reporter.Step("Build image %q", service.Image)
+	err = localDocker.Build(ctx, docker.BuildSpec{
+		Registry:   d.File.Registry.Server,
+		Image:      service.Image,
+		Tag:        d.imageTag,
+		ContextDir: service.Build.Context,
+		Dockerfile: service.Build.Dockerfile,
+	})
+	if err != nil {
+		return err
+	}
+
+	d.Reporter.Step("Push image %q", service.Image)
+	err = localDocker.Push(ctx, d.File.Registry.Server, service.Image, d.imageTag)
+	if err != nil {
 		return err
 	}
 
 	return nil
 }
 
-func (d deploy) buildpush(ctx context.Context) error {
-	// TODO:
-	return nil
-}
-
-func (d deploy) serverSetup(ctx context.Context, server config.Server) error {
+func (d *Deploy) serverSetup(ctx context.Context, server config.Server) error {
 	// TODO:
 	return nil
 }

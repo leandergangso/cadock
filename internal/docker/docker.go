@@ -16,10 +16,6 @@ import (
 	"github.com/leandergangso/cadock/internal/run"
 )
 
-type Docker struct {
-	runner run.Runner
-}
-
 type BuildSpec struct {
 	Registry   string
 	Image      string
@@ -48,6 +44,12 @@ func New(runner run.Runner) Docker {
 	return Docker{runner}
 }
 
+// TODO: rename struct Docker to Docker
+
+type Docker struct {
+	runner run.Runner
+}
+
 func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 	contextDir := spec.ContextDir
 	if contextDir == "" {
@@ -63,16 +65,14 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 	return err
 }
 
-func (d Docker) Push(ctx context.Context, server string, image string, tag string, latest bool) error {
+func (d Docker) Push(ctx context.Context, server string, image string, tag string) error {
 	fullImg := imageRef(server, image, tag)
-	script := fmt.Sprintf("docker push %s", run.ShellQuote(fullImg))
-	if latest {
-		script += fmt.Sprintf("\ndocker tag %s %s\ndocker push %s",
-			run.ShellQuote(fullImg),
-			run.ShellQuote(imageRef(server, image, "latest")),
-			run.ShellQuote(imageRef(server, image, "latest")),
-		)
-	}
+	script := fmt.Sprintf("docker push %s\ndocker tag %s %s\ndocker push %s",
+		run.ShellQuote(fullImg),
+		run.ShellQuote(fullImg),
+		run.ShellQuote(imageRef(server, image, "latest")),
+		run.ShellQuote(imageRef(server, image, "latest")),
+	)
 	_, err := d.runner.Run(ctx, "docker push", script)
 	return err
 }
@@ -119,7 +119,7 @@ exit 0
 		return "", false, err
 	}
 
-	output := strings.TrimSpace(res.Stdout)
+	output := strings.TrimSpace(res.StdoutRaw)
 	if output == "" {
 		return "", false, nil
 	}
@@ -150,7 +150,7 @@ func (d Docker) ContainersByPrefix(ctx context.Context, prefix string) ([]string
 		return nil, err
 	}
 
-	return parseContainerNames(strings.TrimSpace(res.Stdout))
+	return parseContainerNames(strings.TrimSpace(res.StdoutRaw))
 }
 
 func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
@@ -216,7 +216,7 @@ func (d Docker) Running(ctx context.Context, name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return strings.TrimSpace(result.Stdout) == "true", nil
+	return strings.TrimSpace(result.StdoutRaw) == "true", nil
 }
 
 func (d Docker) Stop(ctx context.Context, name string) error {
@@ -257,6 +257,8 @@ exit 1
 `, attempts, timeoutSeconds, run.ShellQuote(endpoint), run.ShellQuote(interval.String()), run.ShellQuote(endpoint))
 	return d.runner.Run(ctx, "docker wait healthy", script)
 }
+
+// NOTE: i want to remove if not simplify drastically all helper func bellow
 
 func parseContainerNames(output string) ([]string, error) {
 	if output == "" {

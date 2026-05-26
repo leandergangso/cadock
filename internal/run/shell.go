@@ -46,10 +46,10 @@ func runScript(ctx context.Context, program string, args []string, script string
 	stderr.Flush()
 
 	result = Result{
-		Label:    label,
-		Stdout:   stdout.Text(),
-		Stderr:   stderr.Text(),
-		ExitCode: exitCode(err),
+		Label:     label,
+		StdoutRaw: stdout.Text(),
+		StderrRaw: stderr.Text(),
+		ExitCode:  exitCode(err),
 	}
 	if err == nil {
 		return result, nil
