@@ -115,7 +115,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, ser
 		if err := localDocker.Build(ctx, build); err != nil {
 			return err
 		}
-		if err := localDocker.Push(ctx, file.Registry.Server, service.Image, imageTag, true); err != nil {
+		if err := localDocker.Push(ctx, file.Registry.Server, service.Image, imageTag); err != nil {
 			return err
 		}
 	}

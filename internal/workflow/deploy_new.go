@@ -42,7 +42,7 @@ func (d *Deploy) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		err = d.buildpush(ctx, nil)
+		err = d.buildpush(ctx, config.Service{})
 		if err != nil {
 			return err
 		}
