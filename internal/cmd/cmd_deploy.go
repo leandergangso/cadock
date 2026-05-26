@@ -15,7 +15,7 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "deploy",
 		Short: "Build, push, and deploy services",
-		Args:  maximumNArgs(1),
+		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, err := config.Load(global.ConfigPath)
 			if err != nil {
