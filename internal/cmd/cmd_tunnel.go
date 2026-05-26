@@ -181,7 +181,6 @@ fi
 }
 
 func parseEndpoint(value string, defaultHost string) (string, int, error) {
-	value = strings.TrimSpace(value)
 	if value == "" {
 		return "", 0, fmt.Errorf("value is required")
 	}

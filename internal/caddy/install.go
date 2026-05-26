@@ -4,8 +4,8 @@ import "context"
 
 func (c Caddy) EnsureInstalled(ctx context.Context) error {
 	script := `
-if systemctl is-active --quiet caddy 2>/dev/null && ! systemctl is-active --quiet caddy-api 2>/dev/null; then
-	echo "caddy.service is running; Cadock expects caddy-api" >&2
+if systemctl is-enabled --quiet caddy 2>/dev/null; then
+	echo "caddy.service is enabled; Cadock expects caddy-api" >&2
 	exit 1
 fi
 

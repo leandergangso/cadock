@@ -109,6 +109,31 @@ func (c Caddy) OnDemandTLS(ctx context.Context, ask string) error {
 	return err
 }
 
+func (c Caddy) OnDemandTLSAsk(ctx context.Context) (string, bool, error) {
+	res, err := c.request(ctx, "caddy read config", "GET", adminURL+"/config/", nil)
+	if err != nil {
+		return "", false, err
+	}
+
+	var cfg struct {
+		Apps struct {
+			TLS struct {
+				Automation struct {
+					OnDemand struct {
+						Ask string `json:"ask"`
+					} `json:"on_demand"`
+				} `json:"automation"`
+			} `json:"tls"`
+		} `json:"apps"`
+	}
+	if err := json.Unmarshal([]byte(res.StdoutRaw), &cfg); err != nil {
+		return "", false, err
+	}
+
+	ask := cfg.Apps.TLS.Automation.OnDemand.Ask
+	return ask, ask != "", nil
+}
+
 func (c Caddy) HasRoutes(ctx context.Context) (bool, error) {
 	res, err := c.request(ctx, "caddy list routes", "GET", adminURL+"/config/apps/http/servers/srv0/routes", nil)
 	if err != nil {
@@ -181,7 +206,7 @@ func normalizeDomains(domains []string) []string {
 	seen := map[string]struct{}{}
 	normalized := make([]string, 0, len(domains))
 	for _, domain := range domains {
-		domain = strings.ToLower(strings.TrimSpace(domain))
+		domain = strings.ToLower(domain)
 		if domain == "" {
 			continue
 		}

@@ -42,7 +42,7 @@ func NewRootCmd() *cobra.Command {
 }
 
 func addGroupCommand(root *cobra.Command, groupTitle string, cmds ...*cobra.Command) string {
-	groupID := strings.TrimSpace(groupTitle)
+	groupID := groupTitle
 	groupID = strings.ToLower(groupID)
 	groupID = strings.ReplaceAll(groupID, " ", "_")
 	if !root.ContainsGroup(groupID) {

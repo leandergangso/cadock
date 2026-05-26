@@ -3,7 +3,6 @@ package cmd
 import (
 	"errors"
 	"os"
-	"strings"
 
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/secret"
@@ -119,7 +118,7 @@ func runInit(name string, force bool) error {
 func initDeployYAML(name string) string {
 	return `# yaml-language-server: $schema=` + config.DefaultSchemaPath + `
 
-name: ` + strings.TrimSpace(name) + `
+name: ` + name + `
 
 registry:
   server: ghcr.io

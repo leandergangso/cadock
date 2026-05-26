@@ -3,6 +3,7 @@ package config
 type File struct {
 	Name        string               `json:"name" jsonschema:"required,title=Project name,description=Stable project identity used for Docker names and Caddy IDs.,minLength=1"`
 	Registry    Registry             `json:"registry" jsonschema:"required,title=Registry,description=Container registry used for build push and remote pulls."`
+	Caddy       Caddy                `json:"caddy" jsonschema:"title=Caddy,description=Global Caddy settings shared by all public services."`
 	Servers     map[string]Server    `json:"servers" jsonschema:"required,title=Servers,description=SSH server groups. Values may be plain IP or ~/.ssh/config aliases.,minProperties=1"`
 	Secrets     Secrets              `json:"secrets" jsonschema:"title=Secrets,description=Age encrypted secrets configuration."`
 	Services    map[string]Service   `json:"services" jsonschema:"required,title=Services,description=Release-managed containers deployed on every deploy.,minProperties=1"`
@@ -45,11 +46,14 @@ type Build struct {
 	Dockerfile string `json:"dockerfile" jsonschema:"title=Dockerfile,description=Dockerfile path relative to build context.,default=Dockerfile,example=Dockerfile"`
 }
 
+type Caddy struct {
+	OnDemandTLS OnDemandTLS `json:"on_demand_tls" jsonschema:"title=On-demand TLS,description=Global Caddy on-demand TLS settings for custom domains."`
+}
+
 type CaddyService struct {
 	UpstreamPort  int           `json:"upstream_port" jsonschema:"required,title=Upstream port,description=Container port used by Caddy and deploy-time healthchecks.,minimum=1"`
 	Domains       []string      `json:"domains" jsonschema:"required,title=Domains,description=Domains Caddy should route to this service.,minItems=1"`
 	LoadBalancing LoadBalancing `json:"load_balancing" jsonschema:"title=Load balancing,description=Optional reverse_proxy load balancing behavior when multiple upstreams are configured."`
-	OnDemandTLS   OnDemandTLS   `json:"on_demand_tls" jsonschema:"title=On-demand TLS,description=Advanced Caddy on-demand TLS settings for custom domains."`
 	Healthcheck   Healthcheck   `json:"healthcheck" jsonschema:"title=Healthcheck,description=Optional HTTP check used for deploy readiness and Caddy active health checks."`
 }
 

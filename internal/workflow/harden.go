@@ -58,12 +58,9 @@ func RunHarden(ctx context.Context, sshTarget string, sshPort int, timezone stri
 	if sshPort <= 0 {
 		sshPort = 22
 	}
-	timezone = strings.TrimSpace(timezone)
 	if timezone == "" {
 		timezone = "UTC"
 	}
-	user = strings.TrimSpace(user)
-	sshKey = strings.TrimSpace(sshKey)
 
 	sshRunner := run.NewSSH(sshTarget, "", sshPort, reporter.Output())
 	err := runHarden(ctx, reporter, sshRunner, sshTarget, sshPort, timezone, user, sshKey, yes)
@@ -286,7 +283,7 @@ func localSSHPublicKey(sshKey string) (string, error) {
 			continue
 		}
 
-		key := strings.TrimSpace(string(content))
+		key := string(content)
 		if key == "" {
 			lastErr = fmt.Errorf("SSH public key %q is empty", path)
 			continue

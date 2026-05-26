@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"filippo.io/age"
 )
@@ -43,7 +42,7 @@ func EnsureIdentityAt(path string) (IdentityInfo, error) {
 
 	content, err := os.ReadFile(path)
 	if err == nil {
-		identity, parseErr := age.ParseX25519Identity(strings.TrimSpace(string(content)))
+		identity, parseErr := age.ParseX25519Identity(string(content))
 		if parseErr != nil {
 			return IdentityInfo{}, fmt.Errorf("parse age identity %s: %w", path, parseErr)
 		}

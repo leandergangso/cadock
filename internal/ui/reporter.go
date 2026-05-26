@@ -101,7 +101,7 @@ type Step struct {
 
 func (s *Step) Output(line string) {
 	line = strings.TrimRight(line, "\n")
-	if strings.TrimSpace(line) == "" {
+	if line == "" {
 		return
 	}
 	s.mu.Lock()

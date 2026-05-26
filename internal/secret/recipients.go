@@ -76,7 +76,6 @@ func AddRecipient(recipientsFile string, recipient string) error {
 			return err
 		}
 	}
-	recipient = strings.TrimSpace(recipient)
 	if err := validateRecipient(recipient); err != nil {
 		return err
 	}
@@ -97,7 +96,6 @@ func RemoveRecipient(recipientsFile string, recipient string) error {
 	if err != nil {
 		return err
 	}
-	recipient = strings.TrimSpace(recipient)
 	kept := entries[:0]
 	removed := false
 	for _, entry := range entries {
@@ -127,7 +125,7 @@ func ReadRecipientEntries(path string) ([]RecipientEntry, error) {
 	lineNumber := 0
 	for scanner.Scan() {
 		lineNumber++
-		line := strings.TrimSpace(scanner.Text())
+		line := scanner.Text()
 		if line == "" {
 			continue
 		}
@@ -135,7 +133,6 @@ func ReadRecipientEntries(path string) ([]RecipientEntry, error) {
 			continue
 		}
 		recipient, comment, _ := strings.Cut(line, "#")
-		recipient = strings.TrimSpace(recipient)
 		if err := validateRecipient(recipient); err != nil {
 			return nil, fmt.Errorf("error at line %d: %w", lineNumber, err)
 		}
@@ -209,18 +206,17 @@ func validateRecipient(recipient string) error {
 func normalizeRecipientComment(comment string) string {
 	comment = strings.ReplaceAll(comment, "\r", " ")
 	comment = strings.ReplaceAll(comment, "\n", " ")
-	comment = strings.TrimSpace(comment)
 	comment = strings.TrimPrefix(comment, "#")
-	return strings.TrimSpace(comment)
+	return comment
 }
 
 func defaultRecipientComment() string {
-	if user := strings.TrimSpace(os.Getenv("USER")); user != "" {
+	if user := os.Getenv("USER"); user != "" {
 		return user
 	}
 	current, err := user.Current()
 	if err != nil || current.Username == "" {
-		if user := strings.TrimSpace(os.Getenv("USERNAME")); user != "" {
+		if user := os.Getenv("USERNAME"); user != "" {
 			return user
 		}
 		return "user"

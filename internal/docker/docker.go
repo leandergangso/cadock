@@ -31,6 +31,7 @@ type ContainerSpec struct {
 	Registry    string
 	Image       string
 	Tag         string
+	Labels      map[string]string
 	Network     string
 	Port        int
 	Ports       []string
@@ -83,8 +84,22 @@ func (d Docker) Pull(ctx context.Context, registry string, image string, tag str
 	return err
 }
 
+func (d Docker) ImageID(ctx context.Context, registry string, image string, tag string) (string, error) {
+	ref := imageRef(registry, image, tag)
+	script := "docker image inspect -f '{{.Id}}' " + run.ShellQuote(ref)
+	result, err := d.runner.Run(ctx, "docker image id", script)
+	if err != nil {
+		return "", err
+	}
+	id := result.StdoutText()
+	if id == "" {
+		return "", fmt.Errorf("could not inspect image id for %q", ref)
+	}
+	return id, nil
+}
+
 func (d Docker) Login(ctx context.Context, server string, username string, password string) error {
-	if strings.TrimSpace(password) == "" {
+	if password == "" {
 		return fmt.Errorf("registry password is empty")
 	}
 	script := fmt.Sprintf("printf '%%s' %s | docker login %s -u %s --password-stdin >/dev/null", run.ShellQuote(password), run.ShellQuote(server), run.ShellQuote(username))
@@ -119,13 +134,12 @@ exit 0
 		return "", false, err
 	}
 
-	output := strings.TrimSpace(res.StdoutRaw)
+	output := res.StdoutRaw
 	if output == "" {
 		return "", false, nil
 	}
 	lines := strings.SplitSeq(output, "\n")
 	for line := range lines {
-		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
@@ -150,12 +164,59 @@ func (d Docker) ContainersByPrefix(ctx context.Context, prefix string) ([]string
 		return nil, err
 	}
 
-	return parseContainerNames(strings.TrimSpace(res.StdoutRaw))
+	return parseContainerNames(res.StdoutRaw)
+}
+
+func (d Docker) ContainersByLabels(ctx context.Context, labels map[string]string) ([]string, error) {
+	args := []string{"docker", "ps", "-a"}
+	keys := make([]string, 0, len(labels))
+	for key := range labels {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		value := labels[key]
+		if value == "" {
+			args = append(args, "--filter", "label="+key)
+			continue
+		}
+		args = append(args, "--filter", "label="+key+"="+value)
+	}
+	args = append(args, "--format", "{{.Names}}")
+
+	res, err := d.runner.Run(ctx, "docker list containers", run.ShellJoin(args))
+	if err != nil {
+		return nil, err
+	}
+
+	output := res.StdoutText()
+	if output == "" {
+		return nil, nil
+	}
+
+	lines := strings.Split(output, "\n")
+	containers := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if line != "" {
+			containers = append(containers, line)
+		}
+	}
+	return containers, nil
 }
 
 func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 	args := []string{"docker", "create", "--name", spec.Name, "--restart", "unless-stopped"}
 
+	if len(spec.Labels) > 0 {
+		keys := make([]string, 0, len(spec.Labels))
+		for key := range spec.Labels {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			args = append(args, "--label", key+"="+spec.Labels[key])
+		}
+	}
 	if spec.Network != "" {
 		args = append(args, "--network", spec.Network)
 	}
@@ -216,7 +277,7 @@ func (d Docker) Running(ctx context.Context, name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return strings.TrimSpace(result.StdoutRaw) == "true", nil
+	return result.StdoutRaw == "true\n", nil
 }
 
 func (d Docker) Stop(ctx context.Context, name string) error {
@@ -267,7 +328,6 @@ func parseContainerNames(output string) ([]string, error) {
 	lines := strings.Split(output, "\n")
 	containers := make([]string, 0, len(lines))
 	for _, line := range lines {
-		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
@@ -281,11 +341,11 @@ func parseContainerNames(output string) ([]string, error) {
 }
 
 func imageRef(registry string, image string, tag string) string {
-	if strings.TrimSpace(registry) == "" && tag == "" {
-		return strings.TrimLeft(strings.TrimSpace(image), "/")
+	if registry == "" && tag == "" {
+		return strings.TrimLeft(image, "/")
 	}
 	image = resolveImage(image)
-	if strings.TrimSpace(registry) != "" {
+	if registry != "" {
 		image = strings.TrimRight(registry, "/") + "/" + strings.TrimLeft(image, "/")
 	}
 	if tag != "" {
@@ -295,7 +355,6 @@ func imageRef(registry string, image string, tag string) string {
 }
 
 func resolveImage(image string) string {
-	image = strings.TrimSpace(image)
 	image = strings.TrimLeft(image, "/")
 
 	image = stripDigest(image)
@@ -341,9 +400,9 @@ func stripDigest(image string) string {
 }
 
 func volumeName(containerName string, target string) string {
-	normalizedTarget := path.Clean(strings.TrimSpace(target))
+	normalizedTarget := path.Clean(target)
 	if normalizedTarget == "." || normalizedTarget == "/" {
-		normalizedTarget = strings.TrimSpace(target)
+		normalizedTarget = target
 	}
 
 	base := strings.Join([]string{

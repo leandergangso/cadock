@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"strings"
 	"syscall"
 )
 
@@ -16,11 +15,11 @@ type Result struct {
 }
 
 func (r Result) StdoutText() string {
-	return strings.TrimSpace(r.StdoutRaw)
+	return r.StdoutRaw
 }
 
 func (r Result) StderrText() string {
-	return strings.TrimSpace(r.StderrRaw)
+	return r.StderrRaw
 }
 
 func (r Result) OK() bool {

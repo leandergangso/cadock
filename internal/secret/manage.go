@@ -14,7 +14,6 @@ import (
 )
 
 func Get(secretFile string, key string) (string, error) {
-	key = strings.TrimSpace(key)
 	if key == "" {
 		return "", errors.New("secret key is required")
 	}
@@ -24,7 +23,7 @@ func Get(secretFile string, key string) (string, error) {
 	}
 	value, ok := values[key]
 	if ok {
-		if strings.TrimSpace(value) == "" {
+		if value == "" {
 			return "", fmt.Errorf("secret %q is empty", key)
 		}
 		return value, nil
@@ -139,7 +138,7 @@ func ReadSecrets(secretFile string) (map[string]string, error) {
 		return nil, err
 	}
 
-	if len(strings.TrimSpace(string(content))) == 0 {
+	if len(string(content)) == 0 {
 		return map[string]string{}, nil
 	}
 

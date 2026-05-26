@@ -39,8 +39,8 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, ser
 	localDocker := docker.New(localRunner)
 	secretFile := file.Secrets.File
 
-	useExistingTag := strings.TrimSpace(tag) != ""
-	imageTag := strings.TrimSpace(tag)
+	useExistingTag := tag != ""
+	imageTag := tag
 	if imageTag == "" {
 		reporter.Step("Check client system")
 		var missing []string
@@ -63,7 +63,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, ser
 		if err != nil {
 			return err
 		}
-		isDirty := strings.TrimSpace(result.StdoutRaw) != ""
+		isDirty := result.StdoutRaw != ""
 		if isDirty && !allowDirty {
 			return fmt.Errorf("git worktree is dirty, stash or commit changes")
 		}
@@ -152,28 +152,40 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, ser
 			return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
 		}
 		serverHasCaddy := false
-		onDemandAsk := ""
 		for _, name := range selectedServices {
 			service := file.Services[name]
 			if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
 				continue
 			}
 			serverHasCaddy = true
-			if ask := strings.TrimSpace(service.Caddy.OnDemandTLS.Ask); ask != "" {
-				onDemandAsk = ask
-			}
 		}
 		if serverHasCaddy {
 			if err := sshCaddy.EnsureInstalled(ctx); err != nil {
 				return fmt.Errorf("server %q caddy admin api is not deploy-ready: %w", serverName, err)
 			}
-			hasRoutes, err := sshCaddy.HasRoutes(ctx)
+			ask := file.Caddy.OnDemandTLS.Ask
+			currentAsk, hasAsk, err := sshCaddy.OnDemandTLSAsk(ctx)
 			if err != nil {
 				return err
 			}
-			if !hasRoutes {
-				if err := sshCaddy.OnDemandTLS(ctx, onDemandAsk); err != nil {
-					return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
+			if hasAsk {
+				if ask != "" && currentAsk != ask {
+					return fmt.Errorf("server %q caddy on-demand tls ask is already %q, refusing to overwrite with %q", serverName, currentAsk, ask)
+				}
+			} else {
+				hasRoutes, err := sshCaddy.HasRoutes(ctx)
+				if err != nil {
+					return err
+				}
+				if hasRoutes {
+					if ask != "" {
+						return fmt.Errorf("server %q already has caddy routes, refusing to replace tls automation with on-demand tls ask %q", serverName, ask)
+					}
+				} else {
+					err = sshCaddy.OnDemandTLS(ctx, ask)
+					if err != nil {
+						return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
+					}
 				}
 			}
 		}
@@ -193,7 +205,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, ser
 					desiredManagedContainers[serverName] = make(map[string]struct{})
 				}
 				var env = make(map[string]string)
-				//if strings.TrimSpace(accessory.EnvFile) != "" {
+				//if accessory.EnvFile != "" {
 				//	envFile := accessory.EnvFile
 				//	if !filepath.IsAbs(envFile) {
 				//		envFile = filepath.Join(filepath.Dir(configPath), envFile)
@@ -323,7 +335,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, ser
 			}
 
 			env := map[string]string{}
-			//if strings.TrimSpace(service.EnvFile) != "" {
+			//if service.EnvFile != "" {
 			//	envFile := service.EnvFile
 			//	if !filepath.IsAbs(envFile) {
 			//		envFile = filepath.Join(filepath.Dir(configPath), envFile)
@@ -463,7 +475,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, ser
 					}
 					return fmt.Errorf("service %q on %q did not publish port %d", name, serverName, port)
 				}
-				path := strings.TrimSpace(service.Caddy.Healthcheck.Path)
+				path := service.Caddy.Healthcheck.Path
 				if path != "" {
 					healthPort, err := strconv.Atoi(hostPort)
 					if err != nil {

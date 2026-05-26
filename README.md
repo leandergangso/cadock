@@ -74,6 +74,10 @@ registry:
   username: your-username
   password: REGISTRY_TOKEN
 
+caddy:
+  on_demand_tls:
+    ask: https://example.com/caddy/ask
+
 servers:
   api:
     host: server-ip

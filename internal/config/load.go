@@ -57,7 +57,7 @@ func (f File) Validate() error {
 
 	var errs []error
 
-	if strings.TrimSpace(f.Name) == "" {
+	if f.Name == "" {
 		errs = append(errs, errors.New("name is required"))
 	}
 	if f.Registry.Server == "" {
@@ -75,9 +75,6 @@ func (f File) Validate() error {
 	if len(f.Services) == 0 {
 		errs = append(errs, errors.New("services is required"))
 	}
-
-	onDemandAskByServer := map[string]string{}
-	onDemandAskSeen := map[string]string{}
 
 	for serverName, server := range f.Servers {
 		if server.Host == "" {
@@ -114,15 +111,15 @@ func (f File) Validate() error {
 				errs = append(errs, fmt.Errorf("services.%s.caddy.domains is required when caddy is configured", serviceName))
 			}
 			for i, domain := range service.Caddy.Domains {
-				if strings.TrimSpace(domain) == "" {
+				if domain == "" {
 					errs = append(errs, fmt.Errorf("services.%s.caddy.domains.%d is required when caddy is configured", serviceName, i))
 				}
 			}
 			if service.Caddy.UpstreamPort <= 0 {
 				errs = append(errs, fmt.Errorf("services.%s.caddy.upstream_port is required when caddy is configured", serviceName))
 			}
-			if path := strings.TrimSpace(service.Caddy.Healthcheck.Path); path != "" {
-				if !strings.HasPrefix(path, "/") {
+			if service.Caddy.Healthcheck.Path != "" {
+				if !strings.HasPrefix(service.Caddy.Healthcheck.Path, "/") {
 					errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.path must start with /", serviceName))
 				}
 				if _, err := time.ParseDuration(service.Caddy.Healthcheck.Interval); err != nil {
@@ -132,19 +129,8 @@ func (f File) Validate() error {
 					errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.timeout is invalid: %w", serviceName, err))
 				}
 			}
-			policy := strings.TrimSpace(service.Caddy.LoadBalancing.Policy)
-			if _, ok := allowedLoadBalancingPolicies[policy]; !ok {
+			if _, ok := allowedLoadBalancingPolicies[service.Caddy.LoadBalancing.Policy]; !ok {
 				errs = append(errs, fmt.Errorf("services.%s.caddy.load_balancing.policy must be one of random, first, round_robin, least_conn, ip_hash, client_ip_hash", serviceName))
-			}
-			if ask := strings.TrimSpace(service.Caddy.OnDemandTLS.Ask); ask != "" {
-				for _, serverName := range service.Servers {
-					if current, ok := onDemandAskByServer[serverName]; ok && current != ask {
-						errs = append(errs, fmt.Errorf("services.%s.caddy.on_demand_tls.ask conflicts with services.%s on server %q", serviceName, onDemandAskSeen[serverName], serverName))
-					} else {
-						onDemandAskByServer[serverName] = ask
-						onDemandAskSeen[serverName] = serviceName
-					}
-				}
 			}
 		}
 		for i, volume := range service.Volumes {
@@ -212,10 +198,10 @@ func (s *Service) normalize() {
 }
 
 func (b *Build) normalize() {
-	if strings.TrimSpace(b.Context) == "" {
+	if b.Context == "" {
 		b.Context = "."
 	}
-	if strings.TrimSpace(b.Dockerfile) == "" {
+	if b.Dockerfile == "" {
 		b.Dockerfile = "Dockerfile"
 	}
 }
@@ -229,25 +215,24 @@ func (c *CaddyService) normalize() {
 }
 
 func (s *Secrets) normalize() {
-	if strings.TrimSpace(s.File) == "" {
+	if s.File == "" {
 		s.File = DefaultSecretsFile
 	}
-	if strings.TrimSpace(s.Recipients) == "" {
+	if s.Recipients == "" {
 		s.Recipients = DefaultRecipientsFile
 	}
 }
 
 func (h *Healthcheck) normalize() {
-	if strings.TrimSpace(h.Interval) == "" {
+	if h.Interval == "" {
 		h.Interval = "1s"
 	}
-	if strings.TrimSpace(h.Timeout) == "" {
+	if h.Timeout == "" {
 		h.Timeout = "5s"
 	}
 }
 
 func (l *LoadBalancing) normalize() {
-	l.Policy = strings.TrimSpace(l.Policy)
 	if l.Policy == "" {
 		l.Policy = "round_robin"
 	}

@@ -9,7 +9,6 @@ import (
 )
 
 func normalizeScript(script string) (string, error) {
-	script = strings.TrimSpace(script)
 	if script == "" {
 		return "", fmt.Errorf("script is empty")
 	}
