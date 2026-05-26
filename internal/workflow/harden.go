@@ -225,7 +225,7 @@ fi
 
 $SUDO systemctl restart "$ssh_service"
 	`)); err != nil {
-		return err
+		ui.Warn("SSH restart may have closed the connection: %v", err)
 	}
 	return nil
 }

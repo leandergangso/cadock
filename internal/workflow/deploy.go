@@ -65,7 +65,7 @@ func (d *deploy) run(ctx context.Context) error {
 				Registry:   d.file.Registry.Server,
 				Image:      service.Image,
 				Tag:        d.tag,
-				ContextDir: service.Build.Context,
+				Context:    service.Build.Context,
 				Dockerfile: service.Build.Dockerfile,
 			})
 			if err != nil {
@@ -174,6 +174,10 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker
 	err := sshDocker.EnsureInstalled(ctx)
 	if err != nil {
 		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
+	}
+	err = d.verifyProjectID(ctx, serverName, sshDocker)
+	if err != nil {
+		return err
 	}
 
 	serverHasCaddy := false
@@ -303,18 +307,30 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 			continue
 		}
 
+		createBeforeReplace := len(containers) > 0 && len(accessory.Ports) == 0
+		replacementName := desiredName
+		if createBeforeReplace {
+			replacementName = fmt.Sprintf("%s-%s-%s", desiredName, fingerprint, imageID)
+		}
+
 		if len(containers) > 0 {
-			ok, err := ui.Confirm(fmt.Sprintf("Replace accessory %q on %q? This may cause downtime.", name, serverName))
+			message := fmt.Sprintf("Replace accessory %q on %q? This may cause downtime.", name, serverName)
+			if createBeforeReplace {
+				message = fmt.Sprintf("Replace accessory %q on %q? A replacement will be started before old containers are removed.", name, serverName)
+			}
+			ok, err := ui.Confirm(message)
 			if err != nil {
 				return err
 			}
 			if !ok {
 				return fmt.Errorf("accessory %q on %q needs replacement", name, serverName)
 			}
-			for _, existing := range containers {
-				err = sshDocker.Remove(ctx, existing)
-				if err != nil {
-					return err
+			if !createBeforeReplace {
+				for _, existing := range containers {
+					err = sshDocker.Remove(ctx, existing)
+					if err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -329,7 +345,7 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 			return err
 		}
 		err = sshDocker.Create(ctx, docker.ContainerSpec{
-			Name:        desiredName,
+			Name:        replacementName,
 			Alias:       name,
 			VolumeOwner: volumeOwner,
 			Image:       accessory.Image,
@@ -344,13 +360,25 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 		if err != nil {
 			return err
 		}
-		err = sshDocker.Start(ctx, desiredName)
+		err = sshDocker.Start(ctx, replacementName)
 		if err != nil {
-			removeErr := sshDocker.Remove(ctx, desiredName)
+			removeErr := sshDocker.Remove(ctx, replacementName)
 			if removeErr != nil {
-				step.Warn("could not remove container %q: %v", desiredName, removeErr)
+				step.Warn("could not remove container %q: %v", replacementName, removeErr)
 			}
 			return err
+		}
+		if createBeforeReplace {
+			for _, existing := range containers {
+				err = sshDocker.Remove(ctx, existing)
+				if err != nil {
+					return err
+				}
+			}
+			err = sshDocker.Rename(ctx, replacementName, desiredName)
+			if err != nil {
+				return err
+			}
 		}
 	}
 
@@ -495,7 +523,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 
 		if service.Caddy != nil {
 			d.reporter.Step("Switch traffic for %q on %q", name, serverName)
-			err = sshCaddy.EnsureRoute(ctx, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck)
+			err = sshCaddy.EnsureRoute(ctx, d.file.ID+"-"+name, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck)
 			if err != nil {
 				d.removeCreated(ctx, step, sshDocker, created)
 				return err
@@ -565,6 +593,7 @@ func (d *deploy) prune(ctx context.Context, serverName string, sshDocker docker.
 	containers, err := sshDocker.ContainersByLabels(ctx, map[string]string{
 		"cadock-managed": "true",
 		"cadock-project": d.file.Name,
+		"cadock-id":      d.file.ID,
 	})
 	if err != nil {
 		return err
@@ -585,11 +614,12 @@ func (d *deploy) containerLabels() map[string]string {
 	return map[string]string{
 		"cadock-managed": "true",
 		"cadock-project": d.file.Name,
+		"cadock-id":      d.file.ID,
 	}
 }
 
 func (d *deploy) serviceEnv(service config.Service) (map[string]string, error) {
-	env, err := readEnvFile(service.EnvFile)
+	env, err := d.readEnvFile(service.EnvFile)
 	if err != nil {
 		return nil, err
 	}
@@ -605,7 +635,7 @@ func (d *deploy) serviceEnv(service config.Service) (map[string]string, error) {
 }
 
 func (d *deploy) accessoryEnv(accessory config.Accessory) (map[string]string, error) {
-	env, err := readEnvFile(accessory.EnvFile)
+	env, err := d.readEnvFile(accessory.EnvFile)
 	if err != nil {
 		return nil, err
 	}
@@ -620,15 +650,38 @@ func (d *deploy) accessoryEnv(accessory config.Accessory) (map[string]string, er
 	return env, nil
 }
 
-func readEnvFile(path string) (map[string]string, error) {
+func (d *deploy) readEnvFile(path string) (map[string]string, error) {
 	if path == "" {
 		return map[string]string{}, nil
+	}
+	if !filepath.IsAbs(path) && d.file.BaseDir != "" {
+		path = filepath.Join(d.file.BaseDir, path)
 	}
 	values, err := godotenv.Read(filepath.Clean(path))
 	if err != nil {
 		return nil, err
 	}
 	return values, nil
+}
+
+func (d *deploy) verifyProjectID(ctx context.Context, serverName string, sshDocker docker.Docker) error {
+	containers, err := sshDocker.ContainersByLabels(ctx, map[string]string{
+		"cadock-managed": "true",
+		"cadock-project": d.file.Name,
+	})
+	if err != nil {
+		return err
+	}
+	for _, containerName := range containers {
+		labels, err := sshDocker.ContainerLabels(ctx, containerName)
+		if err != nil {
+			return err
+		}
+		if labels["cadock-id"] != d.file.ID {
+			return fmt.Errorf("server %q already has cadock project %q with id %q on container %q, refusing to deploy id %q", serverName, d.file.Name, labels["cadock-id"], containerName, d.file.ID)
+		}
+	}
+	return nil
 }
 
 func (d *deploy) keepRunningContainer(ctx context.Context, sshDocker docker.Docker, name string, existing []string) (bool, error) {

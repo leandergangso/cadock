@@ -92,13 +92,14 @@ fi
 	}
 
 	ui.Info("Preparing temporary Caddy route")
-	if err := sshCaddy.EnsureRoute(ctx, domains, []string{remoteTarget}, config.LoadBalancing{Policy: "round_robin"}, config.Healthcheck{}); err != nil {
+	routeName := "tunnel-" + strings.Join(domains, "-") + "-" + remoteTarget
+	if err := sshCaddy.EnsureRoute(ctx, routeName, domains, []string{remoteTarget}, config.LoadBalancing{Policy: "round_robin"}, config.Healthcheck{}); err != nil {
 		return err
 	}
 
 	ui.Info("Launching SSH tunnel")
 	defer func() {
-		if err := sshCaddy.DeleteRoute(context.Background(), domains, []string{remoteTarget}); err != nil {
+		if err := sshCaddy.DeleteRoute(context.Background(), routeName); err != nil {
 			ui.Warn("could not remove tunnel route: %v", err)
 		}
 	}()

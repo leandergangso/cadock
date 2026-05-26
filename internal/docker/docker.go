@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net"
 	"path"
@@ -20,7 +21,7 @@ type BuildSpec struct {
 	Registry   string
 	Image      string
 	Tag        string
-	ContextDir string
+	Context string
 	Dockerfile string
 }
 
@@ -52,7 +53,7 @@ type Docker struct {
 }
 
 func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
-	contextDir := spec.ContextDir
+	contextDir := spec.Context
 	if contextDir == "" {
 		contextDir = "."
 	}
@@ -206,6 +207,22 @@ func (d Docker) ContainersByLabels(ctx context.Context, labels map[string]string
 	return containers, nil
 }
 
+func (d Docker) ContainerLabels(ctx context.Context, name string) (map[string]string, error) {
+	script := "docker inspect -f '{{json .Config.Labels}}' " + run.ShellQuote(name)
+	res, err := d.runner.Run(ctx, "docker container labels", script)
+	if err != nil {
+		return nil, err
+	}
+	var labels map[string]string
+	if err := json.Unmarshal([]byte(res.StdoutText()), &labels); err != nil {
+		return nil, err
+	}
+	if labels == nil {
+		return map[string]string{}, nil
+	}
+	return labels, nil
+}
+
 func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 	args := []string{"docker", "create", "--name", spec.Name, "--restart", "unless-stopped"}
 
@@ -270,6 +287,12 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 func (d Docker) Start(ctx context.Context, name string) error {
 	script := "docker start " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker start", script)
+	return err
+}
+
+func (d Docker) Rename(ctx context.Context, oldName string, newName string) error {
+	script := "docker rename " + run.ShellQuote(oldName) + " " + run.ShellQuote(newName)
+	_, err := d.runner.Run(ctx, "docker rename", script)
 	return err
 }
 

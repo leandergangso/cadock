@@ -9,7 +9,47 @@ if systemctl is-enabled --quiet caddy 2>/dev/null; then
 	exit 1
 fi
 
+ensure_srv0() {
+	if curl -fsS http://127.0.0.1:2019/config/apps/http/servers/srv0 >/dev/null 2>&1; then
+		return 0
+	fi
+
+	if ! curl -fsS http://127.0.0.1:2019/config/apps/http >/dev/null 2>&1; then
+		cat <<'JSON' | curl -fsS -X PUT http://127.0.0.1:2019/config/apps/http -H 'Content-Type: application/json' --data-binary @-
+{
+  "servers": {
+    "srv0": {
+      "listen": [":80"],
+      "routes": []
+    }
+  }
+}
+JSON
+		return 0
+	fi
+
+	if ! curl -fsS http://127.0.0.1:2019/config/apps/http/servers >/dev/null 2>&1; then
+		cat <<'JSON' | curl -fsS -X PUT http://127.0.0.1:2019/config/apps/http/servers -H 'Content-Type: application/json' --data-binary @-
+{
+  "srv0": {
+    "listen": [":80"],
+    "routes": []
+  }
+}
+JSON
+		return 0
+	fi
+
+	cat <<'JSON' | curl -fsS -X PUT http://127.0.0.1:2019/config/apps/http/servers/srv0 -H 'Content-Type: application/json' --data-binary @-
+{
+  "listen": [":80"],
+  "routes": []
+}
+JSON
+}
+
 if systemctl is-active --quiet caddy-api 2>/dev/null && curl -fsS http://127.0.0.1:2019/config/ >/dev/null 2>&1; then
+	ensure_srv0
 	exit 0
 fi
 
@@ -46,12 +86,6 @@ if [ -n "$SUDO" ]; then
 	fi
 fi
 
-if command -v caddy >/dev/null 2>&1; then
-	caddy_was_installed=1
-else
-	caddy_was_installed=0
-fi
-
 $SUDO apt-get update
 $SUDO apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gpg
 
@@ -75,24 +109,7 @@ fi
 
 curl -fsS http://127.0.0.1:2019/config/ >/dev/null
 
-if [ "$caddy_was_installed" -eq 1 ]; then
-	exit 0
-fi
-
-cat <<'JSON' | curl -fsS -X POST http://127.0.0.1:2019/load -H 'Content-Type: application/json' --data-binary @-
-{
-  "apps": {
-    "http": {
-      "servers": {
-        "srv0": {
-          "listen": [":80"],
-          "routes": []
-        }
-      }
-    }
-  }
-}
-JSON
+ensure_srv0
 `
 
 	_, err := c.runner.Run(ctx, "caddy ensure installed", script)
