@@ -13,20 +13,15 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 	}
 
 	cmd := &cobra.Command{
-		Use:   "deploy [service]",
+		Use:   "deploy",
 		Short: "Build, push, and deploy services",
 		Args:  maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// TODO: remove service arg
-			var service string
-			if len(args) == 1 {
-				service = args[0]
-			}
 			file, err := config.Load(global.ConfigPath)
 			if err != nil {
 				return err
 			}
-			return workflow.RunDeploy(cmd.Context(), file, service, flags.tag, flags.allowDirty)
+			return workflow.RunDeploy(cmd.Context(), file, flags.tag, flags.allowDirty)
 		},
 	}
 
