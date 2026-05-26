@@ -63,7 +63,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, ser
 		if err != nil {
 			return err
 		}
-		isDirty := result.StdoutRaw != ""
+		isDirty := result.StdoutText() != ""
 		if isDirty && !allowDirty {
 			return fmt.Errorf("git worktree is dirty, stash or commit changes")
 		}
@@ -75,7 +75,7 @@ func runDeploy(ctx context.Context, reporter *ui.Reporter, file config.File, ser
 		if err != nil {
 			return err
 		}
-		imageTag = result.StdoutRaw
+		imageTag = result.StdoutText()
 		if isDirty {
 			imageTag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
 		}

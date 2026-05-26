@@ -73,6 +73,7 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 		Args:    exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key, value, ok := strings.Cut(args[0], "=")
+			key = strings.TrimSpace(key)
 			if !ok || key == "" {
 				return fmt.Errorf("expected key=value")
 			}

@@ -134,12 +134,13 @@ exit 0
 		return "", false, err
 	}
 
-	output := res.StdoutRaw
+	output := strings.TrimSpace(res.StdoutRaw)
 	if output == "" {
 		return "", false, nil
 	}
 	lines := strings.SplitSeq(output, "\n")
 	for line := range lines {
+		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
@@ -164,7 +165,7 @@ func (d Docker) ContainersByPrefix(ctx context.Context, prefix string) ([]string
 		return nil, err
 	}
 
-	return parseContainerNames(res.StdoutRaw)
+	return parseContainerNames(strings.TrimSpace(res.StdoutRaw))
 }
 
 func (d Docker) ContainersByLabels(ctx context.Context, labels map[string]string) ([]string, error) {
@@ -197,6 +198,7 @@ func (d Docker) ContainersByLabels(ctx context.Context, labels map[string]string
 	lines := strings.Split(output, "\n")
 	containers := make([]string, 0, len(lines))
 	for _, line := range lines {
+		line = strings.TrimSpace(line)
 		if line != "" {
 			containers = append(containers, line)
 		}
@@ -277,7 +279,7 @@ func (d Docker) Running(ctx context.Context, name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return result.StdoutRaw == "true\n", nil
+	return result.StdoutText() == "true", nil
 }
 
 func (d Docker) Stop(ctx context.Context, name string) error {
@@ -328,6 +330,7 @@ func parseContainerNames(output string) ([]string, error) {
 	lines := strings.Split(output, "\n")
 	containers := make([]string, 0, len(lines))
 	for _, line := range lines {
+		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}

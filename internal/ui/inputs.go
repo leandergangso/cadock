@@ -20,6 +20,6 @@ func Confirm(prompt string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	answer = strings.TrimRight(strings.ToLower(answer), "\r\n")
+	answer = strings.TrimSpace(strings.ToLower(answer))
 	return answer == "y" || answer == "yes", nil
 }

@@ -170,19 +170,8 @@ $SUDO ufw --force enable
 
 	reporter.Step("Configure fail2ban")
 	if _, err := sshRunner.Run(ctx, "hardening fail2ban", hardenScript(fmt.Sprintf(`
-client_ip="${SSH_CONNECTION%% *}"
-if [ -z "$client_ip" ] && [ -n "${SSH_CLIENT:-}" ]; then
-	client_ip="${SSH_CLIENT%% *}"
-fi
-
-ignoreip="127.0.0.1/8 ::1"
-if [ -n "$client_ip" ]; then
-	ignoreip="$ignoreip $client_ip"
-fi
-
 cat <<EOF | $SUDO tee /etc/fail2ban/jail.local >/dev/null
 [DEFAULT]
-ignoreip = $ignoreip
 bantime = 600
 findtime = 600
 maxretry = 3
@@ -223,8 +212,8 @@ fi
 		return err
 	}
 
-	reporter.Step("Schedule SSH restart")
-	if _, err := sshRunner.Run(ctx, "hardening schedule ssh restart", hardenScript(`
+	reporter.Step("Restart SSH")
+	if _, err := sshRunner.Run(ctx, "hardening restart ssh", hardenScript(`
 if systemctl list-unit-files ssh.service >/dev/null 2>&1; then
 	ssh_service="ssh"
 elif systemctl list-unit-files sshd.service >/dev/null 2>&1; then
@@ -234,14 +223,7 @@ else
 	exit 1
 fi
 
-nohup sh -c '
-sleep 1
-if [ -n "$SUDO" ]; then
-	sudo systemctl restart "$1"
-else
-	systemctl restart "$1"
-fi
-' sh "$ssh_service" >/dev/null 2>&1 &
+$SUDO systemctl restart "$ssh_service"
 	`)); err != nil {
 		return err
 	}
@@ -283,7 +265,7 @@ func localSSHPublicKey(sshKey string) (string, error) {
 			continue
 		}
 
-		key := string(content)
+		key := strings.TrimSpace(string(content))
 		if key == "" {
 			lastErr = fmt.Errorf("SSH public key %q is empty", path)
 			continue
@@ -319,8 +301,12 @@ if [ -z "$admin_home" ]; then
 fi
 
 $SUDO install -d -m 0700 -o "$ADMIN_USER" -g "$ADMIN_USER" "$admin_home/.ssh"
-printf '%%s\n' "$ADMIN_KEY" | $SUDO tee "$admin_home/.ssh/authorized_keys" >/dev/null
-$SUDO chmod 600 "$admin_home/.ssh/authorized_keys"
+auth_file="$admin_home/.ssh/authorized_keys"
+$SUDO touch "$auth_file"
+if ! $SUDO grep -qxF "$ADMIN_KEY" "$auth_file"; then
+	printf '%%s\n' "$ADMIN_KEY" | $SUDO tee -a "$auth_file" >/dev/null
+fi
+$SUDO chmod 600 "$auth_file"
 $SUDO chown -R "$ADMIN_USER":"$ADMIN_USER" "$admin_home/.ssh"
 
 sudoers_file="/etc/sudoers.d/99-cadock-$ADMIN_USER"

@@ -14,6 +14,7 @@ import (
 )
 
 func Get(secretFile string, key string) (string, error) {
+	key = strings.TrimSpace(key)
 	if key == "" {
 		return "", errors.New("secret key is required")
 	}
@@ -23,7 +24,7 @@ func Get(secretFile string, key string) (string, error) {
 	}
 	value, ok := values[key]
 	if ok {
-		if value == "" {
+		if strings.TrimSpace(value) == "" {
 			return "", fmt.Errorf("secret %q is empty", key)
 		}
 		return value, nil
@@ -32,6 +33,7 @@ func Get(secretFile string, key string) (string, error) {
 }
 
 func Set(secretFile string, recipientsFile string, key string, value string) error {
+	key = strings.TrimSpace(key)
 	if !isEnvKey(key) {
 		return fmt.Errorf("invalid secret key %q", key)
 	}
@@ -47,6 +49,7 @@ func Set(secretFile string, recipientsFile string, key string, value string) err
 }
 
 func Remove(secretFile string, recipientsFile string, key string) error {
+	key = strings.TrimSpace(key)
 	if !isEnvKey(key) {
 		return fmt.Errorf("invalid secret key %q", key)
 	}
@@ -138,7 +141,7 @@ func ReadSecrets(secretFile string) (map[string]string, error) {
 		return nil, err
 	}
 
-	if len(string(content)) == 0 {
+	if len(strings.TrimSpace(string(content))) == 0 {
 		return map[string]string{}, nil
 	}
 
