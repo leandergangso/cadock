@@ -2,7 +2,6 @@ package config
 
 type File struct {
 	Name        string               `json:"name" jsonschema:"required,title=Project name,description=Stable project identity used for Docker names and Caddy IDs.,minLength=1"`
-	ID          string               `json:"id" jsonschema:"title=Project ID,description=Stable deployment identity. Defaults to name and must be unique per target server for a project."`
 	Registry    Registry             `json:"registry" jsonschema:"required,title=Registry,description=Container registry used for build push and remote pulls."`
 	Caddy       Caddy                `json:"caddy" jsonschema:"title=Caddy,description=Global Caddy settings shared by all public services."`
 	Servers     map[string]Server    `json:"servers" jsonschema:"required,title=Servers,description=SSH server groups. Values may be plain IP or ~/.ssh/config aliases.,minProperties=1"`

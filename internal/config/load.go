@@ -62,9 +62,6 @@ func (f File) Validate() error {
 	if f.Name == "" {
 		errs = append(errs, errors.New("name is required"))
 	}
-	if f.ID == "" {
-		errs = append(errs, errors.New("id is required"))
-	}
 	if f.Registry.Server == "" {
 		errs = append(errs, errors.New("registry.server is required"))
 	}
@@ -185,9 +182,6 @@ func (f File) Validate() error {
 }
 
 func (f *File) normalize() {
-	if f.ID == "" {
-		f.ID = f.Name
-	}
 	f.Secrets.normalize()
 	for name, service := range f.Services {
 		service.normalize()

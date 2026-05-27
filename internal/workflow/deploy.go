@@ -188,7 +188,7 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker
 	if err != nil {
 		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
 	}
-	err = d.verifyProjectID(ctx, serverName, sshDocker)
+	err = d.verifyProjectName(ctx, sshDocker)
 	if err != nil {
 		return err
 	}
@@ -548,7 +548,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 
 		if service.Caddy != nil {
 			d.reporter.Step("Switch traffic for %q on %q", name, serverName)
-			err = sshCaddy.EnsureRoute(ctx, d.file.ID+"-"+name, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck)
+			err = sshCaddy.EnsureRoute(ctx, d.file.Name+"-"+name, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck)
 			if err != nil {
 				d.removeCreated(ctx, step, sshDocker, created)
 				return err
@@ -618,7 +618,6 @@ func (d *deploy) prune(ctx context.Context, serverName string, sshDocker docker.
 	containers, err := sshDocker.ContainersByLabels(ctx, map[string]string{
 		"cadock-managed": "true",
 		"cadock-project": d.file.Name,
-		"cadock-id":      d.file.ID,
 	})
 	if err != nil {
 		return err
@@ -639,7 +638,6 @@ func (d *deploy) containerLabels() map[string]string {
 	return map[string]string{
 		"cadock-managed": "true",
 		"cadock-project": d.file.Name,
-		"cadock-id":      d.file.ID,
 	}
 }
 
@@ -689,23 +687,13 @@ func (d *deploy) readEnvFile(path string) (map[string]string, error) {
 	return values, nil
 }
 
-func (d *deploy) verifyProjectID(ctx context.Context, serverName string, sshDocker docker.Docker) error {
-	// DEL: ?
-	containers, err := sshDocker.ContainersByLabels(ctx, map[string]string{
+func (d *deploy) verifyProjectName(ctx context.Context, sshDocker docker.Docker) error {
+	_, err := sshDocker.ContainersByLabels(ctx, map[string]string{
 		"cadock-managed": "true",
 		"cadock-project": d.file.Name,
 	})
 	if err != nil {
 		return err
-	}
-	for _, containerName := range containers {
-		labels, err := sshDocker.ContainerLabels(ctx, containerName)
-		if err != nil {
-			return err
-		}
-		if labels["cadock-id"] != d.file.ID {
-			return fmt.Errorf("server %q already has cadock project %q with id %q on container %q, refusing to deploy id %q", serverName, d.file.Name, labels["cadock-id"], containerName, d.file.ID)
-		}
 	}
 	return nil
 }

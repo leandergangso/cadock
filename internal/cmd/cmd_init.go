@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"os"
+	"path/filepath"
 
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/secret"
@@ -12,7 +13,6 @@ import (
 
 func newInitCmd(*globalFlags) *cobra.Command {
 	var flags struct {
-		Name  string
 		Force bool
 	}
 
@@ -21,17 +21,16 @@ func newInitCmd(*globalFlags) *cobra.Command {
 		Short: "Create deploy.yaml and .cadock files",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runInit(flags.Name, flags.Force)
+			return runInit(flags.Force)
 		},
 	}
 
-	cmd.Flags().StringVar(&flags.Name, "name", "myapp", "project name")
 	cmd.Flags().BoolVar(&flags.Force, "force", false, "overwrite existing files")
 
 	return cmd
 }
 
-func runInit(name string, force bool) error {
+func runInit(force bool) error {
 	err := os.MkdirAll(config.DefaultCadockDir, 0o755)
 	if err != nil {
 		return err
@@ -43,21 +42,31 @@ func runInit(name string, force bool) error {
 		return errors.New("files already exists; use --force to overwrite")
 	}
 
-	content := initDeployYAML(name)
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	wd = filepath.Base(wd)
+
+	username, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	username = filepath.Base(username)
+
+	content := initDeployYAML(wd, username)
 	err = os.WriteFile(deployPath, []byte(content), 0o644)
 	if err != nil {
 		return err
 	}
 	ui.Success("Created %s config file", deployPath)
 
-	secretFile := config.DefaultSecretsFile
-	recipientsFile := config.DefaultRecipientsFile
 	file, err := config.Load(deployPath)
 	if err != nil {
 		return err
 	}
-	secretFile = file.Secrets.File
-	recipientsFile = file.Secrets.Recipients
+	secretFile := file.Secrets.File
+	recipientsFile := file.Secrets.Recipients
 
 	result, err := secret.EnsureRecipientsFile(recipientsFile, force)
 	if err != nil {
@@ -115,14 +124,14 @@ func runInit(name string, force bool) error {
 	return nil
 }
 
-func initDeployYAML(name string) string {
+func initDeployYAML(name string, username string) string {
 	return `# yaml-language-server: $schema=` + config.DefaultSchemaPath + `
 
 name: ` + name + `
 
 registry:
   server: ghcr.io
-  username: your-username
+  username: ` + username + `
   password: REGISTRY_TOKEN
 
 servers:
