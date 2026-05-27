@@ -113,6 +113,8 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 	commands := []string{"ssh"}
 	if buildImages {
 		commands = append(commands, "git", "docker")
+	} else {
+		commands = append(commands, "docker")
 	}
 
 	d.reporter.Step("Check client system")
@@ -128,12 +130,29 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 		return fmt.Errorf("missing required commands: %s", strings.Join(missing, ", "))
 	}
 
+	d.reporter.Step("Login to registry")
+	password, err := secret.Get(d.file.Secrets.File, d.file.Registry.Password)
+	if err != nil {
+		return err
+	}
+	err = localDocker.Login(ctx, d.file.Registry.Server, d.file.Registry.Username, password)
+	if err != nil {
+		return err
+	}
+
 	if !buildImages {
+		for name, service := range d.file.Services {
+			d.reporter.Step("Check image tag %q", name)
+			err = localDocker.ManifestExists(ctx, d.file.Registry.Server, service.Image, d.tag)
+			if err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 
 	d.reporter.Step("Check docker daemon")
-	_, err := localRunner.Run(ctx, "check docker daemon", "docker info >/dev/null")
+	_, err = localRunner.Run(ctx, "check docker daemon", "docker info >/dev/null")
 	if err != nil {
 		return err
 	}
@@ -160,12 +179,7 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 		d.tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
 	}
 
-	d.reporter.Step("Login to registry")
-	password, err := secret.Get(d.file.Secrets.File, d.file.Registry.Password)
-	if err != nil {
-		return err
-	}
-	return localDocker.Login(ctx, d.file.Registry.Server, d.file.Registry.Username, password)
+	return nil
 }
 
 func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
@@ -197,11 +211,45 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker
 		return fmt.Errorf("server %q caddy is not deploy-ready: %w", serverName, err)
 	}
 
-	err = sshCaddy.EnsureOnDemandTLS(ctx, d.file.Caddy.OnDemandTLS.Ask)
+	ask := d.file.Caddy.OnDemandTLS.Ask
+	currentAsk, hasAsk, err := sshCaddy.GetOnDemandTLS(ctx)
 	if err != nil {
 		return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
 	}
-
+	if hasAsk && currentAsk != ask {
+		ok, err := ui.Confirm(fmt.Sprintf("Override Caddy on-demand TLS ask on %q? This affects all services on the server.", serverName))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("server %q caddy on-demand tls ask remains %q, refusing to continue with desired %q", serverName, currentAsk, ask)
+		}
+		err = sshCaddy.SetOnDemandTLS(ctx, ask)
+		if err != nil {
+			return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
+		}
+		return nil
+	}
+	if !hasAsk && ask != "" {
+		err = sshCaddy.SetOnDemandTLS(ctx, ask)
+		if err != nil {
+			return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
+		}
+		return nil
+	}
+	if hasAsk && ask == "" {
+		ok, err := ui.Confirm(fmt.Sprintf("Clear Caddy on-demand TLS ask on %q? This affects all services on the server.", serverName))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("server %q caddy on-demand tls ask remains %q, refusing to continue with desired empty value", serverName, currentAsk)
+		}
+		err = sshCaddy.SetOnDemandTLS(ctx, ask)
+		if err != nil {
+			return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
+		}
+	}
 	return nil
 }
 

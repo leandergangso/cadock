@@ -75,7 +75,7 @@ func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []str
 	}
 	ui.Line("")
 	ui.Info("Checking tunnel prerequisites")
-	ui.Info("Ensuring remote Caddy admin API")
+	ui.Info("Ensuring remote Caddy admin API...")
 	if err := sshCaddy.EnsureInstalled(ctx); err != nil {
 		return err
 	}

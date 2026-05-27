@@ -36,7 +36,15 @@ func (e *ExitError) Error() string {
 	if e.Result.ExitCode == 255 {
 		return e.Err.Error()
 	}
-	return fmt.Sprintf("command %q failed with exit code %d", e.Result.Label, e.Result.ExitCode)
+
+	message := fmt.Sprintf("command %q failed with exit code %d", e.Result.Label, e.Result.ExitCode)
+	if stderr := e.Result.StderrText(); stderr != "" {
+		message += ": " + stderr
+	}
+	if stdout := e.Result.StdoutText(); stdout != "" {
+		message += ": " + stdout
+	}
+	return message
 }
 
 func (e *ExitError) Unwrap() error {

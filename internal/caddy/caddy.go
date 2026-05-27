@@ -44,6 +44,26 @@ func (c Caddy) EnsureOnDemandTLS(ctx context.Context, ask string) error {
 	return c.OnDemandTLS(ctx, ask)
 }
 
+func (c Caddy) SetOnDemandTLS(ctx context.Context, ask string) error {
+	automation := mapAny{
+		"policies": []mapAny{},
+	}
+	if ask != "" {
+		automation["on_demand"] = mapAny{
+			"ask": ask,
+		}
+		automation["policies"] = []mapAny{
+			{"on_demand": true},
+		}
+	}
+	body, err := json.Marshal(mapAny{"automation": automation})
+	if err != nil {
+		return err
+	}
+	_, err = c.request(ctx, "caddy configure on-demand tls", "POST", adminURL+"/config/apps/tls", body)
+	return err
+}
+
 func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, upstreams []string, loadBalancing config.LoadBalancing, healthcheck config.Healthcheck) error {
 	normalizedDomains := make([]string, 0, len(domains))
 	seenDomains := map[string]struct{}{}
@@ -120,10 +140,11 @@ func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, u
 func (c Caddy) OnDemandTLS(ctx context.Context, ask string) error {
 	_, err := c.request(ctx, "caddy read tls config", "GET", adminURL+"/config/apps/tls", nil)
 	if err != nil {
-		if isNotFound(err) {
-			return fmt.Errorf("caddy tls automation already exists")
+		if !isNotFound(err) {
+			return err
 		}
-		return err
+	} else {
+		return fmt.Errorf("caddy tls automation already exists")
 	}
 
 	automation := mapAny{
@@ -171,7 +192,6 @@ func (c Caddy) GetOnDemandTLS(ctx context.Context) (string, bool, error) {
 
 func (c Caddy) DeleteRoute(ctx context.Context, name string) error {
 	routeID := routeID(name)
-
 	_, err := c.request(ctx, "caddy delete route", "DELETE", adminURL+"/id/"+routeID, nil)
 	if err != nil && !isNotFound(err) {
 		return err
@@ -180,19 +200,37 @@ func (c Caddy) DeleteRoute(ctx context.Context, name string) error {
 }
 
 func (c Caddy) request(ctx context.Context, label string, method string, url string, body []byte) (run.Result, error) {
-	if method == "GET" {
-		return c.runner.Run(ctx, label, run.ShellJoin([]string{"curl", "-fsS", url}))
-	}
-
-	curlArgs := []string{"curl", "-fsS", "-X", method, "-o", "/dev/null"}
+	curlArgs := []string{"curl", "-sS", "-w", "\n%{http_code}", "-X", method}
 	if len(body) > 0 {
 		curlArgs = append(curlArgs, "-H", "Content-Type: application/json", "--data-binary", "@-")
 	}
 	curlArgs = append(curlArgs, url)
+
+	var command string
 	if len(body) == 0 {
-		return c.runner.Run(ctx, label, run.ShellJoin(curlArgs))
+		command = run.ShellJoin(curlArgs)
+	} else {
+		command = "printf '%s' " + run.ShellQuote(string(body)) + " | " + run.ShellJoin(curlArgs)
 	}
-	script := "printf '%s' " + run.ShellQuote(string(body)) + " | " + run.ShellJoin(curlArgs)
+
+	script := `
+response="$(` + command + `)"
+status="${response##*$'\n'}"
+body="${response%$'\n'*}"
+printf '%s' "$body"
+
+case "$status" in
+	2*)
+		;;
+	*)
+		if [ -n "$body" ]; then
+			printf '%s\n' "$body" >&2
+		fi
+		printf 'caddy admin api returned HTTP %s\n' "$status" >&2
+		exit 22
+		;;
+esac
+`
 	return c.runner.Run(ctx, label, script)
 }
 

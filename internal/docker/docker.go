@@ -99,6 +99,16 @@ func (d Docker) ImageID(ctx context.Context, registry string, image string, tag 
 	return id, nil
 }
 
+func (d Docker) ManifestExists(ctx context.Context, registry string, image string, tag string) error {
+	ref := imageRef(registry, image, tag)
+	script := "docker manifest inspect " + run.ShellQuote(ref) + " >/dev/null"
+	_, err := d.runner.Run(ctx, "docker manifest inspect", script)
+	if err != nil {
+		return fmt.Errorf("image tag %q was not found: %w", ref, err)
+	}
+	return nil
+}
+
 func (d Docker) Login(ctx context.Context, server string, username string, password string) error {
 	if password == "" {
 		return fmt.Errorf("registry password is empty")
