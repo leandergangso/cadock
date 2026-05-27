@@ -22,11 +22,6 @@ type SSH struct {
 	User string
 	Port int
 
-	// NOTE: any need for these to be available? why not always on?
-	DisableMultiplexing bool
-	ControlPersist      string
-	ControlDir          string
-
 	output OutputFn
 }
 
@@ -41,8 +36,8 @@ func (ssh *SSH) Run(ctx context.Context, label string, script string) (Result, e
 		return Result{}, err
 	}
 
-	args = append(args, "bash", "-s")
-	return runScript(ctx, "ssh", args, script, label, ssh.output)
+	command := append(args, "bash", "-s")
+	return runScript(ctx, command, script, label, ssh.output)
 }
 
 func (ssh SSH) args(host string) ([]string, error) {
@@ -55,20 +50,11 @@ func (ssh SSH) args(host string) ([]string, error) {
 		args = append(args, "-p", strconv.Itoa(ssh.Port))
 	}
 
-	if !ssh.DisableMultiplexing {
-		controlPath, err := ssh.controlPath()
-		if err != nil {
-			return nil, err
-		}
-
-		persist := ssh.ControlPersist
-		if persist == "" {
-			persist = "60s"
-		}
-
+	if !isCI() {
+		controlPath := ssh.controlPath()
 		args = append(args,
 			"-o", "ControlMaster=auto",
-			"-o", "ControlPersist="+persist,
+			"-o", "ControlPersist=60s",
 			"-o", "ControlPath="+controlPath,
 		)
 	}
@@ -88,16 +74,18 @@ func (ssh SSH) target() (string, error) {
 	return ssh.Host, nil
 }
 
-func (ssh SSH) controlPath() (string, error) {
-	controlDir := ssh.ControlDir
-	if controlDir == "" {
-		controlDir = filepath.Join(os.TempDir(), "cadock-ssh")
-	}
-	if err := os.MkdirAll(controlDir, 0700); err != nil {
-		return "", err
-	}
-	if err := os.Chmod(controlDir, 0700); err != nil {
-		return "", err
-	}
-	return filepath.Join(controlDir, "%C"), nil
+func (ssh SSH) controlPath() string {
+	controlDir := filepath.Join(os.TempDir(), "cadock-ssh")
+	return filepath.Join(controlDir, "%C")
+}
+
+func isCI() bool {
+	return os.Getenv("CI") != "" ||
+		os.Getenv("GITHUB_ACTIONS") != "" ||
+		os.Getenv("GITLAB_CI") != "" ||
+		os.Getenv("BUILDKITE") != "" ||
+		os.Getenv("CIRCLECI") != "" ||
+		os.Getenv("JENKINS_URL") != "" ||
+		os.Getenv("TF_BUILD") != "" ||
+		os.Getenv("TEAMCITY_VERSION") != ""
 }

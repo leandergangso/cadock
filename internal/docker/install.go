@@ -1,44 +1,16 @@
 package docker
 
-import "context"
+import (
+	"context"
+
+	"github.com/leandergangso/cadock/internal/run"
+)
 
 func (d Docker) EnsureInstalled(ctx context.Context) error {
-	script := `
-if [ ! -r /etc/os-release ]; then
-	echo "cannot detect operating system: /etc/os-release not found" >&2
-	exit 1
-fi
-
-. /etc/os-release
+	script := run.LinuxSudoPrelude("Docker install") + `
 
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 	exit 0
-fi
-
-case "$ID" in
-	ubuntu|debian)
-		;;
-	*)
-		echo "unsupported operating system for Docker install: $ID" >&2
-		exit 1
-		;;
-esac
-
-if [ "$(id -u)" -ne 0 ]; then
-	SUDO="sudo"
-else
-	SUDO=""
-fi
-
-if [ -n "$SUDO" ]; then
-	if ! command -v sudo >/dev/null 2>&1; then
-		echo "sudo is required for Docker install" >&2
-		exit 1
-	fi
-	if ! sudo -n true >/dev/null 2>&1; then
-		echo "passwordless sudo is required for Docker install" >&2
-		exit 1
-	fi
 fi
 
 if command -v docker >/dev/null 2>&1; then

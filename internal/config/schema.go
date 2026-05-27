@@ -8,7 +8,8 @@ type File struct {
 	Secrets     Secrets              `json:"secrets" jsonschema:"title=Secrets,description=Age encrypted secrets configuration."`
 	Services    map[string]Service   `json:"services" jsonschema:"required,title=Services,description=Release-managed containers deployed on every deploy.,minProperties=1"`
 	Accessories map[string]Accessory `json:"accessories" jsonschema:"title=Accessories,description=Persistent support containers managed by deploy when their config changes."`
-	BaseDir     string               `json:"-"`
+
+	BaseDir string `json:"-"`
 }
 
 type Registry struct {
@@ -24,14 +25,14 @@ type Server struct {
 }
 
 type Secrets struct {
-	File       string `json:"file" jsonschema:"title=Secrets file,description=Age-encrypted dotenv file used for registry and service secrets.,example=.cadock/production.env.age,minLength=1"`
-	Recipients string `json:"recipients" jsonschema:"title=Recipients file,description=Age recipients file.,example=.cadock/production.recipients"`
+	File       string `json:"file" jsonschema:"title=Secrets file,description=Age-encrypted dotenv file used for registry and service secrets.,example=.cadock/production.env.age,minLength=1,default=.cadock/secrets.env.age"`
+	Recipients string `json:"recipients" jsonschema:"title=Recipients file,description=Age recipients file.,example=.cadock/production.recipients,default=.cadock/recipients.txt"`
 }
 
 type Service struct {
 	Image      string            `json:"image" jsonschema:"required,title=Image,description=Image name. If no registry is present, Cadock prefixes registry.server to image value. Deploy builds from the current git SHA by default and can reuse an existing registry tag with --tag.,example=namespace/myimg,minLength=1"`
 	Build      Build             `json:"build" jsonschema:"title=Build,description=Optional local Docker build settings. Deploy builds and pushes before remote rollout."`
-	Entrypoint []string          `json:"entrypoint" jsonschema:"title=Entrypoint,description=Optional Docker entrypoint override."`
+	Entrypoint []string          `json:"entrypoint" jsonschema:"title=Entrypoint,description=Optional Docker entrypoint override.,maxItems=1"`
 	Command    []string          `json:"command" jsonschema:"title=Command,description=Optional Docker command override."`
 	Replicas   int               `json:"replicas" jsonschema:"title=Replicas,description=Desired number of service containers per server.,default=1,minimum=1"`
 	Servers    []string          `json:"servers" jsonschema:"required,title=Servers,description=Server groups this service should run on.,minItems=1"`
@@ -78,7 +79,7 @@ type Healthcheck struct {
 type Accessory struct {
 	Image      string            `json:"image" jsonschema:"required,title=Image,description=Accessory image.,example=postgres:18,minLength=1"`
 	Servers    []string          `json:"servers" jsonschema:"required,title=Servers,description=Server groups this accessory should run on.,minItems=1"`
-	Entrypoint []string          `json:"entrypoint" jsonschema:"title=Entrypoint,description=Optional Docker entrypoint override."`
+	Entrypoint []string          `json:"entrypoint" jsonschema:"title=Entrypoint,description=Optional Docker entrypoint override.,maxItems=1"`
 	Command    []string          `json:"command" jsonschema:"title=Command,description=Optional Docker command override."`
 	Ports      []string          `json:"ports" jsonschema:"title=Ports,description=Docker-style host port mappings. Bind databases to private or loopback interfaces."`
 	EnvFile    string            `json:"env_file" jsonschema:"title=Env file,description=Plain dotenv file with non-secret runtime env values."`

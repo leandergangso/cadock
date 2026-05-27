@@ -15,9 +15,7 @@ func normalizeScript(script string) (string, error) {
 	return "set -euo pipefail\n" + script + "\n", nil
 }
 
-// NOTE: dont like how this func arguments are structured. its too weird as both requires 'bash -s' to be used with only 'ssh' is something used or not.
-// that separation could perhpas be handled outside of this func???
-func runScript(ctx context.Context, program string, args []string, script string, label string, output OutputFn) (Result, error) {
+func runScript(ctx context.Context, command []string, script string, label string, output OutputFn) (Result, error) {
 	var result Result
 
 	script, err := normalizeScript(script)
@@ -32,7 +30,11 @@ func runScript(ctx context.Context, program string, args []string, script string
 		return result, err
 	}
 
-	cmd := exec.CommandContext(ctx, program, args...)
+	if len(command) == 0 {
+		return result, fmt.Errorf("command is empty")
+	}
+
+	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 	cmd.Stdin = strings.NewReader(script)
 
 	stdout := newStreamWriter(output)

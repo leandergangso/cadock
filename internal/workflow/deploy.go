@@ -188,11 +188,6 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker
 	if err != nil {
 		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
 	}
-	err = d.verifyProjectName(ctx, sshDocker)
-	if err != nil {
-		return err
-	}
-
 	serverHasCaddy := false
 	for _, service := range d.file.Services {
 		if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
@@ -685,17 +680,6 @@ func (d *deploy) readEnvFile(path string) (map[string]string, error) {
 		return nil, err
 	}
 	return values, nil
-}
-
-func (d *deploy) verifyProjectName(ctx context.Context, sshDocker docker.Docker) error {
-	_, err := sshDocker.ContainersByLabels(ctx, map[string]string{
-		"cadock-managed": "true",
-		"cadock-project": d.file.Name,
-	})
-	if err != nil {
-		return err
-	}
-	return nil
 }
 
 func (d *deploy) keepRunningContainer(ctx context.Context, sshDocker docker.Docker, name string, existing []string) (bool, error) {
