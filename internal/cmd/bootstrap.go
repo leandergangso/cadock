@@ -19,7 +19,6 @@ func newBootstrapCmd(*globalFlags) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:     "bootstrap <ssh-target>",
-		Aliases: []string{"harden"},
 		Short:   "Bootstrap a VPS and optionally harden it",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) != 1 {
