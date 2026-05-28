@@ -2,36 +2,79 @@ package caddy
 
 import (
 	"context"
-
-	"github.com/leandergangso/cadock/internal/run"
 )
 
 func (c Caddy) EnsureInstalled(ctx context.Context) error {
-	script := run.LinuxSudoPrelude("Caddy install") + `
-if systemctl is-enabled --quiet caddy 2>/dev/null; then
-	echo "caddy.service is enabled; Cadock expects caddy-api" >&2
+	if _, _, err := c.getConfig(ctx); err == nil {
+		return c.bootstrapConfig(ctx)
+	}
+
+	script := `
+if [ "$(id -u)" -ne 0 ]; then
+	echo "root is required to install caddy" >&2
 	exit 1
 fi
 
-$SUDO apt-get update
-$SUDO apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gpg
+if [ ! -r /etc/os-release ]; then
+	echo "cannot detect operating system" >&2
+	exit 1
+fi
 
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | $SUDO gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | $SUDO tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+. /etc/os-release
 
-$SUDO chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-$SUDO chmod o+r /etc/apt/sources.list.d/caddy-stable.list
+case "$ID" in
+	ubuntu|debian)
+		;;
+	*)
+		echo "unsupported operating system for caddy install: $ID" >&2
+		exit 1
+		;;
+esac
 
-$SUDO apt-get update
-$SUDO apt-get install -y caddy
+if ! command -v systemctl >/dev/null 2>&1; then
+	echo "systemctl is required to install caddy" >&2
+	exit 1
+fi
 
-if ! $SUDO systemctl disable --now caddy >/dev/null 2>&1; then
+	if command -v caddy >/dev/null 2>&1; then
+		systemctl disable --now caddy >/dev/null 2>&1 || true
+		systemctl enable caddy-api
+		systemctl restart caddy-api
+		if ! systemctl is-active --quiet caddy-api; then
+			echo "caddy-api is not active after restart" >&2
+			systemctl status caddy-api --no-pager --full >&2 || true
+			exit 1
+		fi
+		exit 0
+	fi
+
+apt-get update
+apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gpg
+
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+
+chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+chmod o+r /etc/apt/sources.list.d/caddy-stable.list
+
+apt-get update
+apt-get install -y caddy
+
+if ! systemctl disable --now caddy >/dev/null 2>&1; then
 	echo "warning: could not disable caddy service" >&2
 fi
 
-$SUDO systemctl enable caddy-api
-if ! $SUDO systemctl restart caddy-api; then
-	echo "warning: caddy-api restart failed; verifying service state" >&2
+systemctl enable caddy-api
+if ! systemctl restart caddy-api; then
+	echo "caddy-api failed to restart" >&2
+	systemctl status caddy-api --no-pager --full >&2 || true
+	exit 1
+fi
+
+if ! systemctl is-active --quiet caddy-api; then
+	echo "caddy-api is not active after restart" >&2
+	systemctl status caddy-api --no-pager --full >&2 || true
+	exit 1
 fi
 `
 

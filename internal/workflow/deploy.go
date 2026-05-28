@@ -83,10 +83,11 @@ func (d *deploy) run(ctx context.Context) error {
 
 	for serverName, server := range d.file.Servers {
 		sshRunner := run.NewSSH(server.Host, server.User, server.Port, d.reporter.Output())
+
 		sshDocker := docker.New(sshRunner)
 		sshCaddy := caddy.New(sshRunner)
 
-		err := d.prepareServer(ctx, serverName, sshDocker, sshCaddy)
+		err = d.prepareServer(ctx, serverName, sshRunner, sshDocker, sshCaddy)
 		if err != nil {
 			return err
 		}
@@ -183,12 +184,7 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 	return nil
 }
 
-func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
-	d.reporter.Step("Ensure docker on %q", serverName)
-	err := sshDocker.EnsureInstalled(ctx)
-	if err != nil {
-		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
-	}
+func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner run.Runner, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
 	serverHasCaddy := false
 	for _, service := range d.file.Services {
 		if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
@@ -197,14 +193,49 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker
 		serverHasCaddy = true
 		break
 	}
+
+	d.reporter.Step("Preflight server %q", serverName)
+	dockerReady, err := remoteDockerReady(ctx, sshRunner)
+	if err != nil {
+		return fmt.Errorf("server %q docker preflight failed: %w", serverName, err)
+	}
+	caddyReady := !serverHasCaddy
+	if serverHasCaddy {
+		caddyReady, err = remoteCaddyReady(ctx, sshCaddy)
+		if err != nil {
+			return fmt.Errorf("server %q caddy preflight failed: %w", serverName, err)
+		}
+	}
+
+	if dockerReady && caddyReady {
+		return nil
+	}
+
+	isRoot, err := remoteIsRoot(ctx, sshRunner)
+	if err != nil {
+		return fmt.Errorf("server %q root check failed: %w", serverName, err)
+	}
+	if !isRoot {
+		return fmt.Errorf("server %q is not deploy-ready; run harden or prepare Docker/Caddy manually", serverName)
+	}
+
+	if !dockerReady {
+		d.reporter.Step("Ensure docker on %q", serverName)
+		err = sshDocker.EnsureInstalled(ctx)
+		if err != nil {
+			return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
+		}
+	}
 	if !serverHasCaddy {
 		return nil
 	}
 
-	d.reporter.Step("Ensure caddy on %q", serverName)
-	err = sshCaddy.EnsureInstalled(ctx)
-	if err != nil {
-		return fmt.Errorf("server %q caddy is not deploy-ready: %w", serverName, err)
+	if !caddyReady {
+		d.reporter.Step("Ensure caddy on %q", serverName)
+		err = sshCaddy.EnsureInstalled(ctx)
+		if err != nil {
+			return fmt.Errorf("server %q caddy is not deploy-ready: %w", serverName, err)
+		}
 	}
 
 	ask := d.file.Caddy.OnDemandTLS.Ask
@@ -247,6 +278,30 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker
 		}
 	}
 	return nil
+}
+
+func remoteDockerReady(ctx context.Context, sshRunner run.Runner) (bool, error) {
+	_, err := sshRunner.Run(ctx, "server docker preflight", "docker info >/dev/null 2>&1")
+	if err != nil {
+		return false, nil
+	}
+	return true, nil
+}
+
+func remoteCaddyReady(ctx context.Context, sshCaddy caddy.Caddy) (bool, error) {
+	_, _, err := sshCaddy.GetOnDemandTLS(ctx)
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func remoteIsRoot(ctx context.Context, sshRunner run.Runner) (bool, error) {
+	result, err := sshRunner.Run(ctx, "server root check", "id -u")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(result.StdoutRaw) == "0", nil
 }
 
 func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDocker docker.Docker) error {

@@ -2,39 +2,61 @@ package docker
 
 import (
 	"context"
-
-	"github.com/leandergangso/cadock/internal/run"
 )
 
 func (d Docker) EnsureInstalled(ctx context.Context) error {
-	script := run.LinuxSudoPrelude("Docker install") + `
-
+	script := `
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 	exit 0
 fi
 
+if [ "$(id -u)" -ne 0 ]; then
+	echo "root is required to install docker" >&2
+	exit 1
+fi
+
 if command -v docker >/dev/null 2>&1; then
-	$SUDO systemctl enable docker >/dev/null 2>&1 || true
-	$SUDO systemctl start docker >/dev/null 2>&1 || true
+	if command -v systemctl >/dev/null 2>&1; then
+		systemctl enable docker >/dev/null 2>&1 || true
+		systemctl start docker >/dev/null 2>&1 || true
+	fi
 	if docker info >/dev/null 2>&1; then
 		exit 0
 	fi
-	if [ -n "$SUDO" ]; then
-		$SUDO usermod -aG docker "$(id -un)"
-		echo "docker is installed, but the current user needs a new login session for docker group access" >&2
-		echo "reconnect and run deploy again" >&2
-	else
-		echo "docker is installed, but docker info failed" >&2
+	echo "docker is installed but the daemon is not reachable" >&2
+	if command -v systemctl >/dev/null 2>&1; then
+		systemctl status docker --no-pager --full >&2 || true
 	fi
 	exit 1
 fi
 
-$SUDO apt-get update
-$SUDO apt-get install -y ca-certificates curl
+if [ ! -r /etc/os-release ]; then
+	echo "cannot detect operating system" >&2
+	exit 1
+fi
 
-$SUDO install -m 0755 -d /etc/apt/keyrings
-$SUDO curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
-$SUDO chmod a+r /etc/apt/keyrings/docker.asc
+. /etc/os-release
+
+case "$ID" in
+	ubuntu|debian)
+		;;
+	*)
+		echo "unsupported operating system for docker install: $ID" >&2
+		exit 1
+		;;
+esac
+
+if ! command -v systemctl >/dev/null 2>&1; then
+	echo "systemctl is required to install docker" >&2
+	exit 1
+fi
+
+apt-get update
+apt-get install -y ca-certificates curl
+
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
 
 CODENAME="${VERSION_CODENAME:-}"
 if [ "$ID" = "ubuntu" ] && [ -n "${UBUNTU_CODENAME:-}" ]; then
@@ -48,7 +70,7 @@ fi
 
 ARCH="$(dpkg --print-architecture)"
 
-$SUDO tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
+tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
 Types: deb
 URIs: https://download.docker.com/linux/$ID
 Suites: $CODENAME
@@ -57,22 +79,14 @@ Architectures: $ARCH
 Signed-By: /etc/apt/keyrings/docker.asc
 EOF
 
-$SUDO apt-get update
-$SUDO apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+apt-get update
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-$SUDO systemctl enable docker
-$SUDO systemctl start docker
-if [ -n "$SUDO" ]; then
-	$SUDO usermod -aG docker "$(id -un)"
-fi
+systemctl enable docker
+systemctl start docker
 
 if ! docker info >/dev/null 2>&1; then
-	if [ -n "$SUDO" ]; then
-		echo "docker is installed, but the current user needs a new login session for docker group access" >&2
-		echo "reconnect and run deploy again" >&2
-	else
-		echo "docker is installed, but docker info failed" >&2
-	fi
+	echo "docker is installed but the daemon is not reachable after install" >&2
 	exit 1
 fi
 `
