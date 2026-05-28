@@ -14,7 +14,6 @@ import (
 )
 
 var hardenPrelude = run.LinuxSudoPrelude("hardening") + `
-export SUDO
 export DEBIAN_FRONTEND=noninteractive
 `
 
