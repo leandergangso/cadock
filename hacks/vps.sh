@@ -247,17 +247,28 @@ clean_vm() {
 	info "Cleaned $BASE_DIR"
 }
 
-case "${1:-start}" in
-	start)
-		start_vm
-		;;
-	stop)
-		stop_vm
-		;;
-	clean)
-		clean_vm
-		;;
-	*)
-		fail "usage: $0 [start|stop|clean]"
-		;;
-esac
+run_menu() {
+	echo "Select an action:"
+	echo "  1) start"
+	echo "  2) stop"
+	echo "  3) clean"
+	printf "Enter number [1]: "
+	read -r choice
+
+	case "${choice:-1}" in
+		1)
+			start_vm
+			;;
+		2)
+			stop_vm
+			;;
+		3)
+			clean_vm
+			;;
+		*)
+			fail "invalid selection: $choice"
+			;;
+	esac
+}
+
+run_menu
