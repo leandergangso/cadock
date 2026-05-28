@@ -39,11 +39,35 @@ func Load(path string) (File, error) {
 	return file, file.Validate()
 }
 
-// Validate checks semantic relationships that the schema cannot express.
 func (f File) Validate() error {
 	var errs []error
 
+	if f.Name == "" {
+		errs = append(errs, fmt.Errorf("name is required"))
+	}
+	if f.Registry.Server == "" {
+		errs = append(errs, fmt.Errorf("registry.server is required"))
+	}
+	if f.Registry.Username == "" {
+		errs = append(errs, fmt.Errorf("registry.username is required"))
+	}
+	if f.Registry.Password == "" {
+		errs = append(errs, fmt.Errorf("registry.password is required"))
+	}
+	if len(f.Servers) == 0 {
+		errs = append(errs, fmt.Errorf("servers is required"))
+	}
+	if len(f.Services) == 0 {
+		errs = append(errs, fmt.Errorf("services is required"))
+	}
+
 	for serviceName, service := range f.Services {
+		if service.Image == "" {
+			errs = append(errs, fmt.Errorf("services.%s.image is required", serviceName))
+		}
+		if len(service.Servers) == 0 {
+			errs = append(errs, fmt.Errorf("services.%s.servers is required", serviceName))
+		}
 		seenServers := map[string]struct{}{}
 		for _, serverName := range service.Servers {
 			if _, ok := seenServers[serverName]; ok {
@@ -56,6 +80,12 @@ func (f File) Validate() error {
 			}
 		}
 		if service.Caddy != nil {
+			if service.Caddy.UpstreamPort <= 0 {
+				errs = append(errs, fmt.Errorf("services.%s.caddy.upstream_port is required", serviceName))
+			}
+			if len(service.Caddy.Domains) == 0 {
+				errs = append(errs, fmt.Errorf("services.%s.caddy.domains is required", serviceName))
+			}
 			for i, domain := range service.Caddy.Domains {
 				if domain == "" {
 					errs = append(errs, fmt.Errorf("services.%s.caddy.domains.%d is required when caddy is configured", serviceName, i))
@@ -85,6 +115,12 @@ func (f File) Validate() error {
 	}
 
 	for accessoryName, accessory := range f.Accessories {
+		if accessory.Image == "" {
+			errs = append(errs, fmt.Errorf("accessories.%s.image is required", accessoryName))
+		}
+		if len(accessory.Servers) == 0 {
+			errs = append(errs, fmt.Errorf("accessories.%s.servers is required", accessoryName))
+		}
 		seenServers := map[string]struct{}{}
 		for _, serverName := range accessory.Servers {
 			if _, ok := seenServers[serverName]; ok {
@@ -104,6 +140,12 @@ func (f File) Validate() error {
 			if !path.IsAbs(volume.Target) {
 				errs = append(errs, fmt.Errorf("accessories.%s.volumes.%d.target is not an absolute path", accessoryName, i))
 			}
+		}
+	}
+
+	for serverName, server := range f.Servers {
+		if server.Host == "" {
+			errs = append(errs, fmt.Errorf("servers.%s.host is required", serverName))
 		}
 	}
 
