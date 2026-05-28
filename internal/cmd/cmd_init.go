@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -19,8 +20,10 @@ func newInitCmd(*globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Create deploy.yaml and .cadock files",
-		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 0 {
+				return fmt.Errorf("expected no arguments, got %d", len(args))
+			}
 			return runInit(flags.Force)
 		},
 	}

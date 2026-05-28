@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"fmt"
+
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
 )
@@ -17,8 +19,10 @@ func newHardenCmd(*globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "harden <ssh-target>",
 		Short: "Apply a VPS hardening baseline",
-		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 1 {
+				return fmt.Errorf("expected 1 argument, got %d", len(args))
+			}
 			return workflow.RunHarden(cmd.Context(), args[0], flags.sshPort, flags.timezone, flags.user, flags.sshKey, flags.yes)
 		},
 	}

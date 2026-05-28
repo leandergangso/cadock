@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"fmt"
+
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
@@ -15,8 +17,10 @@ func newDeployCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "deploy",
 		Short: "Build, push, and deploy services",
-		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 0 {
+				return fmt.Errorf("expected no arguments, got %d", len(args))
+			}
 			file, err := config.Load(global.ConfigPath)
 			if err != nil {
 				return err

@@ -33,8 +33,10 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 		Use:     "list",
 		Short:   "List encrypted secret keys",
 		Aliases: []string{"ls"},
-		Args:    exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 0 {
+				return fmt.Errorf("expected no arguments, got %d", len(args))
+			}
 			secretFile := config.DefaultSecretsFile
 			if global.ConfigPath != "" {
 				file, err := config.Load(global.ConfigPath)
@@ -70,8 +72,10 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 		Use:     "add",
 		Short:   "Add or update an encrypted secret",
 		Example: "cadock secret add REGISTRY_TOKEN=supersecret",
-		Args:    exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 1 {
+				return fmt.Errorf("expected 1 argument, got %d", len(args))
+			}
 			key, value, ok := strings.Cut(args[0], "=")
 			key = strings.TrimSpace(key)
 			if !ok || key == "" {
@@ -104,8 +108,10 @@ func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 		Use:     "remove <key>",
 		Short:   "Remove an encrypted secret",
 		Aliases: []string{"rm"},
-		Args:    exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 1 {
+				return fmt.Errorf("expected 1 argument, got %d", len(args))
+			}
 			key := args[0]
 
 			secretFile := config.DefaultSecretsFile
@@ -133,8 +139,10 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "edit",
 		Short: "Edit encrypted secrets in $EDITOR",
-		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 0 {
+				return fmt.Errorf("expected no arguments, got %d", len(args))
+			}
 			secretFile := config.DefaultSecretsFile
 			recipientsFile := config.DefaultRecipientsFile
 			if global.ConfigPath != "" {
@@ -160,8 +168,10 @@ func newSecretsRekeyCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rekey",
 		Short: "Re-encrypt secrets with the current recipients",
-		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 0 {
+				return fmt.Errorf("expected no arguments, got %d", len(args))
+			}
 			secretFile := config.DefaultSecretsFile
 			recipientsFile := config.DefaultRecipientsFile
 			if global.ConfigPath != "" {
