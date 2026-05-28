@@ -3,6 +3,8 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -77,12 +79,12 @@ func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []str
 	}
 	ui.Line("")
 	ui.Info("Checking tunnel prerequisites")
-	ui.Info("Ensuring remote Caddy admin API...")
+	ui.Info("Preparing remote Caddy admin API...")
 	if err := sshCaddy.EnsureInstalled(ctx); err != nil {
-		return err
+		return fmt.Errorf("remote Caddy is not ready: %w", err)
 	}
 
-	ui.Info("Checking remote port availability")
+	ui.Info("Checking remote port availability...")
 	portCheck := fmt.Sprintf(`
 if ss -H -ltn %s | grep -q .; then
 	echo "remote port %d is already in use" >&2
@@ -93,13 +95,15 @@ fi
 		return err
 	}
 
-	ui.Info("Preparing temporary Caddy route")
-	routeName := "tunnel-" + strings.Join(domains, "-") + "-" + remoteTarget
+	ui.Info("Preparing temporary Caddy route...")
+	routeKey := strings.Join(append(append([]string{}, domains...), remoteTarget), "|")
+	routeHash := sha256.Sum256([]byte(routeKey))
+	routeName := "tunnel-" + hex.EncodeToString(routeHash[:6])
 	if err := sshCaddy.EnsureRoute(ctx, routeName, domains, []string{remoteTarget}, config.LoadBalancing{Policy: "round_robin"}, config.Healthcheck{}); err != nil {
-		return err
+		return fmt.Errorf("could not prepare tunnel route: %w", err)
 	}
 
-	ui.Info("Launching SSH tunnel")
+	ui.Info("Launching SSH tunnel...")
 	defer func() {
 		if err := sshCaddy.DeleteRoute(context.Background(), routeName); err != nil {
 			ui.Warn("could not remove tunnel route: %v", err)

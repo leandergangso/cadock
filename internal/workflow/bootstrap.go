@@ -94,7 +94,7 @@ func (h *bootstrap) run(ctx context.Context) error {
 	if h.harden {
 		ui.Warn("It will also harden SSH and enable the firewall.")
 		if disableRoot {
-			ui.Warn("It will disable root SSH login.")
+			ui.Warn("It will disable root SSH login after the admin user is created.")
 			ui.Warn("Make sure you have another working admin path before continuing.")
 		} else {
 			if h.user == "" {
@@ -105,7 +105,11 @@ func (h *bootstrap) run(ctx context.Context) error {
 		}
 	}
 	if !h.yes {
-		confirmed, err := ui.Confirm("Continue?")
+		confirmText := "Proceed with bootstrap?"
+		if h.harden {
+			confirmText = "Proceed with bootstrap and hardening?"
+		}
+		confirmed, err := ui.Confirm(confirmText)
 		if err != nil {
 			return err
 		}
