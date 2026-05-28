@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+# sudo pacman -Syu --needed qemu-full curl openssh cloud-image-utils
+
 VM="${VM:-debian-vps}"
 CPU="${CPU:-2}"
 MEMORY="${MEMORY:-4096}"
