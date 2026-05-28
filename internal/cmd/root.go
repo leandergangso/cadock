@@ -30,7 +30,7 @@ func NewRootCmd() *cobra.Command {
 		newSecretCmd(flags),
 		newRecipientCmd(flags),
 		newDeployCmd(flags),
-		newHardenCmd(flags),
+		newBootstrapCmd(flags),
 		newTunnelCmd(flags),
 	)
 

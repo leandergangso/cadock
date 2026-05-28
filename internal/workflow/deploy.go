@@ -195,13 +195,12 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 	}
 
 	d.reporter.Step("Preflight server %q", serverName)
-	dockerReady, err := remoteDockerReady(ctx, sshRunner)
-	if err != nil {
-		return fmt.Errorf("server %q docker preflight failed: %w", serverName, err)
-	}
+	_, err := sshRunner.Run(ctx, "server docker preflight", "docker info >/dev/null 2>&1")
+	dockerReady := err == nil
 	caddyReady := !serverHasCaddy
 	if serverHasCaddy {
-		caddyReady, err = remoteCaddyReady(ctx, sshCaddy)
+		_, _, err = sshCaddy.GetOnDemandTLS(ctx)
+		caddyReady = err == nil
 		if err != nil {
 			return fmt.Errorf("server %q caddy preflight failed: %w", serverName, err)
 		}
@@ -211,12 +210,13 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 		return nil
 	}
 
-	isRoot, err := remoteIsRoot(ctx, sshRunner)
+	result, err := sshRunner.Run(ctx, "server root check", "id -u")
 	if err != nil {
 		return fmt.Errorf("server %q root check failed: %w", serverName, err)
 	}
+	isRoot := strings.TrimSpace(result.StdoutRaw) == "0"
 	if !isRoot {
-		return fmt.Errorf("server %q is not deploy-ready; run harden or prepare Docker/Caddy manually", serverName)
+		return fmt.Errorf("server %q is not deploy-ready; run bootstrap or prepare Docker/Caddy manually", serverName)
 	}
 
 	if !dockerReady {
@@ -278,30 +278,6 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 		}
 	}
 	return nil
-}
-
-func remoteDockerReady(ctx context.Context, sshRunner run.Runner) (bool, error) {
-	_, err := sshRunner.Run(ctx, "server docker preflight", "docker info >/dev/null 2>&1")
-	if err != nil {
-		return false, nil
-	}
-	return true, nil
-}
-
-func remoteCaddyReady(ctx context.Context, sshCaddy caddy.Caddy) (bool, error) {
-	_, _, err := sshCaddy.GetOnDemandTLS(ctx)
-	if err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
-func remoteIsRoot(ctx context.Context, sshRunner run.Runner) (bool, error) {
-	result, err := sshRunner.Run(ctx, "server root check", "id -u")
-	if err != nil {
-		return false, err
-	}
-	return strings.TrimSpace(result.StdoutRaw) == "0", nil
 }
 
 func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDocker docker.Docker) error {

@@ -11,7 +11,7 @@ import (
 func newConfigCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Validate, render, and generate schema for deploy.yaml",
+		Short: "Validate and generate schema for deploy.yaml",
 	}
 
 	cmd.AddCommand(
