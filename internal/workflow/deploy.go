@@ -39,10 +39,11 @@ func RunDeploy(ctx context.Context, file config.File, tag string, allowDirty boo
 }
 
 type deploy struct {
-	reporter         *ui.Reporter
-	file             config.File
-	allowDirty       bool
-	tag              string
+	reporter   *ui.Reporter
+	file       config.File
+	allowDirty bool
+	tag        string
+
 	isDirty          bool
 	containersToKeep map[string]map[string]struct{}
 }

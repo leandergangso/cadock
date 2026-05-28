@@ -28,30 +28,50 @@ func RunHarden(ctx context.Context, sshTarget string, sshPort int, timezone stri
 		timezone = "UTC"
 	}
 
-	sshRunner := run.NewSSH(sshTarget, "", sshPort, reporter.Output())
-	err := runHarden(ctx, reporter, sshRunner, sshTarget, sshPort, timezone, user, sshKey, yes)
+	h := &harden{
+		reporter:  reporter,
+		sshTarget: sshTarget,
+		sshPort:   sshPort,
+		sshKey:    sshKey,
+		timezone:  timezone,
+		user:      user,
+		yes:       yes,
+	}
+	err := h.run(ctx)
 	if err != nil {
 		return reporter.Failed(err)
 	}
 	return nil
 }
 
-func runHarden(ctx context.Context, reporter *ui.Reporter, sshRunner *run.SSH, sshTarget string, sshPort int, timezone string, user string, sshKey string, yes bool) error {
-	reporter.Step("Harden server %q", sshTarget)
-	ui.Line("  target: %s", sshTarget)
-	ui.Line("  ssh port: %d", sshPort)
-	ui.Line("  timezone: %s", timezone)
-	if user != "" {
-		ui.Line("  admin user: %s", user)
+type harden struct {
+	reporter  *ui.Reporter
+	sshTarget string
+	sshPort   int
+	sshKey    string
+	timezone  string
+	user      string
+	yes       bool
+}
+
+func (h *harden) run(ctx context.Context) error {
+	sshRunner := run.NewSSH(h.sshTarget, "", h.sshPort, h.reporter.Output())
+
+	h.reporter.Step("Harden server %q", h.sshTarget)
+	ui.Line("  target: %s", h.sshTarget)
+	ui.Line("  ssh port: %d", h.sshPort)
+	ui.Line("  timezone: %s", h.timezone)
+	if h.user != "" {
+		ui.Line("  admin user: %s", h.user)
 	}
 	ui.Line("")
-	ui.Warn("This will update packages, change SSH config, and enable the firewall on %s.", sshTarget)
+	ui.Warn("This will update packages, change SSH config, and enable the firewall on %s.", h.sshTarget)
 	ui.Warn("It will disable root SSH login.")
 	ui.Warn("Make sure you have another working admin path before continuing.")
-	if user != "" {
-		ui.Warn("It will also bootstrap admin user %s, install Docker, and add the user to sudo and docker groups.", user)
+	if h.user != "" {
+		ui.Warn("It will also bootstrap admin user %s, install Docker, and add the user to sudo and docker groups.", h.user)
 	}
-	if !yes {
+	if !h.yes {
 		confirmed, err := ui.Confirm("Continue?")
 		if err != nil {
 			return err
@@ -61,8 +81,8 @@ func runHarden(ctx context.Context, reporter *ui.Reporter, sshRunner *run.SSH, s
 		}
 	}
 
-	reporter.Step("Update packages")
-	if _, err := sshRunner.Run(ctx, "hardening update packages", hardenScript(`
+	h.reporter.Step("Update packages")
+	if _, err := sshRunner.Run(ctx, "hardening update packages", h.script(`
 $SUDO apt-get update
 $SUDO apt-get -y upgrade
 $SUDO apt-get -y autoremove
@@ -70,47 +90,47 @@ $SUDO apt-get -y autoremove
 		return err
 	}
 
-	reporter.Step("Set timezone")
-	if _, err := sshRunner.Run(ctx, "hardening timezone", hardenScript(fmt.Sprintf(`
+	h.reporter.Step("Set timezone")
+	if _, err := sshRunner.Run(ctx, "hardening timezone", h.script(fmt.Sprintf(`
 $SUDO timedatectl set-timezone %s
-	`, run.ShellQuote(timezone)))); err != nil {
+	`, run.ShellQuote(h.timezone)))); err != nil {
 		return err
 	}
 
-	reporter.Step("Install security packages")
+	h.reporter.Step("Install security packages")
 	securityPackages := []string{"ufw", "fail2ban", "unattended-upgrades"}
-	if user != "" {
+	if h.user != "" {
 		securityPackages = append(securityPackages, "sudo")
 	}
-	if _, err := sshRunner.Run(ctx, "hardening install packages", hardenScript(`
+	if _, err := sshRunner.Run(ctx, "hardening install packages", h.script(`
 $SUDO apt-get install -y `+strings.Join(securityPackages, " ")+`
 `)); err != nil {
 		return err
 	}
 
-	if user != "" {
-		reporter.Step("Install Docker")
+	if h.user != "" {
+		h.reporter.Step("Install Docker")
 		if err := docker.New(sshRunner).EnsureInstalled(ctx); err != nil {
 			return err
 		}
 
-		adminKey, err := localSSHPublicKey(sshKey)
+		adminKey, err := h.localSSHPublicKey(h.sshKey)
 		if err != nil {
 			return err
 		}
 
-		reporter.Step("Bootstrap admin user")
-		if _, err := sshRunner.Run(ctx, "hardening bootstrap admin user", hardenScript(bootstrapAdminUserScript(user, adminKey))); err != nil {
+		h.reporter.Step("Bootstrap admin user")
+		if _, err := sshRunner.Run(ctx, "hardening bootstrap admin user", h.script(h.bootstrapAdminUserScript(h.user, adminKey))); err != nil {
 			return err
 		}
 	}
 
-	reporter.Step("Harden SSH")
+	h.reporter.Step("Harden SSH")
 	sshConfig := "PermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nChallengeResponseAuthentication no\nPermitEmptyPasswords no\n"
-	if sshPort != 22 {
-		sshConfig = "Port " + strconv.Itoa(sshPort) + "\n" + sshConfig
+	if h.sshPort != 22 {
+		sshConfig = "Port " + strconv.Itoa(h.sshPort) + "\n" + sshConfig
 	}
-	if _, err := sshRunner.Run(ctx, "hardening sshd", hardenScript(fmt.Sprintf(`
+	if _, err := sshRunner.Run(ctx, "hardening sshd", h.script(fmt.Sprintf(`
 $SUDO install -d -m 0755 /etc/ssh/sshd_config.d
 
 cat <<'EOF' | $SUDO tee /etc/ssh/sshd_config.d/99-cadock-hardening.conf >/dev/null
@@ -121,8 +141,8 @@ $SUDO sshd -t
 		return err
 	}
 
-	reporter.Step("Configure firewall")
-	if _, err := sshRunner.Run(ctx, "hardening firewall", hardenScript(fmt.Sprintf(`
+	h.reporter.Step("Configure firewall")
+	if _, err := sshRunner.Run(ctx, "hardening firewall", h.script(fmt.Sprintf(`
 $SUDO ufw --force reset
 $SUDO ufw default deny incoming
 $SUDO ufw default allow outgoing
@@ -130,12 +150,12 @@ $SUDO ufw allow %d/tcp
 $SUDO ufw allow 80/tcp
 $SUDO ufw allow 443/tcp
 $SUDO ufw --force enable
-	`, sshPort))); err != nil {
+	`, h.sshPort))); err != nil {
 		return err
 	}
 
-	reporter.Step("Configure fail2ban")
-	if _, err := sshRunner.Run(ctx, "hardening fail2ban", hardenScript(fmt.Sprintf(`
+	h.reporter.Step("Configure fail2ban")
+	if _, err := sshRunner.Run(ctx, "hardening fail2ban", h.script(fmt.Sprintf(`
 cat <<EOF | $SUDO tee /etc/fail2ban/jail.local >/dev/null
 [DEFAULT]
 bantime = 600
@@ -148,12 +168,12 @@ port = %d
 EOF
 
 $SUDO systemctl enable --now fail2ban
-	`, sshPort))); err != nil {
+	`, h.sshPort))); err != nil {
 		return err
 	}
 
-	reporter.Step("Enable unattended upgrades")
-	if _, err := sshRunner.Run(ctx, "hardening unattended upgrades", hardenScript(`
+	h.reporter.Step("Enable unattended upgrades")
+	if _, err := sshRunner.Run(ctx, "hardening unattended upgrades", h.script(`
 cat <<'EOF' | $SUDO tee /etc/apt/apt.conf.d/20auto-upgrades >/dev/null
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
@@ -169,8 +189,8 @@ EOF
 		return err
 	}
 
-	reporter.Step("Enable time sync")
-	if _, err := sshRunner.Run(ctx, "hardening timesync", hardenScript(`
+	h.reporter.Step("Enable time sync")
+	if _, err := sshRunner.Run(ctx, "hardening timesync", h.script(`
 if systemctl list-unit-files systemd-timesyncd.service >/dev/null 2>&1; then
 	$SUDO systemctl enable --now systemd-timesyncd
 fi
@@ -178,8 +198,8 @@ fi
 		return err
 	}
 
-	reporter.Step("Restart SSH")
-	if _, err := sshRunner.Run(ctx, "hardening restart ssh", hardenScript(`
+	h.reporter.Step("Restart SSH")
+	if _, err := sshRunner.Run(ctx, "hardening restart ssh", h.script(`
 if systemctl list-unit-files ssh.service >/dev/null 2>&1; then
 	ssh_service="ssh"
 elif systemctl list-unit-files sshd.service >/dev/null 2>&1; then
@@ -196,11 +216,11 @@ $SUDO systemctl restart "$ssh_service"
 	return nil
 }
 
-func hardenScript(body string) string {
+func (h *harden) script(body string) string {
 	return hardenPrelude + body
 }
 
-func localSSHPublicKey(sshKey string) (string, error) {
+func (h *harden) localSSHPublicKey(sshKey string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -246,7 +266,7 @@ func localSSHPublicKey(sshKey string) (string, error) {
 	return "", fmt.Errorf("no SSH public key found in %s/.ssh; generate one with `ssh-keygen -t ed25519` if needed", home)
 }
 
-func bootstrapAdminUserScript(user string, publicKey string) string {
+func (h *harden) bootstrapAdminUserScript(user string, publicKey string) string {
 	quotedUser := run.ShellQuote(user)
 	quotedKey := run.ShellQuote(publicKey)
 
