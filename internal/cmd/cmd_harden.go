@@ -8,9 +8,9 @@ import (
 func newHardenCmd(*globalFlags) *cobra.Command {
 	var flags struct {
 		sshPort  int
+		sshKey   string
 		timezone string
 		user     string
-		sshKey   string
 		yes      bool
 	}
 
@@ -24,9 +24,9 @@ func newHardenCmd(*globalFlags) *cobra.Command {
 	}
 
 	cmd.Flags().IntVar(&flags.sshPort, "ssh-port", 22, "SSH port for the target host")
-	cmd.Flags().StringVar(&flags.timezone, "timezone", "UTC", "timezone to set on the server")
-	cmd.Flags().StringVar(&flags.user, "user", "", "create and bootstrap a sudo user with your local SSH key")
 	cmd.Flags().StringVar(&flags.sshKey, "ssh-key", "", "path to the SSH key pair used for user bootstrap")
+	cmd.Flags().StringVar(&flags.timezone, "timezone", "UTC", "timezone to set on the server")
+	cmd.Flags().StringVar(&flags.user, "user", "", "create and bootstrap an admin user with your local SSH key")
 	cmd.Flags().BoolVar(&flags.yes, "yes", false, "skip the hardening confirmation prompt")
 
 	return cmd

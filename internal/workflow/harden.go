@@ -13,10 +13,6 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
-var hardenPrelude = run.LinuxSudoPrelude("hardening") + `
-export DEBIAN_FRONTEND=noninteractive
-`
-
 func RunHarden(ctx context.Context, sshTarget string, sshPort int, timezone string, user string, sshKey string, yes bool) error {
 	reporter := ui.NewReporter()
 	defer reporter.Close()
@@ -57,6 +53,10 @@ type harden struct {
 func (h *harden) run(ctx context.Context) error {
 	sshRunner := run.NewSSH(h.sshTarget, "", h.sshPort, h.reporter.Output())
 
+	if _, err := sshRunner.Run(ctx, "hardening root check", `test "$(id -u)" -eq 0`); err != nil {
+		return fmt.Errorf("root is required for hardening: %w", err)
+	}
+
 	h.reporter.Step("Harden server %q", h.sshTarget)
 	ui.Line("  target: %s", h.sshTarget)
 	ui.Line("  ssh port: %d", h.sshPort)
@@ -69,7 +69,7 @@ func (h *harden) run(ctx context.Context) error {
 	ui.Warn("It will disable root SSH login.")
 	ui.Warn("Make sure you have another working admin path before continuing.")
 	if h.user != "" {
-		ui.Warn("It will also bootstrap admin user %s, install Docker, and add the user to sudo and docker groups.", h.user)
+		ui.Warn("It will also bootstrap admin user %s, install Docker, and add the user to the docker group.", h.user)
 	}
 	if !h.yes {
 		confirmed, err := ui.Confirm("Continue?")
@@ -83,27 +83,24 @@ func (h *harden) run(ctx context.Context) error {
 
 	h.reporter.Step("Update packages")
 	if _, err := sshRunner.Run(ctx, "hardening update packages", h.script(`
-$SUDO apt-get update
-$SUDO apt-get -y upgrade
-$SUDO apt-get -y autoremove
+apt-get update
+apt-get -y upgrade
+apt-get -y autoremove
 `)); err != nil {
 		return err
 	}
 
 	h.reporter.Step("Set timezone")
 	if _, err := sshRunner.Run(ctx, "hardening timezone", h.script(fmt.Sprintf(`
-$SUDO timedatectl set-timezone %s
+timedatectl set-timezone %s
 	`, run.ShellQuote(h.timezone)))); err != nil {
 		return err
 	}
 
 	h.reporter.Step("Install security packages")
 	securityPackages := []string{"ufw", "fail2ban", "unattended-upgrades"}
-	if h.user != "" {
-		securityPackages = append(securityPackages, "sudo")
-	}
 	if _, err := sshRunner.Run(ctx, "hardening install packages", h.script(`
-$SUDO apt-get install -y `+strings.Join(securityPackages, " ")+`
+apt-get install -y `+strings.Join(securityPackages, " ")+`
 `)); err != nil {
 		return err
 	}
@@ -131,32 +128,32 @@ $SUDO apt-get install -y `+strings.Join(securityPackages, " ")+`
 		sshConfig = "Port " + strconv.Itoa(h.sshPort) + "\n" + sshConfig
 	}
 	if _, err := sshRunner.Run(ctx, "hardening sshd", h.script(fmt.Sprintf(`
-$SUDO install -d -m 0755 /etc/ssh/sshd_config.d
+install -d -m 0755 /etc/ssh/sshd_config.d
 
-cat <<'EOF' | $SUDO tee /etc/ssh/sshd_config.d/99-cadock-hardening.conf >/dev/null
+cat <<'EOF' | tee /etc/ssh/sshd_config.d/99-cadock-hardening.conf >/dev/null
 %sEOF
 
-$SUDO sshd -t
+sshd -t
 	`, sshConfig))); err != nil {
 		return err
 	}
 
 	h.reporter.Step("Configure firewall")
 	if _, err := sshRunner.Run(ctx, "hardening firewall", h.script(fmt.Sprintf(`
-$SUDO ufw --force reset
-$SUDO ufw default deny incoming
-$SUDO ufw default allow outgoing
-$SUDO ufw allow %d/tcp
-$SUDO ufw allow 80/tcp
-$SUDO ufw allow 443/tcp
-$SUDO ufw --force enable
+ufw --force reset
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow %d/tcp
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw --force enable
 	`, h.sshPort))); err != nil {
 		return err
 	}
 
 	h.reporter.Step("Configure fail2ban")
 	if _, err := sshRunner.Run(ctx, "hardening fail2ban", h.script(fmt.Sprintf(`
-cat <<EOF | $SUDO tee /etc/fail2ban/jail.local >/dev/null
+cat <<EOF | tee /etc/fail2ban/jail.local >/dev/null
 [DEFAULT]
 bantime = 600
 findtime = 600
@@ -167,20 +164,20 @@ enabled = true
 port = %d
 EOF
 
-$SUDO systemctl enable --now fail2ban
+systemctl enable --now fail2ban
 	`, h.sshPort))); err != nil {
 		return err
 	}
 
 	h.reporter.Step("Enable unattended upgrades")
 	if _, err := sshRunner.Run(ctx, "hardening unattended upgrades", h.script(`
-cat <<'EOF' | $SUDO tee /etc/apt/apt.conf.d/20auto-upgrades >/dev/null
+cat <<'EOF' | tee /etc/apt/apt.conf.d/20auto-upgrades >/dev/null
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 APT::Periodic::AutocleanInterval "7";
 EOF
 
-cat <<'EOF' | $SUDO tee /etc/apt/apt.conf.d/52cadock-unattended-upgrades >/dev/null
+cat <<'EOF' | tee /etc/apt/apt.conf.d/52cadock-unattended-upgrades >/dev/null
 Unattended-Upgrade::MinimalSteps "true";
 Unattended-Upgrade::Automatic-Reboot "true";
 Unattended-Upgrade::Automatic-Reboot-Time "03:00";
@@ -192,7 +189,7 @@ EOF
 	h.reporter.Step("Enable time sync")
 	if _, err := sshRunner.Run(ctx, "hardening timesync", h.script(`
 if systemctl list-unit-files systemd-timesyncd.service >/dev/null 2>&1; then
-	$SUDO systemctl enable --now systemd-timesyncd
+	systemctl enable --now systemd-timesyncd
 fi
 	`)); err != nil {
 		return err
@@ -209,7 +206,7 @@ else
 	exit 1
 fi
 
-$SUDO systemctl restart "$ssh_service"
+systemctl restart "$ssh_service"
 	`)); err != nil {
 		ui.Warn("SSH restart may have closed the connection: %v", err)
 	}
@@ -217,7 +214,7 @@ $SUDO systemctl restart "$ssh_service"
 }
 
 func (h *harden) script(body string) string {
-	return hardenPrelude + body
+	return "export DEBIAN_FRONTEND=noninteractive\n" + body
 }
 
 func (h *harden) localSSHPublicKey(sshKey string) (string, error) {
@@ -275,10 +272,9 @@ ADMIN_USER=%s
 ADMIN_KEY=%s
 
 if ! id -u "$ADMIN_USER" >/dev/null 2>&1; then
-	useradd -m -s /bin/bash -G sudo,adm "$ADMIN_USER"
+	useradd -m -s /bin/bash -G adm "$ADMIN_USER"
 fi
-$SUDO usermod -aG docker "$ADMIN_USER"
-$SUDO usermod -aG sudo,adm "$ADMIN_USER"
+usermod -aG docker "$ADMIN_USER"
 
 admin_home="$(getent passwd "$ADMIN_USER" | cut -d: -f6)"
 if [ -z "$admin_home" ]; then
@@ -286,18 +282,13 @@ if [ -z "$admin_home" ]; then
 	exit 1
 fi
 
-$SUDO install -d -m 0700 -o "$ADMIN_USER" -g "$ADMIN_USER" "$admin_home/.ssh"
+install -d -m 0700 -o "$ADMIN_USER" -g "$ADMIN_USER" "$admin_home/.ssh"
 auth_file="$admin_home/.ssh/authorized_keys"
-$SUDO touch "$auth_file"
-if ! $SUDO grep -qxF "$ADMIN_KEY" "$auth_file"; then
-	printf '%%s\n' "$ADMIN_KEY" | $SUDO tee -a "$auth_file" >/dev/null
+touch "$auth_file"
+if ! grep -qxF "$ADMIN_KEY" "$auth_file"; then
+	printf '%%s\n' "$ADMIN_KEY" | tee -a "$auth_file" >/dev/null
 fi
-$SUDO chmod 600 "$auth_file"
-$SUDO chown -R "$ADMIN_USER":"$ADMIN_USER" "$admin_home/.ssh"
-
-sudoers_file="/etc/sudoers.d/99-cadock-$ADMIN_USER"
-printf '%%s ALL=(ALL) NOPASSWD:ALL\n' "$ADMIN_USER" | $SUDO tee "$sudoers_file" >/dev/null
-$SUDO chmod 0440 "$sudoers_file"
-$SUDO visudo -cf "$sudoers_file"
+chmod 600 "$auth_file"
+chown -R "$ADMIN_USER":"$ADMIN_USER" "$admin_home/.ssh"
 `, quotedUser, quotedKey)
 }
