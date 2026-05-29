@@ -44,6 +44,9 @@ func (e *ExitError) Error() string {
 	if stdout := e.Result.StdoutText(); stdout != "" {
 		message += ": " + stdout
 	}
+	//if e.Err != nil {
+	//	message += ": " + e.Err.Error()
+	//}
 	return message
 }
 

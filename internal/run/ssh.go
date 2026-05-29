@@ -35,7 +35,8 @@ func (ssh *SSH) Run(ctx context.Context, label string, script string) (Result, e
 		return Result{}, err
 	}
 
-	command := append(args, "bash", "-s")
+	command := append([]string{"ssh"}, args...)
+	command = append(command, "bash", "-s")
 	return runScript(ctx, command, script, label, ssh.output)
 }
 
