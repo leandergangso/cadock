@@ -99,41 +99,15 @@ func (c Caddy) bootstrapConfig(ctx context.Context) error {
 		return c.loadConfig(ctx, nil)
 	}
 
-	res, err := c.request(ctx, "caddy read config", "GET", configPath, nil)
-	if err != nil {
-		return err
-	}
-
-	var cfg object
-	if err := json.Unmarshal([]byte(res.StdoutRaw), &cfg); err != nil {
-		return err
-	}
-	if len(cfg) == 0 {
-		return c.loadConfig(ctx, nil)
-	}
-
-	apps, _ := cfg["apps"].(object)
-	httpApp, _ := apps["http"].(object)
-	servers, _ := httpApp["servers"].(object)
-	if existing, ok := servers["cadock"].(object); ok {
-		listen, _ := existing["listen"].([]any)
-		for _, address := range listen {
-			if address == ":443" {
-				return nil
-			}
-		}
-		return fmt.Errorf("caddy cadock server exists but does not listen on :443")
-	}
-
-	ok, err := ui.Confirm(ctx, "Caddy already has configuration. Add the Cadock-managed HTTP server?")
+	ok, err := ui.Confirm(ctx, "Caddy already has configuration. Overwrite it with the Cadock-managed configuration?")
 	if err != nil {
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("caddy configuration exists without the cadock server")
+		return fmt.Errorf("caddy configuration already exists")
 	}
 
-	return c.loadConfig(ctx, cfg)
+	return c.loadConfig(ctx, nil)
 }
 
 func (c Caddy) loadConfig(ctx context.Context, cfg object) error {

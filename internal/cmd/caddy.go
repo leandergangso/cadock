@@ -37,17 +37,12 @@ func newCaddyConfigCmd(global *globalFlags) *cobra.Command {
 			}
 
 			sshRunner := run.NewSSH(server.Host, server.User, server.Port, nil)
-			script := `
-if command -v jq >/dev/null 2>&1; then
-	curl -fsS http://127.0.0.1:2019/config/ | jq .
-else
-	curl -fsS http://127.0.0.1:2019/config/
-fi
-`
+			script := `curl -fsS http://127.0.0.1:2019/config/`
 			res, err := sshRunner.Run(cmd.Context(), "caddy config", script)
 			if err != nil {
 				return err
 			}
+
 			fmt.Print(res.StdoutRaw)
 			return nil
 		},
