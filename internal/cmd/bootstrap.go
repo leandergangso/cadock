@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"fmt"
-
 	"github.com/leandergangso/cadock/internal/workflow"
 	"github.com/spf13/cobra"
 )
@@ -20,10 +18,8 @@ func newBootstrapCmd(*globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "bootstrap <ssh-target>",
 		Short: "Bootstrap a VPS and optionally harden it",
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) != 1 {
-				return fmt.Errorf("expected 1 argument, got %d", len(args))
-			}
 			return workflow.RunBootstrap(cmd.Context(), args[0], flags.sshPort, flags.timezone, flags.user, flags.sshKey, flags.harden, flags.yes)
 		},
 	}

@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"fmt"
-
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/ui"
@@ -29,10 +27,8 @@ func newRecipientListCmd(global *globalFlags) *cobra.Command {
 		Use:     "list",
 		Short:   "List recipients",
 		Aliases: []string{"ls"},
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) != 0 {
-				return fmt.Errorf("expected no arguments, got %d", len(args))
-			}
 			file, err := config.Load(global.ConfigPath)
 			if err != nil {
 				return err
@@ -58,10 +54,8 @@ func newRecipientAddCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add <recipient>",
 		Short: "Add a recipient",
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) != 1 {
-				return fmt.Errorf("expected 1 argument, got %d", len(args))
-			}
 			file, err := config.Load(global.ConfigPath)
 			if err != nil {
 				return err
@@ -86,10 +80,8 @@ func newRecipientRemoveCmd(global *globalFlags) *cobra.Command {
 		Use:     "remove <recipient>",
 		Short:   "Remove a recipient",
 		Aliases: []string{"rm"},
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) != 1 {
-				return fmt.Errorf("expected 1 argument, got %d", len(args))
-			}
 			file, err := config.Load(global.ConfigPath)
 			if err != nil {
 				return err
