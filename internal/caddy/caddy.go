@@ -47,9 +47,6 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 	}
 
 	if endpoint != "" {
-		if len(subjects) == 0 {
-			return fmt.Errorf("on-demand tls subjects are required")
-		}
 		body, err := json.Marshal(object{
 			"permission": object{
 				"module":   "http",
@@ -105,10 +102,11 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 	if hasOnDemandPolicy {
 		return nil
 	}
-	body, err := json.Marshal(object{
-		"subjects":  subjects,
-		"on_demand": true,
-	})
+	policy := object{"on_demand": true}
+	if len(subjects) > 0 {
+		policy["subjects"] = subjects
+	}
+	body, err := json.Marshal(policy)
 	if err != nil {
 		return err
 	}

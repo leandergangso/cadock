@@ -67,8 +67,8 @@ type LoadBalancing struct {
 }
 
 type OnDemandTLS struct {
-	Endpoint string   `json:"endpoint" jsonschema:"title=Permission endpoint,description=HTTP endpoint Caddy calls to approve on-demand TLS certificate issuance.,minLength=1"`
-	Subjects []string `json:"subjects" jsonschema:"title=Subjects,description=TLS subjects allowed to use on-demand issuance.,minItems=1"`
+	Endpoint string   `json:"endpoint" jsonschema:"required,title=Permission endpoint,description=HTTP endpoint Caddy calls to approve on-demand TLS certificate issuance.,minLength=1"`
+	Subjects []string `json:"subjects" jsonschema:"title=Subjects,description=Optional TLS subjects allowed to use on-demand issuance."`
 }
 
 type Healthcheck struct {

@@ -8,6 +8,7 @@ MEMORY="${MEMORY:-4096}"
 DISK_SIZE="${DISK_SIZE:-40G}"
 SSH_PORT="${SSH_PORT:-2222}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"
+SSH_USER="${SSH_USER:-$USER}"
 BASE_DIR="${BASE_DIR:-$HOME/.cache/local-vps}"
 IMAGE_URL="${IMAGE_URL:-https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2}"
 
@@ -76,9 +77,16 @@ users:
     shell: /bin/bash
     ssh_authorized_keys:
       - $(cat "$SSH_KEY.pub")
+  - name: $SSH_USER
+    groups: adm,sudo
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - $(cat "$SSH_KEY.pub")
 package_update: true
 packages:
   - openssh-server
+  - sudo
 runcmd:
   - ssh-keygen -A || true
   - systemctl enable --now ssh || systemctl enable --now sshd || true
@@ -195,6 +203,7 @@ start_vm() {
 
 	info "VM ready"
 	echo "ssh -i $SSH_KEY -p $SSH_PORT root@127.0.0.1"
+	echo "ssh -i $SSH_KEY -p $SSH_PORT $SSH_USER@127.0.0.1"
 }
 
 stop_vm() {
