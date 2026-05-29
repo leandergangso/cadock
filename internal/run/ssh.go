@@ -43,6 +43,7 @@ func (ssh SSH) args(target string) ([]string, error) {
 	args := []string{
 		"-o", "BatchMode=yes",
 		"-o", "ConnectTimeout=10",
+		"-o", "StrictHostKeyChecking=accept-new",
 	}
 
 	if ssh.port > 0 {
