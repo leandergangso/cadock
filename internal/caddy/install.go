@@ -9,8 +9,9 @@ import (
 )
 
 func (c Caddy) EnsureInstalled(ctx context.Context) error {
-	if _, err := c.request(ctx, "caddy read config", "GET", configPath, nil); err == nil {
-		return c.bootstrapConfig(ctx)
+	preexisting, err := c.hasCaddyBinary(ctx)
+	if err != nil {
+		return err
 	}
 
 	script := `
@@ -82,41 +83,92 @@ if ! systemctl is-active --quiet caddy-api; then
 fi
 `
 
-	_, err := c.runner.Run(ctx, "caddy ensure installed", script)
+	_, err = c.runner.Run(ctx, "caddy ensure installed", script)
 	if err != nil {
 		return err
 	}
 
-	return c.bootstrapConfig(ctx)
+	if preexisting {
+		return c.ensureExistingCadockServer(ctx)
+	}
+	return c.loadInitialConfig(ctx)
 }
 
-func (c Caddy) bootstrapConfig(ctx context.Context) error {
-	status, err := c.status(ctx, configPath)
+func (c Caddy) hasCaddyBinary(ctx context.Context) (bool, error) {
+	res, err := c.runner.Run(ctx, "check caddy binary", "command -v caddy >/dev/null 2>&1 && echo yes || echo no")
+	if err != nil {
+		return false, err
+	}
+	return res.StdoutText() == "yes", nil
+}
+
+func (c Caddy) ensureExistingCadockServer(ctx context.Context) error {
+	status, err := c.status(ctx, cadockServerPath)
+	if err != nil {
+		return err
+	}
+	if status == "200" {
+		return nil
+	}
+
+	ok, err := ui.Confirm(ctx, "Caddy is already running. Load the Cadock-managed configuration and preserve the existing config?")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("caddy configuration does not include cadock server")
+	}
+
+	status, err = c.status(ctx, configPath)
 	if err != nil {
 		return err
 	}
 	if status != "200" {
-		return c.loadConfig(ctx, nil)
+		return c.loadInitialConfig(ctx)
 	}
 
-	if _, err := c.runner.Run(ctx, "caddy check service", "systemctl is-active --quiet caddy"); err == nil {
-		ok, err := ui.Confirm(ctx, "Caddy is already running. Overwrite it with the Cadock-managed configuration?")
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return fmt.Errorf("caddy configuration already exists")
-		}
+	config, err := c.readConfig(ctx)
+	if err != nil {
+		return err
 	}
+	ensureCadockServer(config)
+	return c.loadConfig(ctx, config)
+}
 
-	return c.loadConfig(ctx, nil)
+func (c Caddy) loadInitialConfig(ctx context.Context) error {
+	config := object{}
+	ensureCadockServer(config)
+	return c.loadConfig(ctx, config)
+}
+
+func (c Caddy) readConfig(ctx context.Context) (object, error) {
+	res, err := c.request(ctx, "caddy read config", "GET", configPath, nil)
+	if err != nil {
+		return nil, err
+	}
+	var cfg object
+	if err := json.Unmarshal([]byte(res.StdoutRaw), &cfg); err != nil {
+		return nil, err
+	}
+	if cfg == nil {
+		cfg = object{}
+	}
+	return cfg, nil
 }
 
 func (c Caddy) loadConfig(ctx context.Context, cfg object) error {
 	if cfg == nil {
 		cfg = object{}
 	}
+	body, err := json.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	_, err = c.request(ctx, "caddy load config", "POST", loadPath, body)
+	return err
+}
 
+func ensureCadockServer(cfg object) {
 	apps, _ := cfg["apps"].(object)
 	httpApp, _ := apps["http"].(object)
 	servers, _ := httpApp["servers"].(object)
@@ -137,11 +189,4 @@ func (c Caddy) loadConfig(ctx context.Context, cfg object) error {
 		"listen": []any{":443"},
 		"routes": []any{},
 	}
-
-	body, err := json.Marshal(cfg)
-	if err != nil {
-		return err
-	}
-	_, err = c.request(ctx, "caddy load config", "POST", loadPath, body)
-	return err
 }

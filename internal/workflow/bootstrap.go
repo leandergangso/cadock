@@ -14,7 +14,7 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
-func RunBootstrap(ctx context.Context, sshTarget string, sshPort int, timezone string, user string, harden bool, yes bool) error {
+func RunBootstrap(ctx context.Context, sshTarget string, sshPort int, timezone string, user string, harden bool) error {
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
@@ -32,7 +32,6 @@ func RunBootstrap(ctx context.Context, sshTarget string, sshPort int, timezone s
 		timezone:  timezone,
 		user:      user,
 		harden:    harden,
-		yes:       yes,
 	}
 	err := h.run(ctx)
 	if err != nil {
@@ -48,7 +47,6 @@ type bootstrap struct {
 	timezone  string
 	user      string
 	harden    bool
-	yes       bool
 }
 
 func (b *bootstrap) run(ctx context.Context) error {
@@ -81,18 +79,16 @@ func (b *bootstrap) run(ctx context.Context) error {
 			ui.Warn("Root SSH login will stay enabled because no admin user was specified.")
 		}
 	}
-	if !b.yes {
-		confirmText := "Proceed with bootstrap?"
-		if b.harden {
-			confirmText = "Proceed with bootstrap and hardening?"
-		}
-		confirmed, err := ui.Confirm(ctx, confirmText)
-		if err != nil {
-			return err
-		}
-		if !confirmed {
-			return fmt.Errorf("aborted")
-		}
+	confirmText := "Proceed with bootstrap?"
+	if b.harden {
+		confirmText = "Proceed with bootstrap and hardening?"
+	}
+	confirmed, err := ui.Confirm(ctx, confirmText)
+	if err != nil {
+		return err
+	}
+	if !confirmed {
+		return fmt.Errorf("aborted")
 	}
 
 	b.reporter.Step("Update packages")
@@ -135,36 +131,12 @@ apt-get install -y `+strings.Join(securityPackages, " ")+`
 		if err != nil {
 			return err
 		}
-		adminKeyPath := ""
-		candidates := []string{
-			filepath.Join(home, ".ssh", "id_ed25519.pub"),
-			filepath.Join(home, ".ssh", "id_ecdsa.pub"),
-			filepath.Join(home, ".ssh", "id_rsa.pub"),
-			filepath.Join(home, ".ssh", "id_ed25519_sk.pub"),
-			filepath.Join(home, ".ssh", "id_ecdsa_sk.pub"),
-		}
-		for _, candidate := range candidates {
-			content, err := os.ReadFile(candidate)
-			if err != nil {
-				continue
-			}
-			adminKeyPath = candidate
-			if strings.TrimSpace(string(content)) == "" {
-				return fmt.Errorf("SSH public key %q is empty", candidate)
-			}
-			break
-		}
-		if adminKeyPath == "" {
-			return fmt.Errorf("no SSH public key found in %s/.ssh; generate one with `ssh-keygen -t ed25519` if needed", home)
-		}
-
-		adminKey, err := os.ReadFile(adminKeyPath)
+		adminKeyPath, adminKeyText, err := b.selectAdminPublicKey(ctx, home)
 		if err != nil {
 			return err
 		}
-		adminKeyText := strings.TrimSpace(string(adminKey))
-		if adminKeyText == "" {
-			return fmt.Errorf("SSH public key %q is empty", adminKeyPath)
+		if adminKeyPath == "" {
+			return fmt.Errorf("no SSH public key found in %s/.ssh; generate one with `ssh-keygen -t ed25519` if needed", home)
 		}
 
 		if _, err := sshRunner.Run(ctx, "bootstrap admin user", fmt.Sprintf(`
@@ -289,4 +261,46 @@ systemctl restart "$ssh_service"
 		}
 	}
 	return nil
+}
+
+func (b *bootstrap) selectAdminPublicKey(ctx context.Context, home string) (string, string, error) {
+	keyPaths, err := filepath.Glob(filepath.Join(home, ".ssh", "*.pub"))
+	if err != nil {
+		return "", "", err
+	}
+
+	type keyCandidate struct {
+		path string
+		text string
+	}
+
+	candidates := make([]keyCandidate, 0, len(keyPaths))
+	for _, path := range keyPaths {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		text := strings.TrimSpace(string(content))
+		if text == "" {
+			return "", "", fmt.Errorf("SSH public key %q is empty", path)
+		}
+		candidates = append(candidates, keyCandidate{path: path, text: text})
+	}
+
+	switch len(candidates) {
+	case 0:
+		return "", "", nil
+	case 1:
+		return candidates[0].path, candidates[0].text, nil
+	}
+
+	options := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		options = append(options, filepath.Base(candidate.path))
+	}
+	idx, err := ui.Select(ctx, "Select the SSH public key to install", options)
+	if err != nil {
+		return "", "", err
+	}
+	return candidates[idx].path, candidates[idx].text, nil
 }

@@ -157,7 +157,6 @@ fi
 		sshTarget,
 	)
 
-	ui.Line("")
 	localRunner := run.NewLocal(nil)
 	tunnelScript := run.ShellJoin(append([]string{"ssh"}, sshArgs...))
 	_, err = localRunner.Run(ctx, "SSH tunnel", tunnelScript)

@@ -15,7 +15,6 @@ const (
 	configPath                = adminURL + "/config/"
 	loadPath                  = adminURL + "/load"
 	tlsAutomationPath         = adminURL + "/config/apps/tls/automation"
-	tlsAutomationPoliciesPath = adminURL + "/config/apps/tls/automation/policies"
 	tlsOnDemandPath           = adminURL + "/config/apps/tls/automation/on_demand"
 	tlsOnDemandPermissionPath = adminURL + "/config/apps/tls/automation/on_demand/permission"
 	cadockServerPath          = adminURL + "/config/apps/http/servers/cadock"
