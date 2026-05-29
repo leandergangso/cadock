@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -13,15 +14,7 @@ import (
 	"time"
 
 	"github.com/goccy/go-yaml"
-)
-
-const (
-	DefaultCadockDir      = ".cadock"
-	DefaultDeployPath     = "deploy.yaml"
-	DefaultSchemaPath     = ".cadock/schema.json"
-	DefaultGitignorePath  = ".cadock/.gitignore"
-	DefaultSecretsFile    = ".cadock/secrets.env.age"
-	DefaultRecipientsFile = ".cadock/recipients.txt"
+	"github.com/invopop/jsonschema"
 )
 
 func Load(path string) (File, error) {
@@ -39,12 +32,90 @@ func Load(path string) (File, error) {
 	return file, file.Validate()
 }
 
+func ProjectIdentityPath(baseDir string) string {
+	baseDir = strings.TrimSpace(baseDir)
+	if baseDir == "" {
+		return DefaultProjectIdentityFile
+	}
+	return filepath.Join(baseDir, DefaultProjectIdentityFile)
+}
+
+func EnsureProjectIdentityAt(path string) (string, bool, error) {
+	if path == "" {
+		return "", false, errors.New("project identity path is required")
+	}
+
+	content, err := os.ReadFile(path)
+	if err == nil {
+		identity := strings.TrimSpace(string(content))
+		if identity == "" {
+			return "", false, fmt.Errorf("project identity file %s is empty", path)
+		}
+		return identity, false, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return "", false, err
+	}
+
+	buf := make([]byte, 6)
+	if _, err := rand.Read(buf); err != nil {
+		return "", false, err
+	}
+	identity := hex.EncodeToString(buf)
+
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", false, err
+	}
+	if err := os.WriteFile(path, []byte(identity+"\n"), 0o444); err != nil {
+		return "", false, err
+	}
+
+	return identity, true, nil
+}
+
+func ProjectIdentity(file File) (string, error) {
+	path := ProjectIdentityPath(file.BaseDir)
+	content, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("project identity file %s not found; run `cadock init`", path)
+		}
+		return "", err
+	}
+	identity := strings.TrimSpace(string(content))
+	if identity == "" {
+		return "", fmt.Errorf("project identity file %s is empty", path)
+	}
+	return identity, nil
+}
+
+func JSONSchema() ([]byte, error) {
+	reflector := jsonschema.Reflector{
+		Anonymous:                  true,
+		RequiredFromJSONSchemaTags: true,
+	}
+	schema := reflector.Reflect(&File{})
+	return json.MarshalIndent(schema, "", "  ")
+}
+
+func WriteJSONSchema(path string) error {
+	content, err := JSONSchema()
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	if dir != "." {
+		err = os.MkdirAll(dir, 0o755)
+		if err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(path, append(content, '\n'), 0o644)
+}
+
 func (f File) Validate() error {
 	var errs []error
 
-	if f.Name == "" {
-		errs = append(errs, fmt.Errorf("name is required"))
-	}
 	if f.Registry.Server == "" {
 		errs = append(errs, fmt.Errorf("registry.server is required"))
 	}
@@ -70,6 +141,9 @@ func (f File) Validate() error {
 	}
 
 	for serviceName, service := range f.Services {
+		if err := validateResourceName("services", serviceName); err != nil {
+			errs = append(errs, err)
+		}
 		if service.Image == "" {
 			errs = append(errs, fmt.Errorf("services.%s.image is required", serviceName))
 		}
@@ -123,6 +197,9 @@ func (f File) Validate() error {
 	}
 
 	for accessoryName, accessory := range f.Accessories {
+		if err := validateResourceName("accessories", accessoryName); err != nil {
+			errs = append(errs, err)
+		}
 		if accessory.Image == "" {
 			errs = append(errs, fmt.Errorf("accessories.%s.image is required", accessoryName))
 		}
@@ -158,6 +235,28 @@ func (f File) Validate() error {
 	}
 
 	return errors.Join(errs...)
+}
+
+func validateResourceName(kind string, name string) error {
+	if name == "" {
+		return fmt.Errorf("%s name is required", kind)
+	}
+	first := name[0]
+	if !isAlphaNum(first) {
+		return fmt.Errorf("%s %q must start with a letter or digit", kind, name)
+	}
+	for i := 1; i < len(name); i++ {
+		ch := name[i]
+		if isAlphaNum(ch) || ch == '.' || ch == '-' || ch == '_' {
+			continue
+		}
+		return fmt.Errorf("%s %q must contain only letters, digits, '.', '-', or '_'", kind, name)
+	}
+	return nil
+}
+
+func isAlphaNum(ch byte) bool {
+	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
 }
 
 func HashData(v any) (string, error) {

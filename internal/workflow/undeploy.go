@@ -15,11 +15,17 @@ func RunUndeploy(ctx context.Context, file config.File) error {
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
-	u := &undeploy{
-		reporter: reporter,
-		file:     file,
+	projectID, err := caddy.ProjectID(file)
+	if err != nil {
+		return reporter.Failed(err)
 	}
-	err := u.run(ctx)
+
+	u := &undeploy{
+		reporter:   reporter,
+		file:       file,
+		projectID:  projectID,
+	}
+	err = u.run(ctx)
 	if err != nil {
 		return reporter.Failed(err)
 	}
@@ -27,20 +33,19 @@ func RunUndeploy(ctx context.Context, file config.File) error {
 }
 
 type undeploy struct {
-	reporter *ui.Reporter
-	file     config.File
+	reporter   *ui.Reporter
+	file       config.File
+	projectID  string
 }
 
 func (u *undeploy) run(ctx context.Context) error {
-	projectKey := caddy.ProjectKey(u.file)
-
-	u.reporter.Step("Prepare undeploy %q", projectKey)
-	ui.Line("  project: %s", projectKey)
+	u.reporter.Step("Prepare undeploy %q", u.projectID)
+	ui.Line("  project: %s", u.projectID)
 	ui.Line("")
 	ui.Warn("This will remove Cadock-managed containers and Caddy routes for the project.")
 	ui.Warn("Project volumes will be left behind.")
 
-	confirmed, err := ui.Confirm(ctx, fmt.Sprintf("Remove project %q from all servers?", projectKey))
+	confirmed, err := ui.Confirm(ctx, fmt.Sprintf("Remove project %q from all servers?", u.projectID))
 	if err != nil {
 		return err
 	}
@@ -53,9 +58,9 @@ func (u *undeploy) run(ctx context.Context) error {
 		sshDocker := docker.New(sshRunner)
 		sshCaddy := caddy.New(sshRunner)
 
-		u.reporter.Step("Remove project %q from %q", projectKey, serverName)
+		u.reporter.Step("Remove project %q from %q", u.projectID, serverName)
 
-		routeIDs, err := sshCaddy.ProjectRouteIDs(ctx, u.file)
+		routeIDs, err := sshCaddy.ProjectRouteIDs(ctx, u.projectID)
 		if err != nil {
 			return fmt.Errorf("server %q list project routes: %w", serverName, err)
 		}
@@ -67,7 +72,7 @@ func (u *undeploy) run(ctx context.Context) error {
 
 		containers, err := sshDocker.ContainersByLabels(ctx, map[string]string{
 			"cadock-managed": "true",
-			"cadock-project": projectKey,
+			"cadock-project": u.projectID,
 		})
 		if err != nil {
 			return fmt.Errorf("server %q list project containers: %w", serverName, err)
@@ -78,7 +83,7 @@ func (u *undeploy) run(ctx context.Context) error {
 			}
 		}
 
-		if err := sshDocker.RemoveNetwork(ctx, "cadock-"+projectKey); err != nil {
+		if err := sshDocker.RemoveNetwork(ctx, "cadock-"+u.projectID); err != nil {
 			return fmt.Errorf("server %q remove project network: %w", serverName, err)
 		}
 	}

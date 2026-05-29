@@ -37,15 +37,12 @@ func Set(secretFile string, recipientsFile string, key string, value string) err
 	if !isEnvKey(key) {
 		return fmt.Errorf("invalid secret key %q", key)
 	}
-
 	values, err := ReadSecrets(secretFile)
 	if err != nil {
 		return err
 	}
-
 	values[key] = value
-
-	return saveSecretContent(secretFile, recipientsFile, renderDotenv(values))
+	return writeSecretContent(secretFile, recipientsFile, formatDotenv(values))
 }
 
 func Remove(secretFile string, recipientsFile string, key string) error {
@@ -60,22 +57,19 @@ func Remove(secretFile string, recipientsFile string, key string) error {
 	}
 	delete(values, key)
 
-	return saveSecretContent(secretFile, recipientsFile, renderDotenv(values))
+	return writeSecretContent(secretFile, recipientsFile, formatDotenv(values))
 }
 
 func Edit(secretFile string, recipientsFile string) error {
-	content, err := loadSecretContent(secretFile)
+	content, err := readSecretContent(secretFile)
 	if err != nil {
 		return err
 	}
-
 	tempFile, err := os.CreateTemp("", "cadock-secrets-*.env")
 	if err != nil {
 		return err
 	}
-
 	tempPath := tempFile.Name()
-
 	defer os.Remove(tempPath)
 
 	err = tempFile.Chmod(0o600)
@@ -83,18 +77,15 @@ func Edit(secretFile string, recipientsFile string) error {
 		tempFile.Close()
 		return err
 	}
-
 	_, err = tempFile.Write(content)
 	if err != nil {
 		tempFile.Close()
 		return err
 	}
-
 	err = tempFile.Close()
 	if err != nil {
 		return err
 	}
-
 	editor := os.Getenv("VISUAL")
 	if editor == "" {
 		editor = os.Getenv("EDITOR")
@@ -102,58 +93,49 @@ func Edit(secretFile string, recipientsFile string) error {
 	if editor == "" {
 		editor = "vi"
 	}
-
 	command := exec.Command("sh", "-c", editor+` "$1"`, "sh", tempPath)
 	command.Stdin = os.Stdin
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
-
 	err = command.Run()
 	if err != nil {
 		return err
 	}
-
 	editedContent, err := os.ReadFile(tempPath)
 	if err != nil {
 		return err
 	}
-
 	_, err = godotenv.Parse(bytes.NewReader(editedContent))
 	if err != nil {
 		return fmt.Errorf("parse edited secrets: %w", err)
 	}
-
-	return saveSecretContent(secretFile, recipientsFile, editedContent)
+	return writeSecretContent(secretFile, recipientsFile, editedContent)
 }
 
 func Rekey(secretFile string, recipientsFile string) error {
-	content, err := loadSecretContent(secretFile)
+	content, err := readSecretContent(secretFile)
 	if err != nil {
 		return err
 	}
-
-	return saveSecretContent(secretFile, recipientsFile, content)
+	return writeSecretContent(secretFile, recipientsFile, content)
 }
 
 func ReadSecrets(secretFile string) (map[string]string, error) {
-	content, err := loadSecretContent(secretFile)
+	content, err := readSecretContent(secretFile)
 	if err != nil {
 		return nil, err
 	}
-
 	if len(strings.TrimSpace(string(content))) == 0 {
 		return map[string]string{}, nil
 	}
-
 	values, err := godotenv.Parse(bytes.NewReader(content))
 	if err != nil {
 		return nil, err
 	}
-
 	return values, nil
 }
 
-func loadSecretContent(secretFile string) ([]byte, error) {
+func readSecretContent(secretFile string) ([]byte, error) {
 	_, err := os.Stat(secretFile)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -161,46 +143,40 @@ func loadSecretContent(secretFile string) ([]byte, error) {
 		}
 		return nil, err
 	}
-
 	identity, err := EnsureIdentity()
 	if err != nil {
 		return nil, err
 	}
-
-	return DecryptFile(secretFile, identity.Path)
+	return decryptFile(secretFile, identity.Path)
 }
 
-func saveSecretContent(secretFile string, recipientsFile string, content []byte) error {
-	_, err := EnsureRecipientsFile(recipientsFile, false)
-	if err != nil {
+func writeSecretContent(secretFile string, recipientsFile string, content []byte) error {
+	if _, err := os.Stat(recipientsFile); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("recipients file %s not found; run `cadock init` or `cadock recipient add`", recipientsFile)
+		}
 		return err
 	}
-
 	recipients, err := ReadRecipients(recipientsFile)
 	if err != nil {
 		return err
 	}
-
-	return EncryptFile(secretFile, content, recipients)
+	return encryptFile(secretFile, content, recipients)
 }
 
-func renderDotenv(values map[string]string) []byte {
+func formatDotenv(values map[string]string) []byte {
 	var builder strings.Builder
-
 	keys := make([]string, 0, len(values))
 	for key := range values {
 		keys = append(keys, key)
 	}
-
 	sort.Strings(keys)
-
 	for _, key := range keys {
 		builder.WriteString(key)
 		builder.WriteString("=")
 		builder.WriteString(quoteDotenvValue(values[key]))
 		builder.WriteString("\n")
 	}
-
 	return []byte(builder.String())
 }
 
@@ -208,12 +184,10 @@ func quoteDotenvValue(value string) string {
 	if value == "" {
 		return `""`
 	}
-
 	needsQuote := strings.ContainsAny(value, " \t\r\n#\"'=$`\\")
 	if !needsQuote {
 		return value
 	}
-
 	return strconv.Quote(value)
 }
 
@@ -221,7 +195,6 @@ func isEnvKey(key string) bool {
 	if key == "" {
 		return false
 	}
-
 	for index, char := range key {
 		valid := char == '_' ||
 			char >= 'A' && char <= 'Z' ||
@@ -232,6 +205,5 @@ func isEnvKey(key string) bool {
 			return false
 		}
 	}
-
 	return true
 }

@@ -18,7 +18,7 @@ func newInitCmd(*globalFlags) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Create deploy.yaml and .cadock files",
+		Short: "Initialize Cadock files for a repo",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runInit(flags.Force)
@@ -36,17 +36,20 @@ func runInit(force bool) error {
 		return err
 	}
 
+	projectIdentityPath := config.ProjectIdentityPath("")
+	_, created, err := config.EnsureProjectIdentityAt(projectIdentityPath)
+	if err != nil {
+		return err
+	}
+	if created {
+		ui.Success("Created identity file: %s", projectIdentityPath)
+	}
+
 	deployPath := config.DefaultDeployPath
 	_, err = os.Stat(deployPath)
 	if err == nil && !force {
 		return errors.New("files already exists; use --force to overwrite")
 	}
-
-	wd, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-	wd = filepath.Base(wd)
 
 	username, err := os.UserHomeDir()
 	if err != nil {
@@ -54,7 +57,7 @@ func runInit(force bool) error {
 	}
 	username = filepath.Base(username)
 
-	content := initDeployYAML(wd, username)
+	content := initDeployYAML(username)
 	err = os.WriteFile(deployPath, []byte(content), 0o644)
 	if err != nil {
 		return err
@@ -124,10 +127,8 @@ func runInit(force bool) error {
 	return nil
 }
 
-func initDeployYAML(name string, username string) string {
+func initDeployYAML(username string) string {
 	return `# yaml-language-server: $schema=` + config.DefaultSchemaPath + `
-
-name: ` + name + `
 
 registry:
   server: ghcr.io

@@ -5,34 +5,31 @@ import (
 	"os"
 )
 
+var theme = NewTheme()
+
 func Line(message string, args ...any) {
 	fmt.Fprintf(os.Stdout, message+"\n", args...)
 }
 
 func Success(message string, args ...any) {
-	t := NewTheme()
-	fmt.Fprintf(os.Stdout, t.Success.Render("✓ ")+message+"\n", args...)
+	fmt.Fprintf(os.Stdout, theme.Success.Render("✓ ")+message+"\n", args...)
 }
 
 func Info(message string, args ...any) {
-	t := NewTheme()
-	fmt.Fprintf(os.Stdout, t.Pending.Render("→ ")+message+"\n", args...)
+	fmt.Fprintf(os.Stdout, theme.Pending.Render("→ ")+message+"\n", args...)
 }
 
 func Warn(message string, args ...any) {
-	t := NewTheme()
-	fmt.Fprintf(os.Stderr, t.Warning.Render("! ")+message+"\n", args...)
+	fmt.Fprintf(os.Stderr, theme.Warning.Render("! ")+message+"\n", args...)
 }
 
 func Error(message string, args ...any) {
-	t := NewTheme()
-	fmt.Fprintf(os.Stderr, t.Failure.Render("✗ ")+message+"\n", args...)
+	fmt.Fprintf(os.Stderr, theme.Failure.Render("✗ ")+message+"\n", args...)
 }
 
 func PrintError(err error) {
 	if err == nil {
 		return
 	}
-	t := NewTheme()
-	fmt.Fprintf(os.Stderr, t.Failure.Render("error: ")+"%v\n", err)
+	fmt.Fprintf(os.Stderr, theme.Failure.Render("error: ")+"%v\n", err)
 }

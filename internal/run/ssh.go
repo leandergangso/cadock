@@ -51,17 +51,15 @@ func (ssh SSH) args(target string) ([]string, error) {
 		args = append(args, "-p", strconv.Itoa(ssh.port))
 	}
 
-	if !isCI() {
-		controlPath := filepath.Join(os.TempDir(), "cadock-ssh", "%C")
-		if err := os.MkdirAll(filepath.Dir(controlPath), 0o700); err != nil {
-			return nil, err
-		}
-		args = append(args,
-			"-o", "ControlMaster=auto",
-			"-o", "ControlPersist=60s",
-			"-o", "ControlPath="+controlPath,
-		)
+	controlPath := filepath.Join(os.TempDir(), "cadock-ssh", "%C")
+	if err := os.MkdirAll(filepath.Dir(controlPath), 0o700); err != nil {
+		return nil, err
 	}
+	args = append(args,
+		"-o", "ControlMaster=auto",
+		"-o", "ControlPersist=60s",
+		"-o", "ControlPath="+controlPath,
+	)
 
 	args = append(args, target)
 
@@ -76,15 +74,4 @@ func (ssh SSH) target() (string, error) {
 		return ssh.user + "@" + ssh.host, nil
 	}
 	return ssh.host, nil
-}
-
-func isCI() bool {
-	return os.Getenv("CI") != "" ||
-		os.Getenv("GITHUB_ACTIONS") != "" ||
-		os.Getenv("GITLAB_CI") != "" ||
-		os.Getenv("BUILDKITE") != "" ||
-		os.Getenv("CIRCLECI") != "" ||
-		os.Getenv("JENKINS_URL") != "" ||
-		os.Getenv("TF_BUILD") != "" ||
-		os.Getenv("TEAMCITY_VERSION") != ""
 }

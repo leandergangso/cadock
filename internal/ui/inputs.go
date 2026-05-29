@@ -10,10 +10,8 @@ import (
 )
 
 func Confirm(ctx context.Context, prompt string) (bool, error) {
-	if fi, err := os.Stdin.Stat(); err != nil {
+	if err := requireTerminal("confirmation"); err != nil {
 		return false, err
-	} else if fi.Mode()&os.ModeCharDevice == 0 {
-		return false, fmt.Errorf("confirmation required when stdin is not a terminal")
 	}
 
 	fmt.Fprintf(os.Stdout, "%s [y/N] ", prompt)
@@ -44,10 +42,8 @@ func Select(ctx context.Context, prompt string, options []string) (int, error) {
 	if len(options) == 0 {
 		return -1, fmt.Errorf("no options available")
 	}
-	if fi, err := os.Stdin.Stat(); err != nil {
+	if err := requireTerminal("selection"); err != nil {
 		return -1, err
-	} else if fi.Mode()&os.ModeCharDevice == 0 {
-		return -1, fmt.Errorf("selection required when stdin is not a terminal")
 	}
 
 	for i, option := range options {
@@ -83,4 +79,15 @@ func Select(ctx context.Context, prompt string, options []string) (int, error) {
 			return idx - 1, nil
 		}
 	}
+}
+
+func requireTerminal(action string) error {
+	fi, err := os.Stdin.Stat()
+	if err != nil {
+		return err
+	}
+	if fi.Mode()&os.ModeCharDevice == 0 {
+		return fmt.Errorf("%s required when stdin is not a terminal", action)
+	}
+	return nil
 }

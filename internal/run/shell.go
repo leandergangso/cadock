@@ -30,8 +30,8 @@ func runScript(ctx context.Context, command []string, script string, label strin
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 	cmd.Stdin = strings.NewReader(script)
 
-	stdout := newStreamWriter(output)
-	stderr := newStreamWriter(output)
+	stdout := newLineWriter(output)
+	stderr := newLineWriter(output)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 

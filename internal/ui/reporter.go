@@ -137,9 +137,10 @@ func (s *Step) failed(err error) error {
 		return nil
 	}
 	s.stop()
-	duration := time.Since(s.started)
+	duration := max(time.Since(s.started), 0)
+	durationStr := fmt.Sprintf("%.1fs", duration.Seconds())
 	s.reporter.clearCurrentStep(s)
-	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Failure.Render(iconFailure), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Failure.Render(iconFailure), s.name, s.reporter.Theme.Muted.Render(durationStr))
 	fmt.Fprintf(s.reporter.out, "%s %v\n", s.reporter.Theme.Failure.Render("  error:"), err)
 	return fmt.Errorf("%w: %v", ErrReporter, err)
 }
@@ -152,11 +153,4 @@ func (s *Step) stop() {
 	}
 	s.stopped = true
 	s.mu.Unlock()
-}
-
-func formatDuration(duration time.Duration) string {
-	if duration < 0 {
-		duration = 0
-	}
-	return fmt.Sprintf("%.1fs", duration.Seconds())
 }

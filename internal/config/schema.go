@@ -1,7 +1,6 @@
 package config
 
 type File struct {
-	Name        string               `json:"name" jsonschema:"required,title=Project name,description=Stable project identity used for Docker names and Caddy routes.,minLength=1"`
 	Registry    Registry             `json:"registry" jsonschema:"required,title=Registry,description=Container registry used for build push and remote pulls."`
 	Caddy       Caddy                `json:"caddy" jsonschema:"title=Caddy,description=Global Caddy settings shared by all public services."`
 	Secrets     Secrets              `json:"secrets" jsonschema:"title=Secrets,description=Age encrypted secrets configuration."`

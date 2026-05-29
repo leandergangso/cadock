@@ -5,20 +5,20 @@ import (
 	"sync"
 )
 
-type streamWriter struct {
+type lineWriter struct {
 	mu     sync.Mutex
 	text   strings.Builder
 	line   strings.Builder
 	output OutputFn
 }
 
-func newStreamWriter(output OutputFn) *streamWriter {
-	return &streamWriter{
+func newLineWriter(output OutputFn) *lineWriter {
+	return &lineWriter{
 		output: output,
 	}
 }
 
-func (w *streamWriter) Write(p []byte) (int, error) {
+func (w *lineWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -34,13 +34,13 @@ func (w *streamWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (w *streamWriter) Text() string {
+func (w *lineWriter) Text() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.text.String()
 }
 
-func (w *streamWriter) Flush() {
+func (w *lineWriter) Flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -49,7 +49,7 @@ func (w *streamWriter) Flush() {
 	}
 }
 
-func (w *streamWriter) emitLineLocked() {
+func (w *lineWriter) emitLineLocked() {
 	if w.output != nil {
 		w.output(w.line.String())
 	}

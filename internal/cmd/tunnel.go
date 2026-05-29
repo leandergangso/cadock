@@ -100,7 +100,7 @@ fi
 	routeKey := strings.Join(append(append([]string{}, domains...), remoteTarget), "|")
 	routeHash := sha256.Sum256([]byte(routeKey))
 	routeName := "cadock-tunnel-" + hex.EncodeToString(routeHash[:6])
-	err = sshCaddy.EnsureRoute(ctx, config.File{}, "", routeName, domains, []string{remoteTarget}, config.LoadBalancing{Policy: "round_robin"}, config.Healthcheck{})
+	err = sshCaddy.EnsureRoute(ctx, "", "", routeName, domains, []string{remoteTarget}, config.LoadBalancing{Policy: "round_robin"}, config.Healthcheck{})
 	if err != nil {
 		return err
 	}

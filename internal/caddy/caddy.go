@@ -117,7 +117,7 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 	return err
 }
 
-func (c Caddy) EnsureRoute(ctx context.Context, file config.File, kind string, name string, domains []string, upstreams []string, loadBalancing config.LoadBalancing, healthcheck config.Healthcheck) error {
+func (c Caddy) EnsureRoute(ctx context.Context, projectID string, kind string, name string, domains []string, upstreams []string, loadBalancing config.LoadBalancing, healthcheck config.Healthcheck) error {
 	normalizedDomains := make([]string, 0, len(domains))
 	for _, domain := range domains {
 		domain = strings.ToLower(domain)
@@ -151,7 +151,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, file config.File, kind string, n
 	if _, ok := server["listen"]; !ok {
 		server["listen"] = []any{":443"}
 	}
-	routeID := RouteID(file, kind, name)
+	routeID := RouteID(projectID, kind, name)
 
 	upstreamBodies := make([]map[string]string, 0, len(upstreams))
 	for _, upstream := range upstreams {
@@ -295,7 +295,7 @@ func (c Caddy) DeleteRoute(ctx context.Context, name string) error {
 	return err
 }
 
-func (c Caddy) ProjectRouteIDs(ctx context.Context, file config.File) ([]string, error) {
+func (c Caddy) ProjectRouteIDs(ctx context.Context, projectID string) ([]string, error) {
 	status, err := c.status(ctx, cadockServerPath)
 	if err != nil {
 		return nil, err
@@ -316,7 +316,7 @@ func (c Caddy) ProjectRouteIDs(ctx context.Context, file config.File) ([]string,
 		return nil, nil
 	}
 
-	prefix := RoutePrefix(file)
+	prefix := RoutePrefix(projectID)
 	routes, _ := server["routes"].([]any)
 	ids := make([]string, 0, len(routes))
 	for _, existing := range routes {

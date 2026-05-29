@@ -63,14 +63,14 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 }
 
 func (d Docker) Push(ctx context.Context, server string, image string, tag string, latest bool) error {
-	fullImg := imageRef(server, image, tag)
-	script := "docker push " + run.ShellQuote(fullImg)
+	fullRef := imageRef(server, image, tag)
+	script := "docker push " + run.ShellQuote(fullRef)
 	if latest {
-		latestImg := imageRef(server, image, "latest")
+		latestRef := imageRef(server, image, "latest")
 		script += fmt.Sprintf("\ndocker tag %s %s\ndocker push %s",
-			run.ShellQuote(fullImg),
-			run.ShellQuote(latestImg),
-			run.ShellQuote(latestImg),
+			run.ShellQuote(fullRef),
+			run.ShellQuote(latestRef),
+			run.ShellQuote(latestRef),
 		)
 	}
 	_, err := d.runner.Run(ctx, "docker push", script)
@@ -83,7 +83,7 @@ func (d Docker) Pull(ctx context.Context, registry string, image string, tag str
 	return err
 }
 
-func (d Docker) ImageID(ctx context.Context, registry string, image string, tag string) (string, error) {
+func (d Docker) InspectImageID(ctx context.Context, registry string, image string, tag string) (string, error) {
 	ref := imageRef(registry, image, tag)
 	script := "docker image inspect -f '{{.Id}}' " + run.ShellQuote(ref)
 	result, err := d.runner.Run(ctx, "docker image id", script)
@@ -97,7 +97,7 @@ func (d Docker) ImageID(ctx context.Context, registry string, image string, tag 
 	return id, nil
 }
 
-func (d Docker) ManifestExists(ctx context.Context, registry string, image string, tag string) error {
+func (d Docker) HasManifest(ctx context.Context, registry string, image string, tag string) error {
 	ref := imageRef(registry, image, tag)
 	script := "docker manifest inspect " + run.ShellQuote(ref) + " >/dev/null"
 	_, err := d.runner.Run(ctx, "docker manifest inspect", script)

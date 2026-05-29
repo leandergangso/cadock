@@ -2,8 +2,6 @@ package workflow
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"maps"
 	"slices"
@@ -24,16 +22,22 @@ func RunDeploy(ctx context.Context, file config.File, tag string, allowDirty boo
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
+	projectID, err := caddy.ProjectID(file)
+	if err != nil {
+		return reporter.Failed(err)
+	}
+
 	deploy := &deploy{
 		reporter:         reporter,
 		file:             file,
+		projectID:        projectID,
 		tag:              tag,
 		allowDirty:       allowDirty,
 		pushLatest:       pushLatest,
 		isDirty:          false,
 		containersToKeep: make(map[string]map[string]struct{}),
 	}
-	err := deploy.run(ctx)
+	err = deploy.run(ctx)
 	if err != nil {
 		return reporter.Failed(err)
 	}
@@ -43,13 +47,16 @@ func RunDeploy(ctx context.Context, file config.File, tag string, allowDirty boo
 type deploy struct {
 	reporter   *ui.Reporter
 	file       config.File
+	projectID  string
 	allowDirty bool
 	pushLatest bool
 	tag        string
 
 	isDirty          bool
-	containersToKeep map[string]map[string]struct{}
+	containersToKeep containerKeepSet
 }
+
+type containerKeepSet map[string]map[string]struct{}
 
 func (d *deploy) run(ctx context.Context) error {
 	buildImages := d.tag == ""
@@ -155,7 +162,7 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 	if !buildImages {
 		for name, service := range d.file.Services {
 			d.reporter.Step("Check image tag %q", name)
-			err = localDocker.ManifestExists(ctx, d.file.Registry.Server, service.Image, d.tag)
+			err = localDocker.HasManifest(ctx, d.file.Registry.Server, service.Image, d.tag)
 			if err != nil {
 				return err
 			}
@@ -277,42 +284,7 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 }
 
 func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDocker docker.Docker) error {
-	projectKey := strings.ToLower(strings.TrimSpace(d.file.Name))
-	if projectKey == "" {
-		projectKey = "default"
-	}
-	var builder strings.Builder
-	lastDash := false
-	for _, r := range projectKey {
-		switch {
-		case r >= 'a' && r <= 'z':
-			builder.WriteRune(r)
-			lastDash = false
-		case r >= '0' && r <= '9':
-			builder.WriteRune(r)
-			lastDash = false
-		case r == '-' || r == '_' || r == '.':
-			builder.WriteRune(r)
-			lastDash = false
-		default:
-			if !lastDash {
-				builder.WriteByte('-')
-				lastDash = true
-			}
-		}
-	}
-	projectKey = strings.Trim(builder.String(), "-.")
-	if projectKey == "" {
-		projectKey = "default"
-	}
-	baseDir := strings.TrimSpace(d.file.BaseDir)
-	if baseDir == "" {
-		baseDir = "."
-	} else {
-		baseDir = strings.TrimSpace(baseDir)
-	}
-	sum := sha256.Sum256([]byte(d.file.Name + "\x00" + baseDir))
-	projectKey += "-" + hex.EncodeToString(sum[:])[:8]
+	projectID := d.projectID
 	for name, accessory := range d.file.Accessories {
 		if !slices.Contains(accessory.Servers, serverName) {
 			continue
@@ -338,7 +310,7 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 
 		labels := map[string]string{
 			"cadock-managed": "true",
-			"cadock-project": projectKey,
+			"cadock-project": projectID,
 			"cadock-kind":    "accessory",
 			"cadock-name":    name,
 		}
@@ -354,7 +326,7 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 		if err != nil {
 			return err
 		}
-		imageID, err := sshDocker.ImageID(ctx, "", imageRef, "")
+		imageID, err := sshDocker.InspectImageID(ctx, "", imageRef, "")
 		if err != nil {
 			return err
 		}
@@ -374,7 +346,7 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 			return err
 		}
 
-		desiredName := "cadock-" + projectKey + "-accessory-" + name
+		desiredName := "cadock-" + projectID + "-accessory-" + name
 		d.keepContainer(serverName, desiredName)
 
 		kept, err := d.keepRunningContainer(ctx, sshDocker, desiredName, currentContainers)
@@ -425,8 +397,8 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 		labels["cadock-fingerprint"] = fingerprint
 		labels["cadock-image"] = imageID
 
-		networkName := "cadock-" + projectKey
-		volumeOwner := projectKey + "-" + name + "-" + serverName
+		networkName := "cadock-" + projectID
+		volumeOwner := projectID + "-" + name + "-" + serverName
 		err = sshDocker.EnsureNetwork(ctx, networkName)
 		if err != nil {
 			return err
@@ -472,42 +444,7 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 }
 
 func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
-	projectKey := strings.ToLower(strings.TrimSpace(d.file.Name))
-	if projectKey == "" {
-		projectKey = "default"
-	}
-	var builder strings.Builder
-	lastDash := false
-	for _, r := range projectKey {
-		switch {
-		case r >= 'a' && r <= 'z':
-			builder.WriteRune(r)
-			lastDash = false
-		case r >= '0' && r <= '9':
-			builder.WriteRune(r)
-			lastDash = false
-		case r == '-' || r == '_' || r == '.':
-			builder.WriteRune(r)
-			lastDash = false
-		default:
-			if !lastDash {
-				builder.WriteByte('-')
-				lastDash = true
-			}
-		}
-	}
-	projectKey = strings.Trim(builder.String(), "-.")
-	if projectKey == "" {
-		projectKey = "default"
-	}
-	baseDir := strings.TrimSpace(d.file.BaseDir)
-	if baseDir == "" {
-		baseDir = "."
-	} else {
-		baseDir = strings.TrimSpace(baseDir)
-	}
-	sum := sha256.Sum256([]byte(d.file.Name + "\x00" + baseDir))
-	projectKey += "-" + hex.EncodeToString(sum[:])[:8]
+	projectID := d.projectID
 	for name, service := range d.file.Services {
 		if !slices.Contains(service.Servers, serverName) {
 			continue
@@ -553,7 +490,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 		if err != nil {
 			return err
 		}
-		imageID, err := sshDocker.ImageID(ctx, d.file.Registry.Server, service.Image, d.tag)
+		imageID, err := sshDocker.InspectImageID(ctx, d.file.Registry.Server, service.Image, d.tag)
 		if err != nil {
 			return err
 		}
@@ -568,7 +505,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 
 		labels := map[string]string{
 			"cadock-managed": "true",
-			"cadock-project": projectKey,
+			"cadock-project": projectID,
 			"cadock-kind":    "service",
 			"cadock-name":    name,
 		}
@@ -578,7 +515,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 			return err
 		}
 
-		networkName := "cadock-" + projectKey
+		networkName := "cadock-" + projectID
 		err = sshDocker.EnsureNetwork(ctx, networkName)
 		if err != nil {
 			return err
@@ -598,7 +535,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 				return err
 			}
 
-			desiredName := "cadock-" + projectKey + "-service-" + name + "-" + strings.Join([]string{
+			desiredName := "cadock-" + projectID + "-service-" + name + "-" + strings.Join([]string{
 				strconv.Itoa(replica),
 				fingerprint,
 				imageID,
@@ -611,7 +548,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 				return err
 			}
 			if !kept {
-				volumeOwner := projectKey + "-" + name + "-" + serverName + "-" + strconv.Itoa(replica)
+				volumeOwner := projectID + "-" + name + "-" + serverName + "-" + strconv.Itoa(replica)
 				containerLabels := maps.Clone(currentLabels)
 				err = sshDocker.Create(ctx, docker.ContainerSpec{
 					Name:        desiredName,
@@ -651,7 +588,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 
 		if service.Caddy != nil {
 			d.reporter.Step("Switch traffic for %q on %q", name, serverName)
-			err = sshCaddy.EnsureRoute(ctx, d.file, "service", name, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck)
+			err = sshCaddy.EnsureRoute(ctx, projectID, "service", name, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck)
 			if err != nil {
 				d.removeCreated(ctx, step, sshDocker, created)
 				return err
@@ -717,45 +654,10 @@ func (d *deploy) waitService(ctx context.Context, sshDocker docker.Docker, servi
 
 func (d *deploy) prune(ctx context.Context, serverName string, sshDocker docker.Docker) error {
 	step := d.reporter.Step("Prune tracked containers on %q", serverName)
-	projectKey := strings.ToLower(strings.TrimSpace(d.file.Name))
-	if projectKey == "" {
-		projectKey = "default"
-	}
-	var builder strings.Builder
-	lastDash := false
-	for _, r := range projectKey {
-		switch {
-		case r >= 'a' && r <= 'z':
-			builder.WriteRune(r)
-			lastDash = false
-		case r >= '0' && r <= '9':
-			builder.WriteRune(r)
-			lastDash = false
-		case r == '-' || r == '_' || r == '.':
-			builder.WriteRune(r)
-			lastDash = false
-		default:
-			if !lastDash {
-				builder.WriteByte('-')
-				lastDash = true
-			}
-		}
-	}
-	projectKey = strings.Trim(builder.String(), "-.")
-	if projectKey == "" {
-		projectKey = "default"
-	}
-	baseDir := strings.TrimSpace(d.file.BaseDir)
-	if baseDir == "" {
-		baseDir = "."
-	} else {
-		baseDir = strings.TrimSpace(baseDir)
-	}
-	sum := sha256.Sum256([]byte(d.file.Name + "\x00" + baseDir))
-	projectKey += "-" + hex.EncodeToString(sum[:])[:8]
+	projectID := d.projectID
 	containers, err := sshDocker.ContainersByLabels(ctx, map[string]string{
 		"cadock-managed": "true",
-		"cadock-project": projectKey,
+		"cadock-project": projectID,
 	})
 	if err != nil {
 		return err
@@ -778,10 +680,10 @@ func (d *deploy) pruneRoutes(ctx context.Context, serverName string, sshCaddy ca
 		if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
 			continue
 		}
-		desired[caddy.RouteID(d.file, "service", name)] = struct{}{}
+		desired[caddy.RouteID(d.projectID, "service", name)] = struct{}{}
 	}
 
-	routeIDs, err := sshCaddy.ProjectRouteIDs(ctx, d.file)
+	routeIDs, err := sshCaddy.ProjectRouteIDs(ctx, d.projectID)
 	if err != nil {
 		return err
 	}

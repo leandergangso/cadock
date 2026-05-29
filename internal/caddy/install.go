@@ -14,6 +14,30 @@ func (c Caddy) EnsureInstalled(ctx context.Context) error {
 		return err
 	}
 
+	if preexisting {
+		running, err := c.hasRunningAPI(ctx)
+		if err != nil {
+			return err
+		}
+		if running {
+			status, err := c.status(ctx, cadockServerPath)
+			if err != nil {
+				return err
+			}
+			if status == "200" {
+				return nil
+			}
+
+			ok, err := ui.Confirm(ctx, "Caddy is already running. Load the Cadock-managed configuration and preserve the existing config?")
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("caddy configuration does not include cadock server")
+			}
+		}
+	}
+
 	script := `
 if [ "$(id -u)" -ne 0 ]; then
 	echo "root is required to install caddy" >&2
@@ -102,6 +126,14 @@ func (c Caddy) hasCaddyBinary(ctx context.Context) (bool, error) {
 	return res.StdoutText() == "yes", nil
 }
 
+func (c Caddy) hasRunningAPI(ctx context.Context) (bool, error) {
+	status, err := c.status(ctx, configPath)
+	if err != nil {
+		return false, nil
+	}
+	return status != "", nil
+}
+
 func (c Caddy) ensureExistingCadockServer(ctx context.Context) error {
 	status, err := c.status(ctx, cadockServerPath)
 	if err != nil {
@@ -127,18 +159,18 @@ func (c Caddy) ensureExistingCadockServer(ctx context.Context) error {
 		return c.loadInitialConfig(ctx)
 	}
 
-	config, err := c.readConfig(ctx)
+	cfg, err := c.readConfig(ctx)
 	if err != nil {
 		return err
 	}
-	ensureCadockServer(config)
-	return c.loadConfig(ctx, config)
+	ensureCadockServer(cfg)
+	return c.loadConfig(ctx, cfg)
 }
 
 func (c Caddy) loadInitialConfig(ctx context.Context) error {
-	config := object{}
-	ensureCadockServer(config)
-	return c.loadConfig(ctx, config)
+	cfg := object{}
+	ensureCadockServer(cfg)
+	return c.loadConfig(ctx, cfg)
 }
 
 func (c Caddy) readConfig(ctx context.Context) (object, error) {

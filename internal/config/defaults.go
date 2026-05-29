@@ -1,8 +1,17 @@
 package config
 
+const (
+	DefaultDeployPath          = "deploy.yaml"
+	DefaultCadockDir           = ".cadock"
+	DefaultGitignorePath       = ".cadock/.gitignore"
+	DefaultSchemaPath          = ".cadock/schema.json"
+	DefaultSecretsFile         = ".cadock/secrets.env.age"
+	DefaultRecipientsFile      = ".cadock/recipients.txt"
+	DefaultProjectIdentityFile = ".cadock/id"
+)
+
 func defaultFile() File {
 	return File{
-		Name:        "",
 		Registry:    Registry{},
 		Caddy:       Caddy{},
 		Secrets:     defaultSecrets(),

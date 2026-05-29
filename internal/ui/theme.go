@@ -10,6 +10,12 @@ const (
 	iconWarning = "!"
 	iconFailure = "✗"
 	iconLog     = "│"
+
+	colorPending = "95;175;255"
+	colorSuccess = "0;215;135"
+	colorWarning = "215;165;80"
+	colorFailure = "215;95;95"
+	colorMuted   = "160;160;160"
 )
 
 type Theme struct {
@@ -18,7 +24,6 @@ type Theme struct {
 	Warning Style
 	Failure Style
 	Muted   Style
-	Default Style
 }
 
 type Style struct {
@@ -33,16 +38,13 @@ func (s Style) Render(text string) string {
 }
 
 func NewTheme() Theme {
-	noColor := os.Getenv("NO_COLOR") != ""
-
 	t := Theme{}
-
-	if !noColor {
-		t.Pending = Style{color: "95;175;255"}
-		t.Success = Style{color: "0;215;135"}
-		t.Warning = Style{color: "215;165;80"}
-		t.Failure = Style{color: "215;95;95"}
-		t.Muted = Style{color: "160;160;160"}
+	if os.Getenv("NO_COLOR") == "" {
+		t.Pending = Style{color: colorPending}
+		t.Success = Style{color: colorSuccess}
+		t.Warning = Style{color: colorWarning}
+		t.Failure = Style{color: colorFailure}
+		t.Muted = Style{color: colorMuted}
 	}
 
 	return t

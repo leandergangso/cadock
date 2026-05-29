@@ -20,19 +20,12 @@ type IdentityInfo struct {
 	Created   bool
 }
 
-func DefaultIdentityPath() (string, error) {
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(configDir, configDirName, identityFileName), nil
-}
-
 func EnsureIdentity() (IdentityInfo, error) {
-	path, err := DefaultIdentityPath()
+	configDir, err := os.UserConfigDir()
 	if err != nil {
 		return IdentityInfo{}, err
 	}
+	path := filepath.Join(configDir, configDirName, identityFileName)
 	return EnsureIdentityAt(path)
 }
 

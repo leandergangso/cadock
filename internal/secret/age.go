@@ -10,7 +10,7 @@ import (
 	"filippo.io/age"
 )
 
-func DecryptFile(path string, identityPath string) ([]byte, error) {
+func decryptFile(path string, identityPath string) ([]byte, error) {
 	identityFile, err := os.Open(identityPath)
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func DecryptFile(path string, identityPath string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func EncryptFile(path string, content []byte, recipients []age.Recipient) error {
+func encryptFile(path string, content []byte, recipients []age.Recipient) error {
 	if path == "" {
 		return errors.New("secrets file path is required")
 	}
