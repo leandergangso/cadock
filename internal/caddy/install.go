@@ -99,12 +99,14 @@ func (c Caddy) bootstrapConfig(ctx context.Context) error {
 		return c.loadConfig(ctx, nil)
 	}
 
-	ok, err := ui.Confirm(ctx, "Caddy already has configuration. Overwrite it with the Cadock-managed configuration?")
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return fmt.Errorf("caddy configuration already exists")
+	if _, err := c.runner.Run(ctx, "caddy check service", "systemctl is-active --quiet caddy"); err == nil {
+		ok, err := ui.Confirm(ctx, "Caddy is already running. Overwrite it with the Cadock-managed configuration?")
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("caddy configuration already exists")
+		}
 	}
 
 	return c.loadConfig(ctx, nil)

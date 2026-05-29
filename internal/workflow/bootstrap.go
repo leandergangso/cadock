@@ -54,12 +54,9 @@ type bootstrap struct {
 func (b *bootstrap) run(ctx context.Context) error {
 	sshRunner := run.NewSSH(b.sshTarget, "", b.sshPort, b.reporter.Output())
 
-	res, err := sshRunner.Run(ctx, "bootstrap root check", "id -u")
+	_, err := sshRunner.Run(ctx, "bootstrap root check", `test "$(id -u)" -eq 0`)
 	if err != nil {
 		return err
-	}
-	if res.StdoutText() != "0" {
-		return fmt.Errorf("root is required for bootstrapping: connected as uid %s", res.StdoutText())
 	}
 
 	b.reporter.Step("Bootstrap server %q", b.sshTarget)
@@ -71,32 +68,16 @@ func (b *bootstrap) run(ctx context.Context) error {
 	}
 	ui.Line("  harden: %t", b.harden)
 	ui.Line("")
-	ui.Warn("This will update packages and install Docker and Caddy on %s.", b.sshTarget)
+	ui.Warn("It will update packages and install Docker and Caddy on %s.", b.sshTarget)
 	if b.user != "" {
-		ui.Warn("It will also bootstrap admin user %s and add the user to the docker group.", b.user)
-	}
-	disableRoot := false
-	if b.harden && b.user != "" {
-		disableRoot = true
-		if !b.yes {
-			confirmed, err := ui.Confirm(ctx, fmt.Sprintf("Disable root SSH login after bootstrapping admin user %s?", b.user))
-			if err != nil {
-				return err
-			}
-			disableRoot = confirmed
-		}
+		ui.Warn("It will bootstrap admin user %q and add the user to the docker group.", b.user)
 	}
 	if b.harden {
-		ui.Warn("It will also harden SSH and enable the firewall.")
-		if disableRoot {
+		ui.Warn("It will harden SSH and enable the firewall.")
+		if b.user != "" {
 			ui.Warn("It will disable root SSH login after the admin user is created.")
-			ui.Warn("Make sure you have another working admin path before continuing.")
 		} else {
-			if b.user == "" {
-				ui.Warn("Root SSH login will stay enabled because no admin user was specified.")
-			} else {
-				ui.Warn("Root SSH login will stay enabled because the root-disable confirm was not accepted.")
-			}
+			ui.Warn("Root SSH login will stay enabled because no admin user was specified.")
 		}
 	}
 	if !b.yes {
@@ -216,7 +197,7 @@ chown -R "$ADMIN_USER":"$ADMIN_USER" "$admin_home/.ssh"
 	if b.harden {
 		b.reporter.Step("Harden SSH")
 		sshConfig := "PasswordAuthentication no\nKbdInteractiveAuthentication no\nChallengeResponseAuthentication no\nPermitEmptyPasswords no\n"
-		if disableRoot {
+		if b.user != "" {
 			sshConfig = "PermitRootLogin no\n" + sshConfig
 		}
 		if b.sshPort != 22 {
