@@ -54,6 +54,14 @@ type bootstrap struct {
 func (b *bootstrap) run(ctx context.Context) error {
 	sshRunner := run.NewSSH(b.sshTarget, "", b.sshPort, b.reporter.Output())
 
+	res, err := sshRunner.Run(ctx, "bootstrap root check", "id -u")
+	if err != nil {
+		return err
+	}
+	if res.StdoutText() != "0" {
+		return fmt.Errorf("root is required for bootstrapping: connected as uid %s", res.StdoutText())
+	}
+
 	b.reporter.Step("Bootstrap server %q", b.sshTarget)
 	ui.Line("  target: %s", b.sshTarget)
 	ui.Line("  ssh port: %d", b.sshPort)
