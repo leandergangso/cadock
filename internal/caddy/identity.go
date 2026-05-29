@@ -9,7 +9,7 @@ import (
 	"github.com/leandergangso/cadock/internal/config"
 )
 
-func projectKey(file config.File) string {
+func ProjectKey(file config.File) string {
 	name := strings.ToLower(strings.TrimSpace(file.Name))
 	if name == "" {
 		name = "default"
@@ -49,4 +49,15 @@ func projectKey(file config.File) string {
 
 	sum := sha256.Sum256([]byte(file.Name + "\x00" + baseDir))
 	return slug + "-" + hex.EncodeToString(sum[:])[:8]
+}
+
+func RouteID(file config.File, kind string, name string) string {
+	if file.Name == "" && kind == "" {
+		return name
+	}
+	return "cadock-" + ProjectKey(file) + "-" + kind + "-" + name
+}
+
+func RoutePrefix(file config.File) string {
+	return "cadock-" + ProjectKey(file) + "-"
 }

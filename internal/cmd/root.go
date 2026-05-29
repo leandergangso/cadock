@@ -31,6 +31,7 @@ func NewRootCmd() *cobra.Command {
 		newSecretCmd(flags),
 		newRecipientCmd(flags),
 		newDeployCmd(flags),
+		newUndeployCmd(flags),
 	)
 
 	groupID := addGroupCommand(root, "Utilities:",

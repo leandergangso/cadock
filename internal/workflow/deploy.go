@@ -105,6 +105,10 @@ func (d *deploy) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		err = d.pruneRoutes(ctx, serverName, sshCaddy)
+		if err != nil {
+			return err
+		}
 		err = d.prune(ctx, serverName, sshDocker)
 		if err != nil {
 			return err
@@ -763,6 +767,30 @@ func (d *deploy) prune(ctx context.Context, serverName string, sshDocker docker.
 		err = sshDocker.Remove(ctx, containerName)
 		if err != nil {
 			step.Warn("could not remove stale container %q: %v", containerName, err)
+		}
+	}
+	return nil
+}
+
+func (d *deploy) pruneRoutes(ctx context.Context, serverName string, sshCaddy caddy.Caddy) error {
+	desired := make(map[string]struct{})
+	for name, service := range d.file.Services {
+		if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
+			continue
+		}
+		desired[caddy.RouteID(d.file, "service", name)] = struct{}{}
+	}
+
+	routeIDs, err := sshCaddy.ProjectRouteIDs(ctx, d.file)
+	if err != nil {
+		return err
+	}
+	for _, routeID := range routeIDs {
+		if _, keep := desired[routeID]; keep {
+			continue
+		}
+		if err := sshCaddy.DeleteRoute(ctx, routeID); err != nil {
+			return fmt.Errorf("remove stale route %q on %q: %w", routeID, serverName, err)
 		}
 	}
 	return nil

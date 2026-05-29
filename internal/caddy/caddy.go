@@ -151,10 +151,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, file config.File, kind string, n
 	if _, ok := server["listen"]; !ok {
 		server["listen"] = []any{":443"}
 	}
-	routeID := name
-	if file.Name != "" || kind != "" {
-		routeID = "cadock-" + projectKey(file) + "-" + kind + "-" + name
-	}
+	routeID := RouteID(file, kind, name)
 
 	upstreamBodies := make([]map[string]string, 0, len(upstreams))
 	for _, upstream := range upstreams {
@@ -296,6 +293,44 @@ func (c Caddy) DeleteRoute(ctx context.Context, name string) error {
 
 	_, err = c.request(ctx, "caddy delete route", "POST", cadockServerPath, payload)
 	return err
+}
+
+func (c Caddy) ProjectRouteIDs(ctx context.Context, file config.File) ([]string, error) {
+	status, err := c.status(ctx, cadockServerPath)
+	if err != nil {
+		return nil, err
+	}
+	if status != "200" {
+		return nil, nil
+	}
+
+	res, err := c.request(ctx, "caddy read server", "GET", cadockServerPath, nil)
+	if err != nil {
+		return nil, err
+	}
+	var server object
+	if err := json.Unmarshal([]byte(res.StdoutRaw), &server); err != nil {
+		return nil, err
+	}
+	if server == nil {
+		return nil, nil
+	}
+
+	prefix := RoutePrefix(file)
+	routes, _ := server["routes"].([]any)
+	ids := make([]string, 0, len(routes))
+	for _, existing := range routes {
+		current, ok := existing.(object)
+		if !ok {
+			continue
+		}
+		id, _ := current["@id"].(string)
+		if id == "" || !strings.HasPrefix(id, prefix) {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
 }
 
 func (c Caddy) request(ctx context.Context, label string, method string, url string, body []byte) (run.Result, error) {

@@ -122,6 +122,12 @@ func (d Docker) EnsureNetwork(ctx context.Context, name string) error {
 	return err
 }
 
+func (d Docker) RemoveNetwork(ctx context.Context, name string) error {
+	script := fmt.Sprintf("docker network inspect %s >/dev/null 2>&1 && docker network rm %s >/dev/null 2>&1 || true", run.ShellQuote(name), run.ShellQuote(name))
+	_, err := d.runner.Run(ctx, "docker remove network", script)
+	return err
+}
+
 func (d Docker) ContainerHostPort(ctx context.Context, name string, containerPort int) (string, bool, error) {
 	if containerPort <= 0 {
 		return "", false, fmt.Errorf("container port is required for %q", name)
