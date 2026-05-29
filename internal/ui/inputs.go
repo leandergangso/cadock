@@ -2,12 +2,13 @@ package ui
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"os"
 	"strings"
 )
 
-func Confirm(prompt string) (bool, error) {
+func Confirm(ctx context.Context, prompt string) (bool, error) {
 	if fi, err := os.Stdin.Stat(); err != nil {
 		return false, err
 	} else if fi.Mode()&os.ModeCharDevice == 0 {
@@ -15,11 +16,25 @@ func Confirm(prompt string) (bool, error) {
 	}
 
 	Line("%s [y/N]", prompt)
-	reader := bufio.NewReader(os.Stdin)
-	answer, err := reader.ReadString('\n')
-	if err != nil {
+	answerCh := make(chan string, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		reader := bufio.NewReader(os.Stdin)
+		answer, err := reader.ReadString('\n')
+		if err != nil {
+			errCh <- err
+			return
+		}
+		answerCh <- answer
+	}()
+
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case err := <-errCh:
 		return false, err
+	case answer := <-answerCh:
+		answer = strings.TrimSpace(strings.ToLower(answer))
+		return answer == "y" || answer == "yes", nil
 	}
-	answer = strings.TrimSpace(strings.ToLower(answer))
-	return answer == "y" || answer == "yes", nil
 }

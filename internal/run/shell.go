@@ -8,20 +8,13 @@ import (
 	"strings"
 )
 
-func normalizeScript(script string) (string, error) {
-	if script == "" {
-		return "", fmt.Errorf("script is empty")
-	}
-	return "set -euo pipefail\n" + script + "\n", nil
-}
-
 func runScript(ctx context.Context, command []string, script string, label string, output OutputFn) (Result, error) {
 	var result Result
 
-	script, err := normalizeScript(script)
-	if err != nil {
-		return result, err
+	if script == "" {
+		return result, fmt.Errorf("script is empty")
 	}
+	script = "set -euo pipefail\n" + script + "\n"
 
 	if ctx == nil {
 		ctx = context.Background()
@@ -42,7 +35,7 @@ func runScript(ctx context.Context, command []string, script string, label strin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
-	err = cmd.Run()
+	err := cmd.Run()
 	stdout.Flush()
 	stderr.Flush()
 

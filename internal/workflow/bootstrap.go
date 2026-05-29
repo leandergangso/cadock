@@ -14,7 +14,7 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
-func RunBootstrap(ctx context.Context, sshTarget string, sshPort int, timezone string, user string, sshKey string, harden bool, yes bool) error {
+func RunBootstrap(ctx context.Context, sshTarget string, sshPort int, timezone string, user string, harden bool, yes bool) error {
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
@@ -29,7 +29,6 @@ func RunBootstrap(ctx context.Context, sshTarget string, sshPort int, timezone s
 		reporter:  reporter,
 		sshTarget: sshTarget,
 		sshPort:   sshPort,
-		sshKey:    sshKey,
 		timezone:  timezone,
 		user:      user,
 		harden:    harden,
@@ -46,70 +45,58 @@ type bootstrap struct {
 	reporter  *ui.Reporter
 	sshTarget string
 	sshPort   int
-	sshKey    string
 	timezone  string
 	user      string
 	harden    bool
 	yes       bool
 }
 
-func (h *bootstrap) run(ctx context.Context) error {
-	sshRunner := run.NewSSH(h.sshTarget, "", h.sshPort, h.reporter.Output())
+func (b *bootstrap) run(ctx context.Context) error {
+	sshRunner := run.NewSSH(b.sshTarget, "", b.sshPort, b.reporter.Output())
 
-	if _, err := sshRunner.Run(ctx, "bootstrap root check", `test "$(id -u)" -eq 0`); err != nil {
-		return fmt.Errorf("root is required for bootstrapping: %w", err)
+	b.reporter.Step("Bootstrap server %q", b.sshTarget)
+	ui.Line("  target: %s", b.sshTarget)
+	ui.Line("  ssh port: %d", b.sshPort)
+	ui.Line("  timezone: %s", b.timezone)
+	if b.user != "" {
+		ui.Line("  admin user: %s", b.user)
 	}
-
-	h.reporter.Step("Bootstrap server %q", h.sshTarget)
-	ui.Line("  target: %s", h.sshTarget)
-	ui.Line("  ssh port: %d", h.sshPort)
-	ui.Line("  timezone: %s", h.timezone)
-	if h.user != "" {
-		ui.Line("  admin user: %s", h.user)
-	}
-	ui.Line("  harden: %t", h.harden)
+	ui.Line("  harden: %t", b.harden)
 	ui.Line("")
-	ui.Warn("This will update packages and install Docker and Caddy on %s.", h.sshTarget)
-	if h.user != "" {
-		ui.Warn("It will also bootstrap admin user %s and add the user to the docker group.", h.user)
+	ui.Warn("This will update packages and install Docker and Caddy on %s.", b.sshTarget)
+	if b.user != "" {
+		ui.Warn("It will also bootstrap admin user %s and add the user to the docker group.", b.user)
 	}
 	disableRoot := false
-	if !h.harden && !h.yes {
-		confirmed, err := ui.Confirm("Also harden SSH and firewall?")
-		if err != nil {
-			return err
-		}
-		h.harden = confirmed
-	}
-	if h.harden && h.user != "" {
+	if b.harden && b.user != "" {
 		disableRoot = true
-		if !h.yes {
-			confirmed, err := ui.Confirm(fmt.Sprintf("Disable root SSH login after bootstrapping admin user %s?", h.user))
+		if !b.yes {
+			confirmed, err := ui.Confirm(ctx, fmt.Sprintf("Disable root SSH login after bootstrapping admin user %s?", b.user))
 			if err != nil {
 				return err
 			}
 			disableRoot = confirmed
 		}
 	}
-	if h.harden {
+	if b.harden {
 		ui.Warn("It will also harden SSH and enable the firewall.")
 		if disableRoot {
 			ui.Warn("It will disable root SSH login after the admin user is created.")
 			ui.Warn("Make sure you have another working admin path before continuing.")
 		} else {
-			if h.user == "" {
+			if b.user == "" {
 				ui.Warn("Root SSH login will stay enabled because no admin user was specified.")
 			} else {
 				ui.Warn("Root SSH login will stay enabled because the root-disable confirm was not accepted.")
 			}
 		}
 	}
-	if !h.yes {
+	if !b.yes {
 		confirmText := "Proceed with bootstrap?"
-		if h.harden {
+		if b.harden {
 			confirmText = "Proceed with bootstrap and hardening?"
 		}
-		confirmed, err := ui.Confirm(confirmText)
+		confirmed, err := ui.Confirm(ctx, confirmText)
 		if err != nil {
 			return err
 		}
@@ -118,7 +105,7 @@ func (h *bootstrap) run(ctx context.Context) error {
 		}
 	}
 
-	h.reporter.Step("Update packages")
+	b.reporter.Step("Update packages")
 	if _, err := sshRunner.Run(ctx, "bootstrap update packages", `
 apt-get update -y
 apt-get upgrade -y
@@ -127,14 +114,14 @@ apt-get autoremove -y
 		return err
 	}
 
-	h.reporter.Step("Set timezone")
+	b.reporter.Step("Set timezone")
 	if _, err := sshRunner.Run(ctx, "bootstrap timezone", fmt.Sprintf(`
 timedatectl set-timezone %s
-`, run.ShellQuote(h.timezone))); err != nil {
+`, run.ShellQuote(b.timezone))); err != nil {
 		return err
 	}
 
-	h.reporter.Step("Install security packages")
+	b.reporter.Step("Install security packages")
 	securityPackages := []string{"ufw", "fail2ban", "unattended-upgrades"}
 	if _, err := sshRunner.Run(ctx, "bootstrap install packages", `
 apt-get install -y `+strings.Join(securityPackages, " ")+`
@@ -142,47 +129,43 @@ apt-get install -y `+strings.Join(securityPackages, " ")+`
 		return err
 	}
 
-	h.reporter.Step("Install Docker")
+	b.reporter.Step("Install Docker")
 	if err := docker.New(sshRunner).EnsureInstalled(ctx); err != nil {
 		return err
 	}
 
-	h.reporter.Step("Install Caddy")
+	b.reporter.Step("Install Caddy")
 	if err := caddy.New(sshRunner).EnsureInstalled(ctx); err != nil {
 		return err
 	}
 
-	if h.user != "" {
-		h.reporter.Step("Bootstrap admin user")
-		adminKeyPath := h.sshKey
-		if adminKeyPath == "" {
-			home, err := os.UserHomeDir()
+	if b.user != "" {
+		b.reporter.Step("Bootstrap admin user")
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		adminKeyPath := ""
+		candidates := []string{
+			filepath.Join(home, ".ssh", "id_ed25519.pub"),
+			filepath.Join(home, ".ssh", "id_ecdsa.pub"),
+			filepath.Join(home, ".ssh", "id_rsa.pub"),
+			filepath.Join(home, ".ssh", "id_ed25519_sk.pub"),
+			filepath.Join(home, ".ssh", "id_ecdsa_sk.pub"),
+		}
+		for _, candidate := range candidates {
+			content, err := os.ReadFile(candidate)
 			if err != nil {
-				return err
+				continue
 			}
-			candidates := []string{
-				filepath.Join(home, ".ssh", "id_ed25519.pub"),
-				filepath.Join(home, ".ssh", "id_ecdsa.pub"),
-				filepath.Join(home, ".ssh", "id_rsa.pub"),
-				filepath.Join(home, ".ssh", "id_ed25519_sk.pub"),
-				filepath.Join(home, ".ssh", "id_ecdsa_sk.pub"),
+			adminKeyPath = candidate
+			if strings.TrimSpace(string(content)) == "" {
+				return fmt.Errorf("SSH public key %q is empty", candidate)
 			}
-			for _, candidate := range candidates {
-				content, err := os.ReadFile(candidate)
-				if err != nil {
-					continue
-				}
-				adminKeyPath = candidate
-				if strings.TrimSpace(string(content)) == "" {
-					return fmt.Errorf("SSH public key %q is empty", candidate)
-				}
-				break
-			}
-			if adminKeyPath == "" {
-				return fmt.Errorf("no SSH public key found in %s/.ssh; generate one with `ssh-keygen -t ed25519` if needed", home)
-			}
-		} else if !strings.HasSuffix(adminKeyPath, ".pub") {
-			adminKeyPath += ".pub"
+			break
+		}
+		if adminKeyPath == "" {
+			return fmt.Errorf("no SSH public key found in %s/.ssh; generate one with `ssh-keygen -t ed25519` if needed", home)
 		}
 
 		adminKey, err := os.ReadFile(adminKeyPath)
@@ -217,19 +200,19 @@ if ! grep -qxF "$ADMIN_KEY" "$auth_file"; then
 fi
 chmod 600 "$auth_file"
 chown -R "$ADMIN_USER":"$ADMIN_USER" "$admin_home/.ssh"
-`, run.ShellQuote(h.user), run.ShellQuote(adminKeyText))); err != nil {
+`, run.ShellQuote(b.user), run.ShellQuote(adminKeyText))); err != nil {
 			return err
 		}
 	}
 
-	if h.harden {
-		h.reporter.Step("Harden SSH")
+	if b.harden {
+		b.reporter.Step("Harden SSH")
 		sshConfig := "PasswordAuthentication no\nKbdInteractiveAuthentication no\nChallengeResponseAuthentication no\nPermitEmptyPasswords no\n"
 		if disableRoot {
 			sshConfig = "PermitRootLogin no\n" + sshConfig
 		}
-		if h.sshPort != 22 {
-			sshConfig = "Port " + strconv.Itoa(h.sshPort) + "\n" + sshConfig
+		if b.sshPort != 22 {
+			sshConfig = "Port " + strconv.Itoa(b.sshPort) + "\n" + sshConfig
 		}
 		if _, err := sshRunner.Run(ctx, "hardening sshd", fmt.Sprintf(`
 install -d -m 0755 /etc/ssh/sshd_config.d
@@ -242,7 +225,7 @@ sshd -t
 			return err
 		}
 
-		h.reporter.Step("Configure firewall")
+		b.reporter.Step("Configure firewall")
 		if _, err := sshRunner.Run(ctx, "hardening firewall", fmt.Sprintf(`
 ufw --force reset
 ufw default deny incoming
@@ -251,11 +234,11 @@ ufw allow %d/tcp
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw --force enable
-		`, h.sshPort)); err != nil {
+		`, b.sshPort)); err != nil {
 			return err
 		}
 
-		h.reporter.Step("Configure fail2ban")
+		b.reporter.Step("Configure fail2ban")
 		if _, err := sshRunner.Run(ctx, "hardening fail2ban", fmt.Sprintf(`
 cat <<EOF | tee /etc/fail2ban/jail.local >/dev/null
 [DEFAULT]
@@ -269,11 +252,11 @@ port = %d
 EOF
 
 systemctl enable --now fail2ban
-		`, h.sshPort)); err != nil {
+		`, b.sshPort)); err != nil {
 			return err
 		}
 
-		h.reporter.Step("Enable unattended upgrades")
+		b.reporter.Step("Enable unattended upgrades")
 		if _, err := sshRunner.Run(ctx, "hardening unattended upgrades", `
 cat <<'EOF' | tee /etc/apt/apt.conf.d/20auto-upgrades >/dev/null
 APT::Periodic::Update-Package-Lists "1";
@@ -290,7 +273,7 @@ EOF
 			return err
 		}
 
-		h.reporter.Step("Enable time sync")
+		b.reporter.Step("Enable time sync")
 		if _, err := sshRunner.Run(ctx, "hardening timesync", `
 if systemctl list-unit-files systemd-timesyncd.service >/dev/null 2>&1; then
 	systemctl enable --now systemd-timesyncd
@@ -299,7 +282,7 @@ fi
 			return err
 		}
 
-		h.reporter.Step("Restart SSH")
+		b.reporter.Step("Restart SSH")
 		if _, err := sshRunner.Run(ctx, "hardening restart ssh", `
 if systemctl list-unit-files ssh.service >/dev/null 2>&1; then
 	ssh_service="ssh"

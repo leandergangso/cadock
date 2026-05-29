@@ -10,28 +10,27 @@ import (
 
 func NewSSH(host, user string, port int, output OutputFn) *SSH {
 	return &SSH{
-		Host:   host,
-		User:   user,
-		Port:   port,
+		host:   host,
+		user:   user,
+		port:   port,
 		output: output,
 	}
 }
 
 type SSH struct {
-	Host string
-	User string
-	Port int
-
+	host   string
+	user   string
+	port   int
 	output OutputFn
 }
 
 func (ssh *SSH) Run(ctx context.Context, label string, script string) (Result, error) {
-	host, err := ssh.target()
+	target, err := ssh.target()
 	if err != nil {
 		return Result{}, err
 	}
 
-	args, err := ssh.args(host)
+	args, err := ssh.args(target)
 	if err != nil {
 		return Result{}, err
 	}
@@ -40,14 +39,14 @@ func (ssh *SSH) Run(ctx context.Context, label string, script string) (Result, e
 	return runScript(ctx, command, script, label, ssh.output)
 }
 
-func (ssh SSH) args(host string) ([]string, error) {
+func (ssh SSH) args(target string) ([]string, error) {
 	args := []string{
 		"-o", "BatchMode=yes",
 		"-o", "ConnectTimeout=10",
 	}
 
-	if ssh.Port > 0 {
-		args = append(args, "-p", strconv.Itoa(ssh.Port))
+	if ssh.port > 0 {
+		args = append(args, "-p", strconv.Itoa(ssh.port))
 	}
 
 	if !isCI() {
@@ -59,19 +58,19 @@ func (ssh SSH) args(host string) ([]string, error) {
 		)
 	}
 
-	args = append(args, host)
+	args = append(args, target)
 
 	return args, nil
 }
 
 func (ssh SSH) target() (string, error) {
-	if ssh.Host == "" {
+	if ssh.host == "" {
 		return "", fmt.Errorf("missing host")
 	}
-	if ssh.User != "" {
-		return ssh.User + "@" + ssh.Host, nil
+	if ssh.user != "" {
+		return ssh.user + "@" + ssh.host, nil
 	}
-	return ssh.Host, nil
+	return ssh.host, nil
 }
 
 func (ssh SSH) controlPath() string {

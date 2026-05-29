@@ -234,7 +234,7 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 		return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
 	}
 	if hasEndpoint && endpoint == "" {
-		ok, err := ui.Confirm(fmt.Sprintf("Clear Caddy on-demand TLS permission endpoint on %q? This affects all services on the server.", serverName))
+		ok, err := ui.Confirm(ctx, fmt.Sprintf("Clear Caddy on-demand TLS permission endpoint on %q? This affects all services on the server.", serverName))
 		if err != nil {
 			return err
 		}
@@ -248,7 +248,7 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 		return nil
 	}
 	if hasEndpoint && currentEndpoint != endpoint {
-		ok, err := ui.Confirm(fmt.Sprintf("Override Caddy on-demand TLS permission endpoint on %q? This affects all services on the server.", serverName))
+		ok, err := ui.Confirm(ctx, fmt.Sprintf("Override Caddy on-demand TLS permission endpoint on %q? This affects all services on the server.", serverName))
 		if err != nil {
 			return err
 		}
@@ -361,7 +361,7 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 			if createBeforeReplace {
 				message = fmt.Sprintf("Replace accessory %q on %q? A replacement will be started before old containers are removed.", name, serverName)
 			}
-			ok, err := ui.Confirm(message)
+			ok, err := ui.Confirm(ctx, message)
 			if err != nil {
 				return err
 			}

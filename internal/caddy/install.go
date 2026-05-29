@@ -125,7 +125,7 @@ func (c Caddy) bootstrapConfig(ctx context.Context) error {
 		return fmt.Errorf("caddy cadock server exists but does not listen on :443")
 	}
 
-	ok, err := ui.Confirm("Caddy already has configuration. Add the Cadock-managed HTTP server?")
+	ok, err := ui.Confirm(ctx, "Caddy already has configuration. Add the Cadock-managed HTTP server?")
 	if err != nil {
 		return err
 	}
