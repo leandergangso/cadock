@@ -219,18 +219,32 @@ func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, u
 }
 
 func (c Caddy) GetOnDemandTLS(ctx context.Context) (string, bool, error) {
-	exists, err := c.exists(ctx, tlsOnDemandPermissionPath)
+	res, err := c.runner.Run(ctx, "caddy check on-demand tls permission", `
+code="$(curl -sS -o /dev/null -w '%{http_code}' `+run.ShellQuote(tlsOnDemandPermissionPath)+`)"
+case "$code" in
+	200)
+		printf 'present\n'
+		;;
+	400|404)
+		printf 'absent\n'
+		;;
+	*)
+		echo "caddy admin api returned HTTP $code for `+tlsOnDemandPermissionPath+`" >&2
+		exit 1
+		;;
+esac
+`)
 	if err != nil {
 		return "", false, err
 	}
-	if !exists {
+	if res.StdoutText() != "present" {
 		return "", false, nil
 	}
 
 	var cfg struct {
 		Endpoint string `json:"endpoint"`
 	}
-	res, err := c.request(ctx, "caddy read on-demand tls permission", "GET", tlsOnDemandPermissionPath, nil)
+	res, err = c.request(ctx, "caddy read on-demand tls permission", "GET", tlsOnDemandPermissionPath, nil)
 	if err != nil {
 		return "", false, err
 	}
