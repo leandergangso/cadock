@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"errors"
 	"strings"
 )
 
@@ -10,6 +11,8 @@ type Runner interface {
 }
 
 type OutputFn func(line string)
+
+var ErrInterrupted = errors.New("interrupted")
 
 func ShellQuote(value string) string {
 	if value == "" {

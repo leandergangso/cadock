@@ -35,9 +35,22 @@ func runScript(ctx context.Context, command []string, script string, label strin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
-	err := cmd.Run()
-	stdout.Flush()
-	stderr.Flush()
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- cmd.Run()
+	}()
+
+	var err error
+	select {
+	case err = <-errCh:
+		stdout.Flush()
+		stderr.Flush()
+	case <-ctx.Done():
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		return result, ErrInterrupted
+	}
 
 	result = Result{
 		Label:     label,
@@ -49,7 +62,7 @@ func runScript(ctx context.Context, command []string, script string, label strin
 		return result, nil
 	}
 	if errors.Is(ctx.Err(), context.Canceled) {
-		return result, fmt.Errorf("interrupted")
+		return result, ErrInterrupted
 	}
 	return result, &ExitError{Result: result, Err: err}
 }

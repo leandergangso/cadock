@@ -33,10 +33,6 @@ type ExitError struct {
 }
 
 func (e *ExitError) Error() string {
-	if e.Result.ExitCode == 255 {
-		return e.Err.Error()
-	}
-
 	message := fmt.Sprintf("command %q failed with exit code %d", e.Result.Label, e.Result.ExitCode)
 	if stderr := e.Result.StderrText(); stderr != "" {
 		message += ": " + stderr
@@ -44,9 +40,6 @@ func (e *ExitError) Error() string {
 	if stdout := e.Result.StdoutText(); stdout != "" {
 		message += ": " + stdout
 	}
-	//if e.Err != nil {
-	//	message += ": " + e.Err.Error()
-	//}
 	return message
 }
 

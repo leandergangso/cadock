@@ -52,12 +52,13 @@ type bootstrap struct {
 }
 
 func (b *bootstrap) run(ctx context.Context) error {
-	sshRunner := run.NewSSH(b.sshTarget, "", b.sshPort, b.reporter.Output())
-
-	_, err := sshRunner.Run(ctx, "bootstrap root check", `test "$(id -u)" -eq 0`)
+	quietSSH := run.NewSSH(b.sshTarget, "", b.sshPort, nil)
+	_, err := quietSSH.Run(ctx, "bootstrap root check", `test "$(id -u)" -eq 0`)
 	if err != nil {
 		return err
 	}
+
+	sshRunner := run.NewSSH(b.sshTarget, "", b.sshPort, b.reporter.Output())
 
 	b.reporter.Step("Bootstrap server %q", b.sshTarget)
 	ui.Line("  target: %s", b.sshTarget)

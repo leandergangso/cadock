@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 
@@ -77,9 +75,14 @@ func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []str
 	}
 	ui.Line("")
 	ui.Info("Checking tunnel prerequisites")
+	ui.Info("Checking SSH target...")
+	if _, err := sshRunner.Run(ctx, "SSH target check", "true"); err != nil {
+		return err
+	}
+
 	ui.Info("Preparing remote Caddy admin API...")
 	if err := sshCaddy.EnsureInstalled(ctx); err != nil {
-		return fmt.Errorf("remote Caddy is not ready: %w", err)
+		return err
 	}
 
 	ui.Info("Checking remote port availability...")
@@ -88,7 +91,7 @@ if ss -H -ltn %s | grep -q .; then
 	echo "remote port %d is already in use" >&2
 	exit 1
 fi
-`, run.ShellQuote(fmt.Sprintf("sport = :%d", remotePort)), remotePort)
+	`, run.ShellQuote(fmt.Sprintf("sport = :%d", remotePort)), remotePort)
 	if _, err := sshRunner.Run(ctx, "check tunnel port", portCheck); err != nil {
 		return err
 	}
@@ -97,8 +100,9 @@ fi
 	routeKey := strings.Join(append(append([]string{}, domains...), remoteTarget), "|")
 	routeHash := sha256.Sum256([]byte(routeKey))
 	routeName := "cadock-tunnel-" + hex.EncodeToString(routeHash[:6])
-	if err := sshCaddy.EnsureRoute(ctx, routeName, domains, []string{remoteTarget}, config.LoadBalancing{Policy: "round_robin"}, config.Healthcheck{}); err != nil {
-		return fmt.Errorf("could not prepare tunnel route: %w", err)
+	err = sshCaddy.EnsureRoute(ctx, routeName, domains, []string{remoteTarget}, config.LoadBalancing{Policy: "round_robin"}, config.Healthcheck{})
+	if err != nil {
+		return err
 	}
 
 	ui.Info("Launching SSH tunnel...")
@@ -153,36 +157,19 @@ fi
 		sshTarget,
 	)
 
-	cmd := exec.CommandContext(ctx, "ssh", sshArgs...)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	err = cmd.Start()
+	ui.Line("")
+	localRunner := run.NewLocal(nil)
+	tunnelScript := run.ShellJoin(append([]string{"ssh"}, sshArgs...))
+	_, err = localRunner.Run(ctx, "SSH tunnel", tunnelScript)
 	if err != nil {
-		return err
-	}
-
-	doneCh := make(chan error, 1)
-	go func() {
-		doneCh <- cmd.Wait()
-	}()
-
-	select {
-	case err := <-doneCh:
-		if err == nil {
-			ui.Success("Tunnel exited")
-		}
-		return err
-	case <-ctx.Done():
-		ui.Line("")
-		ui.Info("Stopping tunnel...")
-		err := <-doneCh
-		if err == nil || errors.Is(ctx.Err(), context.Canceled) {
+		if errors.Is(err, run.ErrInterrupted) {
 			ui.Success("Tunnel stopped")
 			return nil
 		}
-		return err
+		return fmt.Errorf("SSH tunnel to %q stopped: %w", sshTarget, err)
 	}
+	ui.Success("Tunnel exited")
+	return nil
 }
 
 func parseEndpoint(value string, defaultHost string) (string, int, error) {
