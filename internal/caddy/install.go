@@ -91,11 +91,11 @@ fi
 }
 
 func (c Caddy) bootstrapConfig(ctx context.Context) error {
-	configExists, err := c.exists(ctx, configPath)
+	status, err := c.status(ctx, configPath)
 	if err != nil {
 		return err
 	}
-	if !configExists {
+	if status != "200" {
 		return c.loadConfig(ctx, nil)
 	}
 

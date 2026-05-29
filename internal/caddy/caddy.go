@@ -32,11 +32,11 @@ func New(runner run.Runner) Caddy {
 }
 
 func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []string) error {
-	exists, err := c.exists(ctx, tlsAutomationPath)
+	status, err := c.status(ctx, tlsAutomationPath)
 	if err != nil {
 		return err
 	}
-	if !exists {
+	if status != "200" {
 		body, err := json.Marshal(object{"policies": []any{}})
 		if err != nil {
 			return err
@@ -44,6 +44,29 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 		if _, err = c.request(ctx, "caddy configure tls automation", "POST", tlsAutomationPath, body); err != nil {
 			return err
 		}
+	}
+
+	res, err := c.request(ctx, "caddy read tls automation", "GET", tlsAutomationPath, nil)
+	if err != nil {
+		return err
+	}
+	var automation object
+	if err := json.Unmarshal([]byte(res.StdoutRaw), &automation); err != nil {
+		return err
+	}
+
+	policies, _ := automation["policies"].([]any)
+	nextPolicies := make([]any, 0, len(policies)+1)
+	for _, rawPolicy := range policies {
+		policy, ok := rawPolicy.(object)
+		if !ok {
+			nextPolicies = append(nextPolicies, rawPolicy)
+			continue
+		}
+		if enabled, _ := policy["on_demand"].(bool); enabled {
+			continue
+		}
+		nextPolicies = append(nextPolicies, policy)
 	}
 
 	if endpoint != "" {
@@ -60,61 +83,42 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 			return err
 		}
 	} else {
-		exists, err = c.exists(ctx, tlsOnDemandPermissionPath)
+		status, err = c.status(ctx, tlsOnDemandPermissionPath)
 		if err != nil {
 			return err
 		}
-		if exists {
-			_, err = c.request(ctx, "caddy delete on-demand tls permission", "DELETE", tlsOnDemandPermissionPath, nil)
-			return err
-		}
-		return nil
-	}
-
-	res, err := c.request(ctx, "caddy read tls policies", "GET", tlsAutomationPoliciesPath, nil)
-	if err != nil {
-		return err
-	}
-	var policies []object
-	if err := json.Unmarshal([]byte(res.StdoutRaw), &policies); err != nil {
-		return err
-	}
-	hasOnDemandPolicy := false
-	for _, policy := range policies {
-		enabled, _ := policy["on_demand"].(bool)
-		currentSubjects, _ := policy["subjects"].([]any)
-		if !enabled || len(currentSubjects) != len(subjects) {
-			continue
-		}
-
-		same := true
-		for i, current := range currentSubjects {
-			if subject, _ := current.(string); subject != subjects[i] {
-				same = false
-				break
+		if status == "200" {
+			if _, err = c.request(ctx, "caddy delete on-demand tls permission", "DELETE", tlsOnDemandPermissionPath, nil); err != nil {
+				return err
 			}
 		}
-		if same {
-			hasOnDemandPolicy = true
-			break
+	}
+
+	if endpoint == "" {
+		automation["policies"] = nextPolicies
+		body, err := json.Marshal(automation)
+		if err != nil {
+			return err
 		}
+		_, err = c.request(ctx, "caddy update tls automation", "POST", tlsAutomationPath, body)
+		return err
 	}
-	if hasOnDemandPolicy {
-		return nil
-	}
+
 	policy := object{"on_demand": true}
 	if len(subjects) > 0 {
 		policy["subjects"] = subjects
 	}
-	body, err := json.Marshal(policy)
+	nextPolicies = append(nextPolicies, policy)
+	automation["policies"] = nextPolicies
+	body, err := json.Marshal(automation)
 	if err != nil {
 		return err
 	}
-	_, err = c.request(ctx, "caddy add on-demand tls policy", "POST", tlsAutomationPoliciesPath, body)
+	_, err = c.request(ctx, "caddy update tls automation", "POST", tlsAutomationPath, body)
 	return err
 }
 
-func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, upstreams []string, loadBalancing config.LoadBalancing, healthcheck config.Healthcheck) error {
+func (c Caddy) EnsureRoute(ctx context.Context, file config.File, kind string, name string, domains []string, upstreams []string, loadBalancing config.LoadBalancing, healthcheck config.Healthcheck) error {
 	normalizedDomains := make([]string, 0, len(domains))
 	for _, domain := range domains {
 		domain = strings.ToLower(domain)
@@ -148,6 +152,10 @@ func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, u
 	if _, ok := server["listen"]; !ok {
 		server["listen"] = []any{":443"}
 	}
+	routeID := name
+	if file.Name != "" || kind != "" {
+		routeID = "cadock-" + projectKey(file) + "-" + kind + "-" + name
+	}
 
 	upstreamBodies := make([]map[string]string, 0, len(upstreams))
 	for _, upstream := range upstreams {
@@ -157,19 +165,24 @@ func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, u
 		"handler":   "reverse_proxy",
 		"upstreams": upstreamBodies,
 	}
-	lb := object{
-		"selection_policy": object{"policy": loadBalancing.Policy},
+	if loadBalancing.Policy != "" || loadBalancing.Retries > 0 || loadBalancing.TryDuration != "" || loadBalancing.TryInterval != "" {
+		if loadBalancing.Policy == "" {
+			loadBalancing.Policy = "random"
+		}
+		lb := object{
+			"selection_policy": object{"policy": loadBalancing.Policy},
+		}
+		if loadBalancing.Retries > 0 {
+			lb["retries"] = loadBalancing.Retries
+		}
+		if loadBalancing.TryDuration != "" {
+			lb["try_duration"] = loadBalancing.TryDuration
+		}
+		if loadBalancing.TryInterval != "" {
+			lb["try_interval"] = loadBalancing.TryInterval
+		}
+		handle["load_balancing"] = lb
 	}
-	if loadBalancing.Retries > 0 {
-		lb["retries"] = loadBalancing.Retries
-	}
-	if loadBalancing.TryDuration != "" {
-		lb["try_duration"] = loadBalancing.TryDuration
-	}
-	if loadBalancing.TryInterval != "" {
-		lb["try_interval"] = loadBalancing.TryInterval
-	}
-	handle["load_balancing"] = lb
 	if healthcheck.Path != "" {
 		handle["health_checks"] = object{
 			"active": object{
@@ -182,7 +195,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, u
 		}
 	}
 	route := object{
-		"@id": name,
+		"@id": routeID,
 		"match": []object{
 			{"host": normalizedDomains},
 		},
@@ -198,7 +211,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, u
 		if !ok {
 			continue
 		}
-		if currentID, _ := current["@id"].(string); currentID == name {
+		if currentID, _ := current["@id"].(string); currentID == routeID {
 			routes[i] = route
 			replaced = true
 			break
@@ -219,32 +232,18 @@ func (c Caddy) EnsureRoute(ctx context.Context, name string, domains []string, u
 }
 
 func (c Caddy) GetOnDemandTLS(ctx context.Context) (string, bool, error) {
-	res, err := c.runner.Run(ctx, "caddy check on-demand tls permission", `
-code="$(curl -sS -o /dev/null -w '%{http_code}' `+run.ShellQuote(tlsOnDemandPermissionPath)+`)"
-case "$code" in
-	200)
-		printf 'present\n'
-		;;
-	400|404)
-		printf 'absent\n'
-		;;
-	*)
-		echo "caddy admin api returned HTTP $code for `+tlsOnDemandPermissionPath+`" >&2
-		exit 1
-		;;
-esac
-`)
+	status, err := c.status(ctx, tlsOnDemandPermissionPath)
 	if err != nil {
 		return "", false, err
 	}
-	if res.StdoutText() != "present" {
+	if status != "200" {
 		return "", false, nil
 	}
 
 	var cfg struct {
 		Endpoint string `json:"endpoint"`
 	}
-	res, err = c.request(ctx, "caddy read on-demand tls permission", "GET", tlsOnDemandPermissionPath, nil)
+	res, err := c.request(ctx, "caddy read on-demand tls permission", "GET", tlsOnDemandPermissionPath, nil)
 	if err != nil {
 		return "", false, err
 	}
@@ -256,11 +255,11 @@ esac
 }
 
 func (c Caddy) DeleteRoute(ctx context.Context, name string) error {
-	exists, err := c.exists(ctx, cadockServerPath)
+	status, err := c.status(ctx, cadockServerPath)
 	if err != nil {
 		return err
 	}
-	if !exists {
+	if status != "200" {
 		return nil
 	}
 
@@ -313,18 +312,11 @@ func (c Caddy) request(ctx context.Context, label string, method string, url str
 	return c.runner.Run(ctx, label, script)
 }
 
-func (c Caddy) exists(ctx context.Context, url string) (bool, error) {
+func (c Caddy) status(ctx context.Context, url string) (string, error) {
 	script := "curl -sS -o /dev/null -w '%{http_code}' " + run.ShellQuote(url)
 	res, err := c.runner.Run(ctx, "caddy check path", script)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	switch res.StdoutText() {
-	case "200":
-		return true, nil
-	case "404":
-		return false, nil
-	default:
-		return false, fmt.Errorf("caddy admin api returned HTTP %s for %s", res.StdoutText(), url)
-	}
+	return res.StdoutText(), nil
 }
