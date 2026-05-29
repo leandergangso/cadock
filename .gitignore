@@ -1,4 +1,7 @@
-bin/
+*.bkup
+
 Dockerfile
-.cadock/
 deploy.yaml
+
+bin/
+.cadock/
