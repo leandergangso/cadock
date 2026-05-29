@@ -60,7 +60,7 @@ func Remove(secretFile string, recipientsFile string, key string) error {
 	return writeSecretContent(secretFile, recipientsFile, formatDotenv(values))
 }
 
-func Edit(secretFile string, recipientsFile string) error {
+func Edit(secretFile string, recipientsFile string, editor string) error {
 	content, err := readSecretContent(secretFile)
 	if err != nil {
 		return err
@@ -86,14 +86,13 @@ func Edit(secretFile string, recipientsFile string) error {
 	if err != nil {
 		return err
 	}
-	editor := os.Getenv("VISUAL")
 	if editor == "" {
-		editor = os.Getenv("EDITOR")
+		editor = "vim"
 	}
-	if editor == "" {
-		editor = "vi"
+	if editor != "vim" && editor != "nano" {
+		return fmt.Errorf("unsupported editor %q; use vim or nano", editor)
 	}
-	command := exec.Command("sh", "-c", editor+` "$1"`, "sh", tempPath)
+	command := exec.Command(editor, tempPath)
 	command.Stdin = os.Stdin
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr

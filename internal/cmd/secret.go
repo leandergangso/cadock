@@ -130,9 +130,13 @@ func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 }
 
 func newSecretsEditCmd(global *globalFlags) *cobra.Command {
+	var flags struct {
+		Editor string
+	}
+
 	cmd := &cobra.Command{
 		Use:   "edit",
-		Short: "Edit encrypted secrets in $EDITOR",
+		Short: "Edit encrypted secrets",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			secretFile := config.DefaultSecretsFile
@@ -146,13 +150,14 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 				recipientsFile = file.Secrets.Recipients
 			}
 
-			if err := secret.Edit(secretFile, recipientsFile); err != nil {
+			if err := secret.Edit(secretFile, recipientsFile, flags.Editor); err != nil {
 				return err
 			}
 			ui.Success("Updated encrypted secrets")
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&flags.Editor, "editor", "vim", "Editor to use when editing secrets (vim or nano)")
 	return cmd
 }
 
