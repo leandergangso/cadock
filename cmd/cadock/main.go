@@ -18,9 +18,8 @@ func main() {
 
 	err := cmd.NewRootCmd().ExecuteContext(ctx)
 	if err != nil {
-		uiErr, ok := errors.AsType[*ui.ReporterError](err)
-		if ok {
-			os.Exit(uiErr.ExitCode())
+		if errors.Is(err, ui.ErrReporter) {
+			os.Exit(1)
 		}
 		if errors.Is(err, context.Canceled) {
 			ui.PrintError(fmt.Errorf("interrupted"))

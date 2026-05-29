@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/leandergangso/cadock/internal/run"
 )
+
+var ErrReporter = errors.New("reported error")
 
 type Reporter struct {
 	out         io.Writer
@@ -138,10 +141,7 @@ func (s *Step) failed(err error) error {
 	s.reporter.clearCurrentStep(s)
 	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Failure.Render(iconFailure), s.name, s.reporter.Theme.Muted.Render(formatDuration(duration)))
 	fmt.Fprintf(s.reporter.out, "%s %v\n", s.reporter.Theme.Failure.Render("  error:"), err)
-	return &ReporterError{
-		err:  err,
-		code: 1,
-	}
+	return fmt.Errorf("%w: %v", ErrReporter, err)
 }
 
 func (s *Step) stop() {
@@ -152,25 +152,6 @@ func (s *Step) stop() {
 	}
 	s.stopped = true
 	s.mu.Unlock()
-}
-
-type ReporterError struct {
-	err  error
-	code int
-}
-
-func (e *ReporterError) Error() string {
-	if e.err == nil {
-		return "reported error"
-	}
-	return e.err.Error()
-}
-
-func (e *ReporterError) ExitCode() int {
-	if e.code == 0 {
-		return 1
-	}
-	return e.code
 }
 
 func formatDuration(duration time.Duration) string {
