@@ -4,11 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net"
 	"path"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -26,27 +24,24 @@ type BuildSpec struct {
 }
 
 type ContainerSpec struct {
-	Name        string
-	Alias       string
-	VolumeOwner string
-	Registry    string
-	Image       string
-	Tag         string
-	Labels      map[string]string
-	Network     string
-	Port        int
-	Ports       []string
-	Entrypoint  []string
-	Command     []string
-	Env         map[string]string
-	Volumes     []config.Volume
+	Name         string
+	VolumeOwner  string
+	Registry     string
+	Image        string
+	Tag          string
+	Labels       map[string]string
+	Network      string
+	PublishPort  int
+	PortMappings []string
+	Entrypoint   []string
+	Command      []string
+	Env          map[string]string
+	Volumes      []config.Volume
 }
 
 func New(runner run.Runner) Docker {
 	return Docker{runner}
 }
-
-// TODO: rename struct Docker to Docker
 
 type Docker struct {
 	runner run.Runner
@@ -67,14 +62,17 @@ func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
 	return err
 }
 
-func (d Docker) Push(ctx context.Context, server string, image string, tag string) error {
+func (d Docker) Push(ctx context.Context, server string, image string, tag string, latest bool) error {
 	fullImg := imageRef(server, image, tag)
-	script := fmt.Sprintf("docker push %s\ndocker tag %s %s\ndocker push %s",
-		run.ShellQuote(fullImg),
-		run.ShellQuote(fullImg),
-		run.ShellQuote(imageRef(server, image, "latest")),
-		run.ShellQuote(imageRef(server, image, "latest")),
-	)
+	script := "docker push " + run.ShellQuote(fullImg)
+	if latest {
+		latestImg := imageRef(server, image, "latest")
+		script += fmt.Sprintf("\ndocker tag %s %s\ndocker push %s",
+			run.ShellQuote(fullImg),
+			run.ShellQuote(latestImg),
+			run.ShellQuote(latestImg),
+		)
+	}
 	_, err := d.runner.Run(ctx, "docker push", script)
 	return err
 }
@@ -165,20 +163,6 @@ exit 0
 	return "", false, nil
 }
 
-func (d Docker) ContainersByPrefix(ctx context.Context, prefix string) ([]string, error) {
-	if prefix == "" {
-		return nil, fmt.Errorf("container prefix is required")
-	}
-	filter := "^/" + regexp.QuoteMeta(prefix)
-	script := fmt.Sprintf("docker ps -a --filter name=%s --format '{{.Names}}\\t{{.Image}}\\t{{.State}}'", run.ShellQuote(filter))
-	res, err := d.runner.Run(ctx, "docker list containers", script)
-	if err != nil {
-		return nil, err
-	}
-
-	return parseContainerNames(strings.TrimSpace(res.StdoutRaw))
-}
-
 func (d Docker) ContainersByLabels(ctx context.Context, labels map[string]string) ([]string, error) {
 	args := []string{"docker", "ps", "-a"}
 	keys := make([]string, 0, len(labels))
@@ -217,22 +201,6 @@ func (d Docker) ContainersByLabels(ctx context.Context, labels map[string]string
 	return containers, nil
 }
 
-func (d Docker) ContainerLabels(ctx context.Context, name string) (map[string]string, error) {
-	script := "docker inspect -f '{{json .Config.Labels}}' " + run.ShellQuote(name)
-	res, err := d.runner.Run(ctx, "docker container labels", script)
-	if err != nil {
-		return nil, err
-	}
-	var labels map[string]string
-	if err := json.Unmarshal([]byte(res.StdoutText()), &labels); err != nil {
-		return nil, err
-	}
-	if labels == nil {
-		return map[string]string{}, nil
-	}
-	return labels, nil
-}
-
 func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 	args := []string{"docker", "create", "--name", spec.Name, "--restart", "unless-stopped"}
 
@@ -249,14 +217,11 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 	if spec.Network != "" {
 		args = append(args, "--network", spec.Network)
 	}
-	if spec.Alias != "" {
-		args = append(args, "--network-alias", spec.Alias)
-	}
-	if spec.Port > 0 {
-		mapping := fmt.Sprintf("127.0.0.1::%d", spec.Port)
+	if spec.PublishPort > 0 {
+		mapping := fmt.Sprintf("127.0.0.1::%d", spec.PublishPort)
 		args = append(args, "-p", mapping)
 	}
-	for _, mapping := range spec.Ports {
+	for _, mapping := range spec.PortMappings {
 		if mapping != "" {
 			args = append(args, "-p", mapping)
 		}
@@ -315,19 +280,13 @@ func (d Docker) Running(ctx context.Context, name string) (bool, error) {
 	return result.StdoutText() == "true", nil
 }
 
-func (d Docker) Stop(ctx context.Context, name string) error {
-	script := "docker stop " + run.ShellQuote(name)
-	_, err := d.runner.Run(ctx, "docker stop", script)
-	return err
-}
-
 func (d Docker) Remove(ctx context.Context, name string) error {
 	script := "docker rm -f " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker remove", script)
 	return err
 }
 
-func (d Docker) WaitOnHTTP(ctx context.Context, endpoint string, interval time.Duration, timeout time.Duration, attempts int) (run.Result, error) {
+func (d Docker) WaitOnHTTP(ctx context.Context, endpoint string, interval time.Duration, timeout time.Duration, attempts int) error {
 	if interval <= 0 {
 		interval = time.Second
 	}
@@ -351,86 +310,39 @@ done
 echo "healthcheck failed for %s" >&2
 exit 1
 `, attempts, timeoutSeconds, run.ShellQuote(endpoint), run.ShellQuote(interval.String()), run.ShellQuote(endpoint))
-	return d.runner.Run(ctx, "docker wait healthy", script)
-}
-
-// NOTE: i want to remove if not simplify drastically all helper func bellow
-
-func parseContainerNames(output string) ([]string, error) {
-	if output == "" {
-		return nil, nil
-	}
-	lines := strings.Split(output, "\n")
-	containers := make([]string, 0, len(lines))
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		parts := strings.Split(line, "\t")
-		if len(parts) != 3 {
-			return nil, fmt.Errorf("invalid docker ps output: %q", line)
-		}
-		containers = append(containers, strings.TrimPrefix(parts[0], "/"))
-	}
-	return containers, nil
+	_, err := d.runner.Run(ctx, "docker wait healthy", script)
+	return err
 }
 
 func imageRef(registry string, image string, tag string) string {
 	if registry == "" && tag == "" {
 		return strings.TrimLeft(image, "/")
 	}
-	image = resolveImage(image)
+	image = strings.TrimLeft(image, "/")
+	if beforeDigest, _, ok := strings.Cut(image, "@"); ok {
+		image = beforeDigest
+	}
+	parts := strings.Split(image, "/")
+	if len(parts) > 1 {
+		first := parts[0]
+		hasRegistry := strings.Contains(first, ".") ||
+			strings.Contains(first, ":") ||
+			first == "localhost" ||
+			first == "127.0.0.1"
+		if hasRegistry {
+			image = strings.Join(parts[1:], "/")
+		}
+	}
+	lastSlash := strings.LastIndex(image, "/")
+	lastColon := strings.LastIndex(image, ":")
+	if lastColon > lastSlash {
+		image = image[:lastColon]
+	}
 	if registry != "" {
 		image = strings.TrimRight(registry, "/") + "/" + strings.TrimLeft(image, "/")
 	}
 	if tag != "" {
 		image += ":" + tag
-	}
-	return image
-}
-
-func resolveImage(image string) string {
-	image = strings.TrimLeft(image, "/")
-
-	image = stripDigest(image)
-	image = stripRegistryHost(image)
-	image = stripTag(image)
-
-	return image
-}
-
-func stripRegistryHost(image string) string {
-	parts := strings.Split(image, "/")
-	if len(parts) < 2 {
-		return image
-	}
-	if hasRegistryHost(parts[0]) {
-		return strings.Join(parts[1:], "/")
-	}
-	return image
-}
-
-func hasRegistryHost(first string) bool {
-	return strings.Contains(first, ".") ||
-		strings.Contains(first, ":") ||
-		first == "localhost" ||
-		first == "127.0.0.1"
-}
-
-func stripTag(image string) string {
-	lastSlash := strings.LastIndex(image, "/")
-	lastColon := strings.LastIndex(image, ":")
-	if lastColon > lastSlash {
-		return image[:lastColon]
-	}
-	return image
-}
-
-func stripDigest(image string) string {
-	before, _, ok := strings.Cut(image, "@")
-	if ok {
-		return before
 	}
 	return image
 }
@@ -446,20 +358,13 @@ func volumeName(containerName string, target string) string {
 		containerName,
 		strings.TrimPrefix(normalizedTarget, "/"),
 	}, "-")
-	base = normalizeVolumeName(base)
-
-	sum := sha256.Sum256([]byte(containerName + "\x00" + normalizedTarget))
-	return base + "-" + hex.EncodeToString(sum[:])[:12]
-}
-
-func normalizeVolumeName(value string) string {
-	value = strings.ToLower(value)
+	base = strings.ToLower(base)
 
 	var builder strings.Builder
-	builder.Grow(len(value))
+	builder.Grow(len(base))
 
 	lastDash := false
-	for _, r := range value {
+	for _, r := range base {
 		switch {
 		case r >= 'a' && r <= 'z':
 			builder.WriteRune(r)
@@ -480,7 +385,9 @@ func normalizeVolumeName(value string) string {
 
 	name := strings.Trim(builder.String(), "-.")
 	if name == "" {
-		return "cadock-volume"
+		name = "cadock-volume"
 	}
-	return name
+
+	sum := sha256.Sum256([]byte(containerName + "\x00" + normalizedTarget))
+	return name + "-" + hex.EncodeToString(sum[:])[:12]
 }

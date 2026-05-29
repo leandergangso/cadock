@@ -26,15 +26,17 @@ func NewRootCmd() *cobra.Command {
 
 	addGroupCommand(root, "Commands:",
 		newInitCmd(flags),
+		newBootstrapCmd(flags),
 		newConfigCmd(flags),
 		newSecretCmd(flags),
 		newRecipientCmd(flags),
 		newDeployCmd(flags),
-		newBootstrapCmd(flags),
-		newTunnelCmd(flags),
 	)
 
-	groupID := addGroupCommand(root, "Utilities:")
+	groupID := addGroupCommand(root, "Utilities:",
+		newCaddyCmd(flags),
+		newTunnelCmd(flags),
+	)
 	root.SetHelpCommandGroupID(groupID)
 	root.SetCompletionCommandGroupID(groupID)
 

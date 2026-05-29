@@ -60,6 +60,17 @@ func (f File) Validate() error {
 	if len(f.Services) == 0 {
 		errs = append(errs, fmt.Errorf("services is required"))
 	}
+	if f.Caddy.OnDemandTLS.Endpoint != "" && len(f.Caddy.OnDemandTLS.Subjects) == 0 {
+		errs = append(errs, fmt.Errorf("caddy.on_demand_tls.subjects is required when caddy.on_demand_tls.endpoint is configured"))
+	}
+	if f.Caddy.OnDemandTLS.Endpoint == "" && len(f.Caddy.OnDemandTLS.Subjects) > 0 {
+		errs = append(errs, fmt.Errorf("caddy.on_demand_tls.endpoint is required when caddy.on_demand_tls.subjects is configured"))
+	}
+	for i, subject := range f.Caddy.OnDemandTLS.Subjects {
+		if subject == "" {
+			errs = append(errs, fmt.Errorf("caddy.on_demand_tls.subjects.%d is required when on-demand TLS is configured", i))
+		}
+	}
 
 	for serviceName, service := range f.Services {
 		if service.Image == "" {

@@ -11,7 +11,11 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 fi
 
 if [ "$(id -u)" -ne 0 ]; then
-	echo "root is required to install docker" >&2
+	if command -v docker >/dev/null 2>&1; then
+		echo "docker is installed but not reachable for this user; add the user to the docker group or run as root" >&2
+	else
+		echo "root is required to install docker" >&2
+	fi
 	exit 1
 fi
 
@@ -51,7 +55,7 @@ if ! command -v systemctl >/dev/null 2>&1; then
 	exit 1
 fi
 
-apt-get update
+apt-get update -y
 apt-get install -y ca-certificates curl
 
 install -m 0755 -d /etc/apt/keyrings
@@ -79,7 +83,7 @@ Architectures: $ARCH
 Signed-By: /etc/apt/keyrings/docker.asc
 EOF
 
-apt-get update
+apt-get update -y
 apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
 systemctl enable docker

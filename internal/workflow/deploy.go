@@ -19,7 +19,7 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
-func RunDeploy(ctx context.Context, file config.File, tag string, allowDirty bool) error {
+func RunDeploy(ctx context.Context, file config.File, tag string, allowDirty bool, pushLatest bool) error {
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
@@ -28,6 +28,7 @@ func RunDeploy(ctx context.Context, file config.File, tag string, allowDirty boo
 		file:             file,
 		tag:              tag,
 		allowDirty:       allowDirty,
+		pushLatest:       pushLatest,
 		isDirty:          false,
 		containersToKeep: make(map[string]map[string]struct{}),
 	}
@@ -42,6 +43,7 @@ type deploy struct {
 	reporter   *ui.Reporter
 	file       config.File
 	allowDirty bool
+	pushLatest bool
 	tag        string
 
 	isDirty          bool
@@ -50,6 +52,9 @@ type deploy struct {
 
 func (d *deploy) run(ctx context.Context) error {
 	buildImages := d.tag == ""
+	if !buildImages && d.pushLatest {
+		return fmt.Errorf("--latest can only be used when building images")
+	}
 
 	err := d.prepareLocal(ctx, buildImages)
 	if err != nil {
@@ -74,7 +79,7 @@ func (d *deploy) run(ctx context.Context) error {
 			}
 
 			d.reporter.Step("Push image %q", name)
-			err = localDocker.Push(ctx, d.file.Registry.Server, service.Image, d.tag)
+			err = localDocker.Push(ctx, d.file.Registry.Server, service.Image, d.tag, d.pushLatest)
 			if err != nil {
 				return err
 			}
@@ -197,29 +202,15 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 	d.reporter.Step("Preflight server %q", serverName)
 	_, err := sshRunner.Run(ctx, "server docker preflight", "docker info >/dev/null 2>&1")
 	dockerReady := err == nil
-	caddyReady := !serverHasCaddy
-	if serverHasCaddy {
-		_, _, err = sshCaddy.GetOnDemandTLS(ctx)
-		caddyReady = err == nil
-		if err != nil {
-			return fmt.Errorf("server %q caddy preflight failed: %w", serverName, err)
-		}
-	}
-
-	if dockerReady && caddyReady {
-		return nil
-	}
-
-	result, err := sshRunner.Run(ctx, "server root check", "id -u")
-	if err != nil {
-		return fmt.Errorf("server %q root check failed: %w", serverName, err)
-	}
-	isRoot := strings.TrimSpace(result.StdoutRaw) == "0"
-	if !isRoot {
-		return fmt.Errorf("server %q is not deploy-ready; run bootstrap or prepare Docker/Caddy manually", serverName)
-	}
 
 	if !dockerReady {
+		result, err := sshRunner.Run(ctx, "server root check", "id -u")
+		if err != nil {
+			return fmt.Errorf("server %q root check failed: %w", serverName, err)
+		}
+		if result.StdoutText() != "0" {
+			return fmt.Errorf("server %q docker is not deploy-ready for this user; run bootstrap as root or add the deploy user to the docker group", serverName)
+		}
 		d.reporter.Step("Ensure docker on %q", serverName)
 		err = sshDocker.EnsureInstalled(ctx)
 		if err != nil {
@@ -230,52 +221,52 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 		return nil
 	}
 
-	if !caddyReady {
-		d.reporter.Step("Ensure caddy on %q", serverName)
-		err = sshCaddy.EnsureInstalled(ctx)
-		if err != nil {
-			return fmt.Errorf("server %q caddy is not deploy-ready: %w", serverName, err)
-		}
+	d.reporter.Step("Ensure caddy on %q", serverName)
+	err = sshCaddy.EnsureInstalled(ctx)
+	if err != nil {
+		return fmt.Errorf("server %q caddy is not deploy-ready: %w", serverName, err)
 	}
 
-	ask := d.file.Caddy.OnDemandTLS.Ask
-	currentAsk, hasAsk, err := sshCaddy.GetOnDemandTLS(ctx)
+	endpoint := d.file.Caddy.OnDemandTLS.Endpoint
+	subjects := d.file.Caddy.OnDemandTLS.Subjects
+	currentEndpoint, hasEndpoint, err := sshCaddy.GetOnDemandTLS(ctx)
 	if err != nil {
 		return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
 	}
-	if hasAsk && currentAsk != ask {
-		ok, err := ui.Confirm(fmt.Sprintf("Override Caddy on-demand TLS ask on %q? This affects all services on the server.", serverName))
+	if hasEndpoint && endpoint == "" {
+		ok, err := ui.Confirm(fmt.Sprintf("Clear Caddy on-demand TLS permission endpoint on %q? This affects all services on the server.", serverName))
 		if err != nil {
 			return err
 		}
 		if !ok {
-			return fmt.Errorf("server %q caddy on-demand tls ask remains %q, refusing to continue with desired %q", serverName, currentAsk, ask)
+			return fmt.Errorf("server %q caddy on-demand tls permission endpoint remains %q, refusing to continue with desired empty value", serverName, currentEndpoint)
 		}
-		err = sshCaddy.SetOnDemandTLS(ctx, ask)
+		err = sshCaddy.SetOnDemandTLS(ctx, endpoint, subjects)
 		if err != nil {
 			return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
 		}
 		return nil
 	}
-	if !hasAsk && ask != "" {
-		err = sshCaddy.SetOnDemandTLS(ctx, ask)
+	if hasEndpoint && currentEndpoint != endpoint {
+		ok, err := ui.Confirm(fmt.Sprintf("Override Caddy on-demand TLS permission endpoint on %q? This affects all services on the server.", serverName))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("server %q caddy on-demand tls permission endpoint remains %q, refusing to continue with desired %q", serverName, currentEndpoint, endpoint)
+		}
+		err = sshCaddy.SetOnDemandTLS(ctx, endpoint, subjects)
 		if err != nil {
 			return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
 		}
 		return nil
 	}
-	if hasAsk && ask == "" {
-		ok, err := ui.Confirm(fmt.Sprintf("Clear Caddy on-demand TLS ask on %q? This affects all services on the server.", serverName))
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return fmt.Errorf("server %q caddy on-demand tls ask remains %q, refusing to continue with desired empty value", serverName, currentAsk)
-		}
-		err = sshCaddy.SetOnDemandTLS(ctx, ask)
+	if endpoint != "" {
+		err = sshCaddy.SetOnDemandTLS(ctx, endpoint, subjects)
 		if err != nil {
 			return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
 		}
+		return nil
 	}
 	return nil
 }
@@ -366,7 +357,7 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 		}
 
 		if len(containers) > 0 {
-			message := fmt.Sprintf("Replace accessory %q on %q? This may cause downtime.", name, serverName)
+			message := fmt.Sprintf("Replace accessory %q on %q? Old containers will be removed before the replacement starts because ports are published.", name, serverName)
 			if createBeforeReplace {
 				message = fmt.Sprintf("Replace accessory %q on %q? A replacement will be started before old containers are removed.", name, serverName)
 			}
@@ -397,17 +388,16 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 			return err
 		}
 		err = sshDocker.Create(ctx, docker.ContainerSpec{
-			Name:        replacementName,
-			Alias:       name,
-			VolumeOwner: volumeOwner,
-			Image:       accessory.Image,
-			Labels:      labels,
-			Network:     networkName,
-			Ports:       accessory.Ports,
-			Entrypoint:  accessory.Entrypoint,
-			Command:     accessory.Command,
-			Env:         env,
-			Volumes:     accessory.Volumes,
+			Name:         replacementName,
+			VolumeOwner:  volumeOwner,
+			Image:        accessory.Image,
+			Labels:       labels,
+			Network:      networkName,
+			PortMappings: accessory.Ports,
+			Entrypoint:   accessory.Entrypoint,
+			Command:      accessory.Command,
+			Env:          env,
+			Volumes:      accessory.Volumes,
 		})
 		if err != nil {
 			return err
@@ -538,14 +528,13 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 				containerLabels := maps.Clone(currentLabels)
 				err = sshDocker.Create(ctx, docker.ContainerSpec{
 					Name:        desiredName,
-					Alias:       name,
 					VolumeOwner: volumeOwner,
 					Registry:    d.file.Registry.Server,
 					Image:       service.Image,
 					Tag:         d.tag,
 					Labels:      containerLabels,
 					Network:     networkName,
-					Port:        port,
+					PublishPort: port,
 					Entrypoint:  service.Entrypoint,
 					Command:     service.Command,
 					Env:         env,
@@ -575,7 +564,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 
 		if service.Caddy != nil {
 			d.reporter.Step("Switch traffic for %q on %q", name, serverName)
-			err = sshCaddy.EnsureRoute(ctx, d.file.Name+"-"+name, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck)
+			err = sshCaddy.EnsureRoute(ctx, "cadock-service-"+d.file.Name+"-"+name, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck)
 			if err != nil {
 				d.removeCreated(ctx, step, sshDocker, created)
 				return err
@@ -631,8 +620,7 @@ func (d *deploy) waitService(ctx context.Context, sshDocker docker.Docker, servi
 		d.removeCreated(ctx, step, sshDocker, created)
 		return "", fmt.Errorf("invalid healthcheck timeout %q: %w", service.Caddy.Healthcheck.Timeout, err)
 	}
-	_, err = sshDocker.WaitOnHTTP(ctx, endpoint, interval, timeout, 60)
-	if err != nil {
+	if err = sshDocker.WaitOnHTTP(ctx, endpoint, interval, timeout, 60); err != nil {
 		d.removeCreated(ctx, step, sshDocker, created)
 		return "", err
 	}

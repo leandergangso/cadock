@@ -120,9 +120,9 @@ func (h *bootstrap) run(ctx context.Context) error {
 
 	h.reporter.Step("Update packages")
 	if _, err := sshRunner.Run(ctx, "bootstrap update packages", `
-apt-get update
-apt-get -y upgrade
-apt-get -y autoremove
+apt-get update -y
+apt-get upgrade -y
+apt-get autoremove -y
 `); err != nil {
 		return err
 	}
