@@ -52,7 +52,10 @@ func (ssh SSH) args(target string) ([]string, error) {
 	}
 
 	if !isCI() {
-		controlPath := ssh.controlPath()
+		controlPath := filepath.Join(os.TempDir(), "cadock-ssh", "%C")
+		if err := os.MkdirAll(filepath.Dir(controlPath), 0o700); err != nil {
+			return nil, err
+		}
 		args = append(args,
 			"-o", "ControlMaster=auto",
 			"-o", "ControlPersist=60s",
@@ -73,11 +76,6 @@ func (ssh SSH) target() (string, error) {
 		return ssh.user + "@" + ssh.host, nil
 	}
 	return ssh.host, nil
-}
-
-func (ssh SSH) controlPath() string {
-	controlDir := filepath.Join(os.TempDir(), "cadock-ssh")
-	return filepath.Join(controlDir, "%C")
 }
 
 func isCI() bool {
