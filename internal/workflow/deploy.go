@@ -209,7 +209,7 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 			return fmt.Errorf("server %q root check failed: %w", serverName, err)
 		}
 		if result.StdoutText() != "0" {
-			return fmt.Errorf("server %q docker is not deploy-ready for this user; run bootstrap as root or add the deploy user to the docker group", serverName)
+			return fmt.Errorf("server %q docker is not deploy-ready for this user; run bootstrap with --user flag as root or add the deploy user to the docker group", serverName)
 		}
 		d.reporter.Step("Ensure docker on %q", serverName)
 		err = sshDocker.EnsureInstalled(ctx)
