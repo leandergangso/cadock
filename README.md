@@ -18,42 +18,47 @@ task build
 
 ## Getting Started
 
-1. Create a starter project:
+1. Create a starter project.
 
    ```bash
    cadock init
    ```
 
-1. Edit `deploy.yaml`, then add recipients and secrets:
+1. Add secrets and recipients.
 
    ```bash
    cadock secret add REGISTRY_TOKEN=supersecret
-    # optionally add other recipients
    cadock recipient add age1...
    ```
 
-1. Validate the config:
+1. Validate the config.
 
    ```bash
    cadock config validate
    ```
 
-1. Bootstrap each target server before deploys or tunnels:
+1. Bootstrap each server once before `deploy` or `tunnel`.
 
    ```bash
    cadock bootstrap <ssh-target> --user <admin-user>
    ```
 
-1. Deploys:
+1. Deploy the current image set.
 
    ```bash
    cadock deploy
    ```
 
-1. Deploy previous versions:
+1. Deploy an existing image tag.
 
    ```bash
    cadock deploy --tag <image-tag>
    ```
 
-`cadock deploy` and `cadock tunnel` expect Docker and Caddy to already be installed and reachable on the server. Use `cadock bootstrap` first to provision them.
+1. Expose a local app through a temporary tunnel.
+
+   ```bash
+   cadock tunnel <ssh-target> --domain example.com --local 3000 --remote 8080
+   ```
+
+`cadock deploy` and `cadock tunnel` expect Docker and Caddy to already be installed and reachable on the server. Run `cadock bootstrap` first to provision them.

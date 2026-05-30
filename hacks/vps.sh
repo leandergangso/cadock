@@ -87,6 +87,7 @@ package_update: true
 packages:
   - openssh-server
   - sudo
+  - jq
 runcmd:
   - ssh-keygen -A || true
   - systemctl enable --now ssh || systemctl enable --now sshd || true
@@ -258,11 +259,29 @@ clean_vm() {
 	info "Cleaned $BASE_DIR"
 }
 
+show_caddy_config() {
+	if ! running; then
+		fail "VM is not running"
+	fi
+
+	info "Showing Caddy config"
+	ssh \
+		-i "$SSH_KEY" \
+		-o BatchMode=yes \
+		-o ConnectTimeout=5 \
+		-o StrictHostKeyChecking=no \
+		-o UserKnownHostsFile=/dev/null \
+		-p "$SSH_PORT" \
+		root@127.0.0.1 \
+		'curl -fsS http://localhost:2019/config/ | jq'
+}
+
 run_menu() {
 	echo "Select an action:"
 	echo "  1) start"
 	echo "  2) stop"
 	echo "  3) clean"
+	echo "  4) caddy config"
 	printf "Enter number [1]: "
 	read -r choice
 
@@ -276,10 +295,32 @@ run_menu() {
 		3)
 			clean_vm
 			;;
+		4)
+			show_caddy_config
+			;;
 		*)
 			fail "invalid selection: $choice"
 			;;
 	esac
 }
 
-run_menu
+case "${1:-}" in
+	start)
+		start_vm
+		;;
+	stop)
+		stop_vm
+		;;
+	clean)
+		clean_vm
+		;;
+	config|caddy-config)
+		show_caddy_config
+		;;
+	""|menu)
+		run_menu
+		;;
+	*)
+		fail "unknown action: $1"
+		;;
+esac
