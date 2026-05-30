@@ -72,11 +72,11 @@ func (b *bootstrap) run(ctx context.Context) error {
 		ui.Warn("It will bootstrap admin user %q and add the user to the docker group.", b.user)
 	}
 	if b.harden {
-		ui.Warn("It will harden SSH and enable the firewall.")
+		ui.Warn("It will harden SSH and setup firewall.")
 		if b.user != "" {
 			ui.Warn("It will disable root SSH login after the admin user is created.")
 		} else {
-			ui.Warn("Root SSH login will stay enabled because no admin user was specified.")
+			ui.Warn("Root SSH login will stay enabled because no --user was specified.")
 		}
 	}
 	confirmText := "Proceed with bootstrap?"

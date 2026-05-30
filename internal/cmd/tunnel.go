@@ -64,7 +64,6 @@ func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []str
 	sshRunner := run.NewSSH(sshTarget, "", sshPort, nil)
 	sshCaddy := caddy.New(sshRunner)
 
-	ui.Line("")
 	ui.Info("Starting tunnel")
 	ui.Line("  target: %s", sshTarget)
 	ui.Line("  domains: %s", strings.Join(domains, ", "))
@@ -74,12 +73,11 @@ func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []str
 		ui.Line("  ssh port: %d", sshPort)
 	}
 	ui.Line("")
-	ui.Info("Checking tunnel prerequisites")
+
 	ui.Info("Checking SSH target...")
 	if _, err := sshRunner.Run(ctx, "SSH target check", "true"); err != nil {
 		return err
 	}
-
 	ui.Info("Checking remote Caddy admin API...")
 	if err := sshCaddy.CheckReady(ctx); err != nil {
 		return err

@@ -227,13 +227,13 @@ func (c Caddy) EnsureRoute(ctx context.Context, projectID string, kind string, n
 	return err
 }
 
-func (c Caddy) GetOnDemandTLS(ctx context.Context) (string, bool, error) {
+func (c Caddy) GetOnDemandTLS(ctx context.Context) (string, error) {
 	status, err := c.status(ctx, tlsOnDemandPermissionPath)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	if status != "200" {
-		return "", false, nil
+		return "", nil
 	}
 
 	var cfg struct {
@@ -241,13 +241,13 @@ func (c Caddy) GetOnDemandTLS(ctx context.Context) (string, bool, error) {
 	}
 	res, err := c.request(ctx, "caddy read on-demand tls permission", "GET", tlsOnDemandPermissionPath, nil)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	if err := json.Unmarshal([]byte(res.StdoutRaw), &cfg); err != nil {
-		return "", false, err
+		return "", err
 	}
 
-	return cfg.Endpoint, cfg.Endpoint != "", nil
+	return cfg.Endpoint, nil
 }
 
 func (c Caddy) DeleteRoute(ctx context.Context, name string) error {

@@ -53,10 +53,8 @@ type deploy struct {
 	tag        string
 
 	isDirty          bool
-	containersToKeep containerKeepSet
+	containersToKeep map[string]map[string]struct{}
 }
-
-type containerKeepSet map[string]map[string]struct{}
 
 func (d *deploy) run(ctx context.Context) error {
 	buildImages := d.tag == ""
@@ -65,6 +63,11 @@ func (d *deploy) run(ctx context.Context) error {
 	}
 
 	err := d.prepareLocal(ctx, buildImages)
+	if err != nil {
+		return err
+	}
+
+	err = d.checkServers(ctx)
 	if err != nil {
 		return err
 	}
@@ -100,7 +103,7 @@ func (d *deploy) run(ctx context.Context) error {
 		sshDocker := docker.New(sshRunner)
 		sshCaddy := caddy.New(sshRunner)
 
-		err = d.prepareServer(ctx, serverName, sshRunner, sshDocker, sshCaddy)
+		err = d.prepareServer(ctx, serverName, sshDocker, sshCaddy)
 		if err != nil {
 			return err
 		}
@@ -120,6 +123,46 @@ func (d *deploy) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+	}
+
+	return nil
+}
+
+func (d *deploy) checkServers(ctx context.Context) error {
+	for serverName, server := range d.file.Servers {
+		sshRunner := run.NewSSH(server.Host, server.User, server.Port, d.reporter.Output())
+		sshDocker := docker.New(sshRunner)
+		sshCaddy := caddy.New(sshRunner)
+
+		if err := d.checkServer(ctx, serverName, sshDocker, sshCaddy); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *deploy) checkServer(ctx context.Context, serverName string, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
+	serverHasCaddy := false
+	for _, service := range d.file.Services {
+		if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
+			continue
+		}
+		serverHasCaddy = true
+		break
+	}
+
+	d.reporter.Step("Check docker on %q", serverName)
+	if err := sshDocker.CheckReady(ctx); err != nil {
+		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
+	}
+
+	if !serverHasCaddy {
+		return nil
+	}
+
+	d.reporter.Step("Check caddy on %q", serverName)
+	if err := sshCaddy.CheckReady(ctx); err != nil {
+		return fmt.Errorf("server %q caddy is not deploy-ready: %w", serverName, err)
 	}
 
 	return nil
@@ -149,33 +192,6 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 		return fmt.Errorf("missing required commands: %s", strings.Join(missing, ", "))
 	}
 
-	d.reporter.Step("Login to registry")
-	password, err := secret.Get(d.file.Secrets.File, d.file.Registry.Password)
-	if err != nil {
-		return err
-	}
-	err = localDocker.Login(ctx, d.file.Registry.Server, d.file.Registry.Username, password)
-	if err != nil {
-		return err
-	}
-
-	if !buildImages {
-		for name, service := range d.file.Services {
-			d.reporter.Step("Check image tag %q", name)
-			err = localDocker.HasManifest(ctx, d.file.Registry.Server, service.Image, d.tag)
-			if err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	d.reporter.Step("Check docker daemon")
-	_, err = localRunner.Run(ctx, "check docker daemon", "docker info >/dev/null")
-	if err != nil {
-		return err
-	}
-
 	step := d.reporter.Step("Check GIT state")
 	result, err := localRunner.Run(ctx, "git is dirty", "git status --porcelain")
 	if err != nil {
@@ -198,10 +214,37 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 		d.tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
 	}
 
+	d.reporter.Step("Check docker daemon")
+	_, err = localRunner.Run(ctx, "check docker daemon", "docker info >/dev/null")
+	if err != nil {
+		return err
+	}
+
+	d.reporter.Step("Login to registry")
+	password, err := secret.Get(d.file.Secrets.File, d.file.Registry.Password)
+	if err != nil {
+		return err
+	}
+	err = localDocker.Login(ctx, d.file.Registry.Server, d.file.Registry.Username, password)
+	if err != nil {
+		return err
+	}
+
+	if !buildImages {
+		for name, service := range d.file.Services {
+			d.reporter.Step("Check image tag %q", name)
+			err = localDocker.HasManifest(ctx, d.file.Registry.Server, service.Image, d.tag)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
 	return nil
 }
 
-func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner run.Runner, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
+func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
 	serverHasCaddy := false
 	for _, service := range d.file.Services {
 		if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
@@ -211,12 +254,13 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 		break
 	}
 
-	d.reporter.Step("Preflight server %q", serverName)
 	d.reporter.Step("Check docker on %q", serverName)
 	if err := sshDocker.CheckReady(ctx); err != nil {
 		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
 	}
+
 	if !serverHasCaddy {
+		// caddy not used, skip check
 		return nil
 	}
 
@@ -227,11 +271,11 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 
 	endpoint := d.file.Caddy.OnDemandTLS.Endpoint
 	subjects := d.file.Caddy.OnDemandTLS.Subjects
-	currentEndpoint, hasEndpoint, err := sshCaddy.GetOnDemandTLS(ctx)
+	currentEndpoint, err := sshCaddy.GetOnDemandTLS(ctx)
 	if err != nil {
 		return fmt.Errorf("server %q caddy tls automation is not deploy-ready: %w", serverName, err)
 	}
-	if hasEndpoint && endpoint == "" {
+	if currentEndpoint != "" && endpoint == "" {
 		ok, err := ui.Confirm(ctx, fmt.Sprintf("Clear Caddy on-demand TLS permission endpoint on %q? This affects all services on the server.", serverName))
 		if err != nil {
 			return err
@@ -245,7 +289,7 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 		}
 		return nil
 	}
-	if hasEndpoint && currentEndpoint != endpoint {
+	if currentEndpoint != "" && currentEndpoint != endpoint {
 		ok, err := ui.Confirm(ctx, fmt.Sprintf("Override Caddy on-demand TLS permission endpoint on %q? This affects all services on the server.", serverName))
 		if err != nil {
 			return err
@@ -266,6 +310,7 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 		}
 		return nil
 	}
+
 	return nil
 }
 
