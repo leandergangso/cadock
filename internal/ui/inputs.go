@@ -46,13 +46,14 @@ func Select(ctx context.Context, prompt string, options []string) (int, error) {
 		return -1, err
 	}
 
+	Line("%s:", prompt)
 	for i, option := range options {
 		Line("  %d) %s", i+1, option)
 	}
 
 	reader := bufio.NewReader(os.Stdin)
 	for {
-		Line("%s [1-%d]", prompt, len(options))
+		fmt.Fprintf(os.Stderr, "Choose between [1-%d] ", len(options))
 		answerCh := make(chan string, 1)
 		errCh := make(chan error, 1)
 		go func() {

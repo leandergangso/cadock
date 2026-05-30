@@ -101,17 +101,20 @@ apt-get autoremove -y
 	}
 
 	b.reporter.Step("Set timezone")
-	if _, err := sshRunner.Run(ctx, "bootstrap timezone", fmt.Sprintf(`
-timedatectl set-timezone %s
-`, run.ShellQuote(b.timezone))); err != nil {
+	_, err = sshRunner.Run(ctx, "bootstrap timezone", fmt.Sprintf(`
+timedatectl set-timezone %s && echo "timezone: %s"
+`, run.ShellQuote(b.timezone), b.timezone))
+	if err != nil {
 		return err
 	}
 
 	b.reporter.Step("Install security packages")
 	securityPackages := []string{"ufw", "fail2ban", "unattended-upgrades"}
-	if _, err := sshRunner.Run(ctx, "bootstrap install packages", `
+	_, err = sshRunner.Run(ctx, "bootstrap install packages", `
 apt-get install -y `+strings.Join(securityPackages, " ")+`
-`); err != nil {
+echo `+strings.Join(securityPackages, ", ")+`
+`)
+	if err != nil {
 		return err
 	}
 
@@ -126,20 +129,34 @@ apt-get install -y `+strings.Join(securityPackages, " ")+`
 	}
 
 	if b.user != "" {
-		b.reporter.Step("Bootstrap admin user")
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		adminKeyPath, adminKeyText, err := b.selectAdminPublicKey(ctx, home)
-		if err != nil {
-			return err
-		}
-		if adminKeyPath == "" {
-			return fmt.Errorf("no SSH public key found in %s/.ssh; generate one with `ssh-keygen -t ed25519` if needed", home)
-		}
+		return b.adminUser(ctx, sshRunner)
+	}
+	if b.harden {
+		return b.runHarden(ctx, sshRunner)
+	}
 
-		if _, err := sshRunner.Run(ctx, "bootstrap admin user", fmt.Sprintf(`
+	return nil
+}
+
+func (b *bootstrap) adminUser(ctx context.Context, sshRunner run.SSH) error {
+	b.reporter.Step("Bootstrap admin user")
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	existingAuthorizedKeys, err := b.readRemoteAuthorizedKeys(ctx, sshRunner)
+	if err != nil {
+		return err
+	}
+	adminKeyPath, adminKeyText, err := b.selectAdminPublicKey(ctx, home, existingAuthorizedKeys)
+	if err != nil {
+		return err
+	}
+	if adminKeyPath == "" {
+		return fmt.Errorf("no SSH public key found in %s/.ssh; generate one with `ssh-keygen -t ed25519` if needed", home)
+	}
+
+	if _, err := sshRunner.Run(ctx, "bootstrap admin user", fmt.Sprintf(`
 ADMIN_USER=%s
 ADMIN_KEY=%s
 
@@ -163,20 +180,47 @@ fi
 chmod 600 "$auth_file"
 chown -R "$ADMIN_USER":"$ADMIN_USER" "$admin_home/.ssh"
 `, run.ShellQuote(b.user), run.ShellQuote(adminKeyText))); err != nil {
-			return err
-		}
+		return err
 	}
 
-	if b.harden {
-		b.reporter.Step("Harden SSH")
-		sshConfig := "PasswordAuthentication no\nKbdInteractiveAuthentication no\nChallengeResponseAuthentication no\nPermitEmptyPasswords no\n"
-		if b.user != "" {
-			sshConfig = "PermitRootLogin no\n" + sshConfig
+	return nil
+}
+
+func (b *bootstrap) readRemoteAuthorizedKeys(ctx context.Context, sshRunner run.Runner) (map[string]struct{}, error) {
+	res, err := sshRunner.Run(ctx, "bootstrap read authorized keys", fmt.Sprintf(`
+if id -u %s >/dev/null 2>&1; then
+	admin_home="$(getent passwd %s | cut -d: -f6)"
+	auth_file="$admin_home/.ssh/authorized_keys"
+	if [ -r "$auth_file" ]; then
+		cat "$auth_file"
+	fi
+fi
+`, run.ShellQuote(b.user), run.ShellQuote(b.user)))
+	if err != nil {
+		return nil, err
+	}
+
+	keys := make(map[string]struct{})
+	for _, line := range strings.Split(res.StdoutText(), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
 		}
-		if b.sshPort != 22 {
-			sshConfig = "Port " + strconv.Itoa(b.sshPort) + "\n" + sshConfig
-		}
-		if _, err := sshRunner.Run(ctx, "hardening sshd", fmt.Sprintf(`
+		keys[line] = struct{}{}
+	}
+	return keys, nil
+}
+
+func (b *bootstrap) runHarden(ctx context.Context, sshRunner run.SSH) error {
+	b.reporter.Step("Harden SSH")
+	sshConfig := "PasswordAuthentication no\nKbdInteractiveAuthentication no\nChallengeResponseAuthentication no\nPermitEmptyPasswords no\n"
+	if b.user != "" {
+		sshConfig = "PermitRootLogin no\n" + sshConfig
+	}
+	if b.sshPort != 22 {
+		sshConfig = "Port " + strconv.Itoa(b.sshPort) + "\n" + sshConfig
+	}
+	if _, err := sshRunner.Run(ctx, "hardening sshd", fmt.Sprintf(`
 install -d -m 0755 /etc/ssh/sshd_config.d
 
 cat <<'EOF' | tee /etc/ssh/sshd_config.d/99-cadock-hardening.conf >/dev/null
@@ -184,11 +228,11 @@ cat <<'EOF' | tee /etc/ssh/sshd_config.d/99-cadock-hardening.conf >/dev/null
 
 sshd -t
 		`, sshConfig)); err != nil {
-			return err
-		}
+		return err
+	}
 
-		b.reporter.Step("Configure firewall")
-		if _, err := sshRunner.Run(ctx, "hardening firewall", fmt.Sprintf(`
+	b.reporter.Step("Configure firewall")
+	if _, err := sshRunner.Run(ctx, "hardening firewall", fmt.Sprintf(`
 ufw --force reset
 ufw default deny incoming
 ufw default allow outgoing
@@ -197,11 +241,11 @@ ufw allow 80/tcp
 ufw allow 443/tcp
 ufw --force enable
 		`, b.sshPort)); err != nil {
-			return err
-		}
+		return err
+	}
 
-		b.reporter.Step("Configure fail2ban")
-		if _, err := sshRunner.Run(ctx, "hardening fail2ban", fmt.Sprintf(`
+	b.reporter.Step("Configure fail2ban")
+	if _, err := sshRunner.Run(ctx, "hardening fail2ban", fmt.Sprintf(`
 cat <<EOF | tee /etc/fail2ban/jail.local >/dev/null
 [DEFAULT]
 bantime = 600
@@ -215,11 +259,11 @@ EOF
 
 systemctl enable --now fail2ban
 		`, b.sshPort)); err != nil {
-			return err
-		}
+		return err
+	}
 
-		b.reporter.Step("Enable unattended upgrades")
-		if _, err := sshRunner.Run(ctx, "hardening unattended upgrades", `
+	b.reporter.Step("Enable unattended upgrades")
+	if _, err := sshRunner.Run(ctx, "hardening unattended upgrades", `
 cat <<'EOF' | tee /etc/apt/apt.conf.d/20auto-upgrades >/dev/null
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
@@ -232,20 +276,20 @@ Unattended-Upgrade::Automatic-Reboot "true";
 Unattended-Upgrade::Automatic-Reboot-Time "03:00";
 EOF
 		`); err != nil {
-			return err
-		}
+		return err
+	}
 
-		b.reporter.Step("Enable time sync")
-		if _, err := sshRunner.Run(ctx, "hardening timesync", `
+	b.reporter.Step("Enable time sync")
+	if _, err := sshRunner.Run(ctx, "hardening timesync", `
 if systemctl list-unit-files systemd-timesyncd.service >/dev/null 2>&1; then
 	systemctl enable --now systemd-timesyncd
 fi
 		`); err != nil {
-			return err
-		}
+		return err
+	}
 
-		b.reporter.Step("Restart SSH")
-		if _, err := sshRunner.Run(ctx, "hardening restart ssh", `
+	b.reporter.Step("Restart SSH")
+	if _, err := sshRunner.Run(ctx, "hardening restart ssh", `
 if systemctl list-unit-files ssh.service >/dev/null 2>&1; then
 	ssh_service="ssh"
 elif systemctl list-unit-files sshd.service >/dev/null 2>&1; then
@@ -257,13 +301,13 @@ fi
 
 systemctl restart "$ssh_service"
 		`); err != nil {
-			ui.Warn("SSH restart may have closed the connection: %v", err)
-		}
+		ui.Warn("SSH restart may have closed the connection: %v", err)
 	}
+
 	return nil
 }
 
-func (b *bootstrap) selectAdminPublicKey(ctx context.Context, home string) (string, string, error) {
+func (b *bootstrap) selectAdminPublicKey(ctx context.Context, home string, existingAuthorizedKeys map[string]struct{}) (string, string, error) {
 	keyPaths, err := filepath.Glob(filepath.Join(home, ".ssh", "*.pub"))
 	if err != nil {
 		return "", "", err
@@ -294,11 +338,21 @@ func (b *bootstrap) selectAdminPublicKey(ctx context.Context, home string) (stri
 		return candidates[0].path, candidates[0].text, nil
 	}
 
+	matches := make([]keyCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if _, ok := existingAuthorizedKeys[candidate.text]; ok {
+			matches = append(matches, candidate)
+		}
+	}
+	if len(matches) > 0 {
+		return matches[0].path, matches[0].text, nil
+	}
+
 	options := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
 		options = append(options, filepath.Base(candidate.path))
 	}
-	idx, err := ui.Select(ctx, "Select the SSH public key to install", options)
+	idx, err := ui.Select(ctx, fmt.Sprintf("Select the SSH public key to use for user %q", b.user), options)
 	if err != nil {
 		return "", "", err
 	}

@@ -64,5 +64,6 @@ func runScript(ctx context.Context, command []string, script string, label strin
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return result, ErrInterrupted
 	}
+
 	return result, &ExitError{Result: result, Err: err}
 }

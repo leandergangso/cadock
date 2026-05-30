@@ -8,8 +8,8 @@ import (
 	"strconv"
 )
 
-func NewSSH(host, user string, port int, output OutputFn) *SSH {
-	return &SSH{
+func NewSSH(host, user string, port int, output OutputFn) SSH {
+	return SSH{
 		host:   host,
 		user:   user,
 		port:   port,
@@ -24,7 +24,7 @@ type SSH struct {
 	output OutputFn
 }
 
-func (ssh *SSH) Run(ctx context.Context, label string, script string) (Result, error) {
+func (ssh SSH) Run(ctx context.Context, label string, script string) (Result, error) {
 	target, err := ssh.target()
 	if err != nil {
 		return Result{}, err

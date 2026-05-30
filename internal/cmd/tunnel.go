@@ -65,14 +65,6 @@ func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []str
 	sshCaddy := caddy.New(sshRunner)
 
 	ui.Info("Starting tunnel")
-	ui.Line("  target: %s", sshTarget)
-	ui.Line("  domains: %s", strings.Join(domains, ", "))
-	ui.Line("  local: %s", localTarget)
-	ui.Line("  upstream: %s", remoteTarget)
-	if sshPort > 0 {
-		ui.Line("  ssh port: %d", sshPort)
-	}
-	ui.Line("")
 
 	ui.Info("Checking SSH target...")
 	if _, err := sshRunner.Run(ctx, "SSH target check", "true"); err != nil {
@@ -103,7 +95,6 @@ fi
 		return err
 	}
 
-	ui.Info("Launching SSH tunnel...")
 	defer func() {
 		if err := sshCaddy.DeleteRoute(context.Background(), routeName); err != nil {
 			ui.Warn("could not remove tunnel route: %v", err)
