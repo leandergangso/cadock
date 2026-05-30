@@ -38,6 +38,12 @@ task build
    cadock config validate
    ```
 
+1. Bootstrap each target server before deploys or tunnels:
+
+   ```bash
+   cadock bootstrap <ssh-target> --user <admin-user>
+   ```
+
 1. Deploys:
 
    ```bash
@@ -49,3 +55,5 @@ task build
    ```bash
    cadock deploy --tag <image-tag>
    ```
+
+`cadock deploy` and `cadock tunnel` expect Docker and Caddy to already be installed and reachable on the server. Use `cadock bootstrap` first to provision them.

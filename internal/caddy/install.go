@@ -8,6 +8,36 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
+func (c Caddy) CheckReady(ctx context.Context) error {
+	script := `
+if systemctl is-active --quiet caddy; then
+	echo "caddy service is active; run bootstrap to switch to caddy-api service" >&2
+	exit 1
+fi
+if ! systemctl is-active --quiet caddy-api; then
+	echo "caddy-api is not active; run bootstrap first" >&2
+	exit 1
+fi
+`
+	if _, err := c.runner.Run(ctx, "caddy check service", script); err != nil {
+		return err
+	}
+
+	if _, err := c.runner.Run(ctx, "caddy check admin api", fmt.Sprintf("curl -fsS -o /dev/null %s", configPath)); err != nil {
+		return err
+	}
+
+	status, err := c.status(ctx, cadockServerPath)
+	if err != nil {
+		return err
+	}
+	if status != "200" {
+		return fmt.Errorf("caddy admin API is reachable but cadock server is not configured")
+	}
+
+	return nil
+}
+
 func (c Caddy) EnsureInstalled(ctx context.Context) error {
 	preexisting, err := c.hasCaddyBinary(ctx)
 	if err != nil {

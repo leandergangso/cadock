@@ -212,30 +212,16 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner
 	}
 
 	d.reporter.Step("Preflight server %q", serverName)
-	_, err := sshRunner.Run(ctx, "server docker preflight", "docker info >/dev/null 2>&1")
-	dockerReady := err == nil
-
-	if !dockerReady {
-		result, err := sshRunner.Run(ctx, "server root check", "id -u")
-		if err != nil {
-			return fmt.Errorf("server %q root check failed: %w", serverName, err)
-		}
-		if result.StdoutText() != "0" {
-			return fmt.Errorf("server %q docker is not deploy-ready for this user; run bootstrap with --user flag as root or add the deploy user to the docker group", serverName)
-		}
-		d.reporter.Step("Ensure docker on %q", serverName)
-		err = sshDocker.EnsureInstalled(ctx)
-		if err != nil {
-			return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
-		}
+	d.reporter.Step("Check docker on %q", serverName)
+	if err := sshDocker.CheckReady(ctx); err != nil {
+		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
 	}
 	if !serverHasCaddy {
 		return nil
 	}
 
-	d.reporter.Step("Ensure caddy on %q", serverName)
-	err = sshCaddy.EnsureInstalled(ctx)
-	if err != nil {
+	d.reporter.Step("Check caddy on %q", serverName)
+	if err := sshCaddy.CheckReady(ctx); err != nil {
 		return fmt.Errorf("server %q caddy is not deploy-ready: %w", serverName, err)
 	}
 

@@ -4,6 +4,28 @@ import (
 	"context"
 )
 
+func (d Docker) CheckReady(ctx context.Context) error {
+	script := `
+if docker info >/dev/null 2>&1; then
+	exit 0
+fi
+
+if command -v docker >/dev/null 2>&1; then
+	if [ "$(id -u)" -ne 0 ]; then
+		echo "docker is installed but not reachable for this user; add the user to the docker group or run bootstrap with --user as root" >&2
+	else
+		echo "docker daemon is not reachable; run bootstrap to install and start Docker" >&2
+	fi
+else
+	echo "docker is not installed; run bootstrap first" >&2
+fi
+exit 1
+	`
+
+	_, err := d.runner.Run(ctx, "docker check ready", script)
+	return err
+}
+
 func (d Docker) EnsureInstalled(ctx context.Context) error {
 	script := `
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
