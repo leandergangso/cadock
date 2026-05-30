@@ -21,9 +21,9 @@ func RunUndeploy(ctx context.Context, file config.File) error {
 	}
 
 	u := &undeploy{
-		reporter:   reporter,
-		file:       file,
-		projectID:  projectID,
+		reporter:  reporter,
+		file:      file,
+		projectID: projectID,
 	}
 	err = u.run(ctx)
 	if err != nil {
@@ -33,9 +33,9 @@ func RunUndeploy(ctx context.Context, file config.File) error {
 }
 
 type undeploy struct {
-	reporter   *ui.Reporter
-	file       config.File
-	projectID  string
+	reporter  *ui.Reporter
+	file      config.File
+	projectID string
 }
 
 func (u *undeploy) run(ctx context.Context) error {
@@ -88,6 +88,5 @@ func (u *undeploy) run(ctx context.Context) error {
 		}
 	}
 
-	ui.Success("Project removed")
 	return nil
 }

@@ -201,7 +201,7 @@ fi
 	}
 
 	keys := make(map[string]struct{})
-	for _, line := range strings.Split(res.StdoutText(), "\n") {
+	for line := range strings.SplitSeq(res.StdoutText(), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
