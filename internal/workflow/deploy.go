@@ -36,6 +36,7 @@ func RunDeploy(ctx context.Context, file config.File, tag string, allowDirty boo
 		pushLatest:       pushLatest,
 		isDirty:          false,
 		containersToKeep: make(map[string]map[string]struct{}),
+		caddyServers:     caddyServers(file),
 	}
 	err = deploy.run(ctx)
 	if err != nil {
@@ -54,6 +55,7 @@ type deploy struct {
 
 	isDirty          bool
 	containersToKeep map[string]map[string]struct{}
+	caddyServers     map[string]struct{}
 }
 
 func (d *deploy) run(ctx context.Context) error {
@@ -62,67 +64,71 @@ func (d *deploy) run(ctx context.Context) error {
 		return fmt.Errorf("--latest can only be used when building images")
 	}
 
-	err := d.prepareLocal(ctx, buildImages)
-	if err != nil {
+	if err := d.prepareLocal(ctx, buildImages); err != nil {
 		return err
 	}
-
-	err = d.checkServers(ctx)
-	if err != nil {
+	if err := d.checkServers(ctx); err != nil {
 		return err
 	}
-
 	if buildImages {
-		localRunner := run.NewLocal(d.reporter.Output())
-		localDocker := docker.New(localRunner)
-
-		for name, service := range d.file.Services {
-			d.reporter.Step("Build image %q", name)
-			err := localDocker.Build(ctx, docker.BuildSpec{
-				Registry:   d.file.Registry.Server,
-				Image:      service.Image,
-				Tag:        d.tag,
-				Context:    service.Build.Context,
-				Dockerfile: service.Build.Dockerfile,
-			})
-			if err != nil {
-				return err
-			}
-
-			d.reporter.Step("Push image %q", name)
-			err = localDocker.Push(ctx, d.file.Registry.Server, service.Image, d.tag, d.pushLatest)
-			if err != nil {
-				return err
-			}
+		if err := d.buildAndPushImages(ctx); err != nil {
+			return err
 		}
 	}
 
 	for serverName, server := range d.file.Servers {
-		sshRunner := run.NewSSH(server.Host, server.User, server.Port, d.reporter.Output())
+		if err := d.deployServer(ctx, serverName, server); err != nil {
+			return err
+		}
+	}
 
-		sshDocker := docker.New(sshRunner)
-		sshCaddy := caddy.New(sshRunner)
+	return nil
+}
 
-		err = d.prepareServer(ctx, serverName, sshDocker, sshCaddy)
-		if err != nil {
+func (d *deploy) buildAndPushImages(ctx context.Context) error {
+	localRunner := run.NewLocal(d.reporter.Output())
+	localDocker := docker.New(localRunner)
+
+	for name, service := range d.file.Services {
+		d.reporter.Step("Build image %q", name)
+		if err := localDocker.Build(ctx, docker.BuildSpec{
+			Registry:   d.file.Registry.Server,
+			Image:      service.Image,
+			Tag:        d.tag,
+			Context:    service.Build.Context,
+			Dockerfile: service.Build.Dockerfile,
+		}); err != nil {
 			return err
 		}
-		err = d.deployAccessories(ctx, serverName, sshDocker)
-		if err != nil {
+
+		d.reporter.Step("Push image %q", name)
+		if err := localDocker.Push(ctx, d.file.Registry.Server, service.Image, d.tag, d.pushLatest); err != nil {
 			return err
 		}
-		err = d.deployServices(ctx, serverName, sshDocker, sshCaddy)
-		if err != nil {
-			return err
-		}
-		err = d.pruneRoutes(ctx, serverName, sshCaddy)
-		if err != nil {
-			return err
-		}
-		err = d.prune(ctx, serverName, sshDocker)
-		if err != nil {
-			return err
-		}
+	}
+
+	return nil
+}
+
+func (d *deploy) deployServer(ctx context.Context, serverName string, server config.Server) error {
+	sshRunner := run.NewSSH(server.Host, server.User, server.Port, d.reporter.Output())
+	sshDocker := docker.New(sshRunner)
+	sshCaddy := caddy.New(sshRunner)
+
+	if err := d.prepareServer(ctx, serverName, sshDocker, sshCaddy); err != nil {
+		return err
+	}
+	if err := d.deployAccessories(ctx, serverName, sshDocker); err != nil {
+		return err
+	}
+	if err := d.deployServices(ctx, serverName, sshDocker, sshCaddy); err != nil {
+		return err
+	}
+	if err := d.pruneRoutes(ctx, serverName, sshCaddy); err != nil {
+		return err
+	}
+	if err := d.prune(ctx, serverName, sshDocker); err != nil {
+		return err
 	}
 
 	return nil
@@ -142,21 +148,12 @@ func (d *deploy) checkServers(ctx context.Context) error {
 }
 
 func (d *deploy) checkServer(ctx context.Context, serverName string, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
-	serverHasCaddy := false
-	for _, service := range d.file.Services {
-		if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
-			continue
-		}
-		serverHasCaddy = true
-		break
-	}
-
 	d.reporter.Step("Check docker on %q", serverName)
 	if err := sshDocker.CheckReady(ctx); err != nil {
 		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
 	}
 
-	if !serverHasCaddy {
+	if !d.serverUsesCaddy(serverName) {
 		return nil
 	}
 
@@ -192,26 +189,29 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 		return fmt.Errorf("missing required commands: %s", strings.Join(missing, ", "))
 	}
 
-	step := d.reporter.Step("Check GIT state")
-	result, err := localRunner.Run(ctx, "git is dirty", "git status --porcelain")
-	if err != nil {
-		return err
-	}
-	d.isDirty = result.StdoutText() != ""
-	if d.isDirty && !d.allowDirty {
-		return fmt.Errorf("git worktree is dirty, stash or commit changes")
-	}
-	if d.isDirty {
-		step.Warn("git worktree is dirty")
-	}
+	var err error
+	if buildImages {
+		step := d.reporter.Step("Check GIT state")
+		result, err := localRunner.Run(ctx, "git is dirty", "git status --porcelain")
+		if err != nil {
+			return err
+		}
+		d.isDirty = result.StdoutText() != ""
+		if d.isDirty && !d.allowDirty {
+			return fmt.Errorf("git worktree is dirty, stash or commit changes")
+		}
+		if d.isDirty {
+			step.Warn("git worktree is dirty")
+		}
 
-	result, err = localRunner.Run(ctx, "git short SHA", "git rev-parse --short HEAD")
-	if err != nil {
-		return err
-	}
-	d.tag = result.StdoutText()
-	if d.isDirty {
-		d.tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
+		result, err = localRunner.Run(ctx, "git short SHA", "git rev-parse --short HEAD")
+		if err != nil {
+			return err
+		}
+		d.tag = result.StdoutText()
+		if d.isDirty {
+			d.tag += fmt.Sprintf("-dirty-%d", time.Now().Unix())
+		}
 	}
 
 	d.reporter.Step("Check docker daemon")
@@ -245,22 +245,12 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 }
 
 func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
-	serverHasCaddy := false
-	for _, service := range d.file.Services {
-		if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
-			continue
-		}
-		serverHasCaddy = true
-		break
-	}
-
 	d.reporter.Step("Check docker on %q", serverName)
 	if err := sshDocker.CheckReady(ctx); err != nil {
 		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
 	}
 
-	if !serverHasCaddy {
-		// caddy not used, skip check
+	if !d.serverUsesCaddy(serverName) {
 		return nil
 	}
 
@@ -706,6 +696,10 @@ func (d *deploy) prune(ctx context.Context, serverName string, sshDocker docker.
 }
 
 func (d *deploy) pruneRoutes(ctx context.Context, serverName string, sshCaddy caddy.Caddy) error {
+	if !d.serverUsesCaddy(serverName) {
+		return nil
+	}
+
 	desired := make(map[string]struct{})
 	for name, service := range d.file.Services {
 		if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
@@ -807,6 +801,24 @@ func (d *deploy) keepContainer(serverName string, containerName string) {
 		d.containersToKeep[serverName] = map[string]struct{}{}
 	}
 	d.containersToKeep[serverName][containerName] = struct{}{}
+}
+
+func (d *deploy) serverUsesCaddy(serverName string) bool {
+	_, ok := d.caddyServers[serverName]
+	return ok
+}
+
+func caddyServers(file config.File) map[string]struct{} {
+	servers := make(map[string]struct{})
+	for _, service := range file.Services {
+		if service.Caddy == nil {
+			continue
+		}
+		for _, serverName := range service.Servers {
+			servers[serverName] = struct{}{}
+		}
+	}
+	return servers
 }
 
 func (d *deploy) shouldKeepContainer(serverName string, containerName string) bool {

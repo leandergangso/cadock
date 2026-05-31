@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/run"
 	"github.com/spf13/cobra"
 )
@@ -27,7 +26,7 @@ func newCaddyConfigCmd(global *globalFlags) *cobra.Command {
 		Short: "Print remote Caddy config",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			file, err := config.Load(global.ConfigPath)
+			file, err := loadConfigFile(global)
 			if err != nil {
 				return err
 			}

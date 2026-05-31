@@ -256,7 +256,7 @@ func (c Caddy) DeleteRoute(ctx context.Context, name string) error {
 		return err
 	}
 	if status != "200" {
-		return nil
+		return fmt.Errorf("caddy admin API is not ready")
 	}
 
 	res, err := c.request(ctx, "caddy read server", "GET", cadockServerPath, nil)
@@ -301,7 +301,7 @@ func (c Caddy) ProjectRouteIDs(ctx context.Context, projectID string) ([]string,
 		return nil, err
 	}
 	if status != "200" {
-		return nil, nil
+		return nil, fmt.Errorf("caddy admin API is not ready")
 	}
 
 	res, err := c.request(ctx, "caddy read server", "GET", cadockServerPath, nil)

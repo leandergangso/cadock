@@ -31,7 +31,13 @@ func newInitCmd(*globalFlags) *cobra.Command {
 }
 
 func runInit(force bool) error {
-	err := os.MkdirAll(config.DefaultCadockDir, 0o755)
+	deployPath := config.DefaultDeployPath
+	_, err := os.Stat(deployPath)
+	if err == nil && !force {
+		return errors.New("files already exists; use --force to overwrite")
+	}
+
+	err = os.MkdirAll(config.DefaultCadockDir, 0o755)
 	if err != nil {
 		return err
 	}
@@ -43,12 +49,6 @@ func runInit(force bool) error {
 	}
 	if created {
 		ui.Success("Created identity file: %s", projectIdentityPath)
-	}
-
-	deployPath := config.DefaultDeployPath
-	_, err = os.Stat(deployPath)
-	if err == nil && !force {
-		return errors.New("files already exists; use --force to overwrite")
 	}
 
 	username, err := os.UserHomeDir()

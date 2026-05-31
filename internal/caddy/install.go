@@ -44,31 +44,23 @@ func (c Caddy) EnsureInstalled(ctx context.Context) error {
 		return err
 	}
 
-	if preexisting {
-		running, err := c.hasRunningAPI(ctx)
-		if err != nil {
-			return err
-		}
-		if running {
-			status, err := c.status(ctx, cadockServerPath)
-			if err != nil {
-				return err
-			}
-			if status == "200" {
-				return nil
-			}
-
-			ok, err := ui.Confirm(ctx, "Caddy is already running. Load the Cadock-managed configuration and preserve the existing config?")
-			if err != nil {
-				return err
-			}
-			if !ok {
-				return fmt.Errorf("caddy configuration does not include cadock server")
-			}
-		}
+	_, err = c.runner.Run(ctx, "caddy ensure installed", c.ensureInstalledScript())
+	if err != nil {
+		return err
 	}
 
-	script := `
+	if preexisting {
+		return c.ensureExistingCadockServer(ctx)
+	}
+	return c.loadInitialConfig(ctx)
+}
+
+func (c Caddy) ensureInstalledScript() string {
+	return c.ensureInstalledServiceScript() + c.ensureCaddyPackageScript()
+}
+
+func (c Caddy) ensureInstalledServiceScript() string {
+	return `
 if [ "$(id -u)" -ne 0 ]; then
 	echo "root is required to install caddy" >&2
 	exit 1
@@ -95,18 +87,22 @@ if ! command -v systemctl >/dev/null 2>&1; then
 	exit 1
 fi
 
-	if command -v caddy >/dev/null 2>&1; then
-		systemctl disable --now caddy >/dev/null 2>&1 || true
-		systemctl enable caddy-api
-		systemctl restart caddy-api
-		if ! systemctl is-active --quiet caddy-api; then
-			echo "caddy-api is not active after restart" >&2
-			systemctl status caddy-api --no-pager --full >&2 || true
-			exit 1
-		fi
-		exit 0
+if command -v caddy >/dev/null 2>&1; then
+	systemctl disable --now caddy >/dev/null 2>&1 || true
+	systemctl enable caddy-api
+	systemctl restart caddy-api
+	if ! systemctl is-active --quiet caddy-api; then
+		echo "caddy-api is not active after restart" >&2
+		systemctl status caddy-api --no-pager --full >&2 || true
+		exit 1
 	fi
+	exit 0
+fi
+`
+}
 
+func (c Caddy) ensureCaddyPackageScript() string {
+	return `
 apt-get update -y
 apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gpg
 
@@ -136,16 +132,6 @@ if ! systemctl is-active --quiet caddy-api; then
 	exit 1
 fi
 `
-
-	_, err = c.runner.Run(ctx, "caddy ensure installed", script)
-	if err != nil {
-		return err
-	}
-
-	if preexisting {
-		return c.ensureExistingCadockServer(ctx)
-	}
-	return c.loadInitialConfig(ctx)
 }
 
 func (c Caddy) hasCaddyBinary(ctx context.Context) (bool, error) {
@@ -154,14 +140,6 @@ func (c Caddy) hasCaddyBinary(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return res.StdoutText() == "yes", nil
-}
-
-func (c Caddy) hasRunningAPI(ctx context.Context) (bool, error) {
-	status, err := c.status(ctx, configPath)
-	if err != nil {
-		return false, nil
-	}
-	return status != "", nil
 }
 
 func (c Caddy) ensureExistingCadockServer(ctx context.Context) error {

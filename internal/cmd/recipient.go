@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
@@ -29,7 +28,7 @@ func newRecipientListCmd(global *globalFlags) *cobra.Command {
 		Aliases: []string{"ls"},
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			file, err := config.Load(global.ConfigPath)
+			file, err := loadConfigFile(global)
 			if err != nil {
 				return err
 			}
@@ -56,7 +55,7 @@ func newRecipientAddCmd(global *globalFlags) *cobra.Command {
 		Short: "Add a recipient",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			file, err := config.Load(global.ConfigPath)
+			file, err := loadConfigFile(global)
 			if err != nil {
 				return err
 			}
@@ -82,7 +81,7 @@ func newRecipientRemoveCmd(global *globalFlags) *cobra.Command {
 		Aliases: []string{"rm"},
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			file, err := config.Load(global.ConfigPath)
+			file, err := loadConfigFile(global)
 			if err != nil {
 				return err
 			}

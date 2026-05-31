@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
@@ -35,14 +34,11 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 		Aliases: []string{"ls"},
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			secretFile := config.DefaultSecretsFile
-			if global.ConfigPath != "" {
-				file, err := config.Load(global.ConfigPath)
-				if err != nil {
-					return err
-				}
-				secretFile = file.Secrets.File
+			file, err := loadConfigFile(global)
+			if err != nil {
+				return err
 			}
+			secretFile := file.Secrets.File
 			values, err := secret.ReadSecrets(secretFile)
 			if err != nil {
 				return err
@@ -78,16 +74,12 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 				return fmt.Errorf("expected key=value")
 			}
 
-			secretFile := config.DefaultSecretsFile
-			recipientsFile := config.DefaultRecipientsFile
-			if global.ConfigPath != "" {
-				file, err := config.Load(global.ConfigPath)
-				if err != nil {
-					return err
-				}
-				secretFile = file.Secrets.File
-				recipientsFile = file.Secrets.Recipients
+			file, err := loadConfigFile(global)
+			if err != nil {
+				return err
 			}
+			secretFile := file.Secrets.File
+			recipientsFile := file.Secrets.Recipients
 
 			if err := secret.Set(secretFile, recipientsFile, key, value); err != nil {
 				return err
@@ -108,16 +100,12 @@ func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
 
-			secretFile := config.DefaultSecretsFile
-			recipientsFile := config.DefaultRecipientsFile
-			if global.ConfigPath != "" {
-				file, err := config.Load(global.ConfigPath)
-				if err != nil {
-					return err
-				}
-				secretFile = file.Secrets.File
-				recipientsFile = file.Secrets.Recipients
+			file, err := loadConfigFile(global)
+			if err != nil {
+				return err
 			}
+			secretFile := file.Secrets.File
+			recipientsFile := file.Secrets.Recipients
 
 			if err := secret.Remove(secretFile, recipientsFile, key); err != nil {
 				return err
@@ -139,16 +127,12 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 		Short: "Edit encrypted secrets",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			secretFile := config.DefaultSecretsFile
-			recipientsFile := config.DefaultRecipientsFile
-			if global.ConfigPath != "" {
-				file, err := config.Load(global.ConfigPath)
-				if err != nil {
-					return err
-				}
-				secretFile = file.Secrets.File
-				recipientsFile = file.Secrets.Recipients
+			file, err := loadConfigFile(global)
+			if err != nil {
+				return err
 			}
+			secretFile := file.Secrets.File
+			recipientsFile := file.Secrets.Recipients
 
 			if err := secret.Edit(secretFile, recipientsFile, flags.Editor); err != nil {
 				return err
@@ -167,16 +151,12 @@ func newSecretsRekeyCmd(global *globalFlags) *cobra.Command {
 		Short: "Re-encrypt secrets with the current recipients",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			secretFile := config.DefaultSecretsFile
-			recipientsFile := config.DefaultRecipientsFile
-			if global.ConfigPath != "" {
-				file, err := config.Load(global.ConfigPath)
-				if err != nil {
-					return err
-				}
-				secretFile = file.Secrets.File
-				recipientsFile = file.Secrets.Recipients
+			file, err := loadConfigFile(global)
+			if err != nil {
+				return err
 			}
+			secretFile := file.Secrets.File
+			recipientsFile := file.Secrets.Recipients
 
 			if err := secret.Rekey(secretFile, recipientsFile); err != nil {
 				return err

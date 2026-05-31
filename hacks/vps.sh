@@ -340,6 +340,8 @@ stop_instance() {
         fail "unknown instance: $name"
     fi
 
+    trap 'rm -rf "$dir"' INT TERM
+
     pidfile="$dir/run/qemu.pid"
     if [ -r "$dir/port" ]; then
         port="$(tr -d '\n' <"$dir/port")"
@@ -355,6 +357,8 @@ stop_instance() {
 
     if [ -z "$pid" ] || ! kill -0 "$pid" >/dev/null 2>&1; then
         rm -f "$pidfile"
+        rm -rf "$dir"
+        trap - INT TERM
         echo "No VM running for $name."
         return
     fi
@@ -391,6 +395,8 @@ stop_instance() {
     fi
 
     rm -f "$pidfile"
+    rm -rf "$dir"
+    trap - INT TERM
     info "Stopped $name"
 }
 

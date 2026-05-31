@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -142,11 +143,19 @@ func readSecretContent(secretFile string) ([]byte, error) {
 		}
 		return nil, err
 	}
-	identity, err := EnsureIdentity()
+
+	configDir, err := os.UserConfigDir()
 	if err != nil {
 		return nil, err
 	}
-	return decryptFile(secretFile, identity.Path)
+	identityPath := filepath.Join(configDir, configDirName, identityFileName)
+	if _, err := os.Stat(identityPath); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("age identity file %s not found; run `cadock init`", identityPath)
+		}
+		return nil, err
+	}
+	return decryptFile(secretFile, identityPath)
 }
 
 func writeSecretContent(secretFile string, recipientsFile string, content []byte) error {

@@ -9,6 +9,7 @@ import (
 	"github.com/leandergangso/cadock/internal/docker"
 	"github.com/leandergangso/cadock/internal/run"
 	"github.com/leandergangso/cadock/internal/ui"
+	"slices"
 )
 
 func RunUndeploy(ctx context.Context, file config.File) error {
@@ -60,13 +61,24 @@ func (u *undeploy) run(ctx context.Context) error {
 
 		u.reporter.Step("Remove project %q from %q", u.projectID, serverName)
 
-		routeIDs, err := sshCaddy.ProjectRouteIDs(ctx, u.projectID)
-		if err != nil {
-			return fmt.Errorf("server %q list project routes: %w", serverName, err)
+		hasCaddy := false
+		for _, service := range u.file.Services {
+			if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
+				continue
+			}
+			hasCaddy = true
+			break
 		}
-		for _, routeID := range routeIDs {
-			if err := sshCaddy.DeleteRoute(ctx, routeID); err != nil {
-				return fmt.Errorf("server %q remove route %q: %w", serverName, routeID, err)
+
+		if hasCaddy {
+			routeIDs, err := sshCaddy.ProjectRouteIDs(ctx, u.projectID)
+			if err != nil {
+				return fmt.Errorf("server %q list project routes: %w", serverName, err)
+			}
+			for _, routeID := range routeIDs {
+				if err := sshCaddy.DeleteRoute(ctx, routeID); err != nil {
+					return fmt.Errorf("server %q remove route %q: %w", serverName, routeID, err)
+				}
 			}
 		}
 
