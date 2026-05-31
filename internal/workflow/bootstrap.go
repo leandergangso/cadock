@@ -92,20 +92,20 @@ func (b *bootstrap) run(ctx context.Context) error {
 		return fmt.Errorf("aborted")
 	}
 
+	b.reporter.Step("Set timezone")
+	_, err = sshRunner.Run(ctx, "bootstrap timezone", fmt.Sprintf(`
+timedatectl set-timezone %s && echo "timezone: %s"
+`, run.ShellQuote(b.timezone), b.timezone))
+	if err != nil {
+		return err
+	}
+
 	b.reporter.Step("Update packages")
 	if _, err := sshRunner.Run(ctx, "bootstrap update packages", `
 apt-get update -y
 apt-get upgrade -y
 apt-get autoremove -y
 `); err != nil {
-		return err
-	}
-
-	b.reporter.Step("Set timezone")
-	_, err = sshRunner.Run(ctx, "bootstrap timezone", fmt.Sprintf(`
-timedatectl set-timezone %s && echo "timezone: %s"
-`, run.ShellQuote(b.timezone), b.timezone))
-	if err != nil {
 		return err
 	}
 
@@ -330,19 +330,13 @@ func (b *bootstrap) selectAdminPublicKey(ctx context.Context, home string, exist
 		return candidates[0].path, candidates[0].text, nil
 	}
 
-	matches := make([]keyCandidate, 0, len(candidates))
-	for _, candidate := range candidates {
-		if _, ok := existingAuthorizedKeys[candidate.text]; ok {
-			matches = append(matches, candidate)
-		}
-	}
-	if len(matches) > 0 {
-		return matches[0].path, matches[0].text, nil
-	}
-
 	options := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
-		options = append(options, filepath.Base(candidate.path))
+		label := filepath.Base(candidate.path)
+		if _, ok := existingAuthorizedKeys[candidate.text]; ok {
+			label += " (already authorized)"
+		}
+		options = append(options, label)
 	}
 	idx, err := ui.Select(ctx, fmt.Sprintf("Select the SSH public key to use for user %q", b.user), options)
 	if err != nil {

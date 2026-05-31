@@ -10,6 +10,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/leandergangso/cadock/internal/caddy"
 	"github.com/leandergangso/cadock/internal/config"
@@ -96,8 +97,11 @@ fi
 	}
 
 	defer func() {
-		if err := sshCaddy.DeleteRouteID(ctx, routeID); err != nil {
-			ui.Warn("could not remove tunnel route: %v", err)
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+
+		if err := sshCaddy.DeleteRouteID(cleanupCtx, routeID); err != nil {
+			ui.Warn("could not remove tunnel route: %v - try to run and cancel again", err)
 		}
 	}()
 
