@@ -8,6 +8,7 @@ import (
 	"net"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,6 +46,125 @@ func New(runner run.Runner) Docker {
 
 type Docker struct {
 	runner run.Runner
+}
+
+type ManagedProject struct {
+	projectID string
+}
+
+func NewManagedProject(projectID string) ManagedProject {
+	return ManagedProject{projectID: projectID}
+}
+
+func (m ManagedProject) NetworkName() string {
+	return "cadock-" + m.projectID
+}
+
+type AccessoryPlan struct {
+	BaseLabels      map[string]string
+	CurrentLabels   map[string]string
+	DesiredName     string
+	ReplacementName string
+	VolumeOwner     string
+	NetworkName     string
+}
+
+type ServicePlan struct {
+	BaseLabels  map[string]string
+	NetworkName string
+	projectID   string
+	serviceName string
+	fingerprint string
+	imageID     string
+}
+
+type ServiceReplicaPlan struct {
+	CurrentLabels map[string]string
+	DesiredName   string
+	VolumeOwner   string
+}
+
+func (m ManagedProject) BaseLabels() map[string]string {
+	return map[string]string{
+		"cadock-managed": "true",
+		"cadock-project": m.projectID,
+	}
+}
+
+func (m ManagedProject) Accessory(name string, fingerprint string, imageID string, serverName string) AccessoryPlan {
+	fingerprint = m.Fingerprint(fingerprint)
+	imageID = m.ImageID(imageID)
+	baseLabels := m.BaseLabels()
+	currentLabels := cloneLabels(baseLabels)
+	currentLabels["cadock-kind"] = "accessory"
+	currentLabels["cadock-name"] = name
+	currentLabels["cadock-fingerprint"] = fingerprint
+	currentLabels["cadock-image"] = imageID
+
+	desiredName := "cadock-" + m.projectID + "-accessory-" + name
+	return AccessoryPlan{
+		BaseLabels:      baseLabels,
+		CurrentLabels:   currentLabels,
+		DesiredName:     desiredName,
+		ReplacementName: desiredName + "-" + fingerprint + "-" + imageID,
+		VolumeOwner:     m.projectID + "-" + name + "-" + serverName,
+		NetworkName:     m.NetworkName(),
+	}
+}
+
+func (m ManagedProject) Service(name string, fingerprint string, imageID string) ServicePlan {
+	fingerprint = m.Fingerprint(fingerprint)
+	imageID = m.ImageID(imageID)
+	return ServicePlan{
+		BaseLabels:  m.BaseLabels(),
+		NetworkName: m.NetworkName(),
+		projectID:   m.projectID,
+		serviceName: name,
+		fingerprint: fingerprint,
+		imageID:     imageID,
+	}
+}
+
+func (m ManagedProject) Fingerprint(value string) string {
+	if len(value) > 12 {
+		return value[:12]
+	}
+	return value
+}
+
+func (m ManagedProject) ImageID(value string) string {
+	value = strings.TrimPrefix(value, "sha256:")
+	if len(value) > 12 {
+		return value[:12]
+	}
+	return value
+}
+
+func (p ServicePlan) Replica(serverName string, replica int) ServiceReplicaPlan {
+	labels := cloneLabels(p.BaseLabels)
+	labels["cadock-kind"] = "service"
+	labels["cadock-name"] = p.serviceName
+	labels["cadock-replica"] = strconv.Itoa(replica)
+	labels["cadock-fingerprint"] = p.fingerprint
+	labels["cadock-image"] = p.imageID
+
+	return ServiceReplicaPlan{
+		CurrentLabels: labels,
+		DesiredName: "cadock-" + p.projectID + "-service-" + p.serviceName + "-" + strings.Join([]string{
+			strconv.Itoa(replica),
+			p.fingerprint,
+			p.imageID,
+		}, "-"),
+		VolumeOwner: p.projectID + "-" + p.serviceName + "-" + serverName + "-" + strconv.Itoa(replica),
+	}
+}
+
+func cloneLabels(labels map[string]string) map[string]string {
+	out := make(map[string]string, len(labels))
+	for key, value := range labels {
+		out[key] = value
+	}
+	return out
 }
 
 func (d Docker) Build(ctx context.Context, spec BuildSpec) error {

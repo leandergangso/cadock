@@ -68,6 +68,7 @@ func (b *bootstrap) run(ctx context.Context) error {
 	ui.Line("  harden: %t", b.harden)
 	ui.Line("")
 	ui.Warn("It will update packages and install Docker and Caddy on %s.", b.sshTarget)
+	ui.Warn("Cadock will take ownership of Caddy during bootstrap and load a clean Cadock config.")
 	if b.user != "" {
 		ui.Warn("It will bootstrap admin user %q and add the user to the docker group.", b.user)
 	}
@@ -144,9 +145,25 @@ func (b *bootstrap) adminUser(ctx context.Context, sshRunner run.SSH) error {
 	if err != nil {
 		return err
 	}
-	existingAuthorizedKeys, err := b.readRemoteAuthorizedKeys(ctx, sshRunner)
+	res, err := sshRunner.Run(ctx, "bootstrap read authorized keys", fmt.Sprintf(`
+if id -u %s >/dev/null 2>&1; then
+	admin_home="$(getent passwd %s | cut -d: -f6)"
+	auth_file="$admin_home/.ssh/authorized_keys"
+	if [ -r "$auth_file" ]; then
+		cat "$auth_file"
+	fi
+fi
+`, run.ShellQuote(b.user), run.ShellQuote(b.user)))
 	if err != nil {
 		return err
+	}
+	existingAuthorizedKeys := make(map[string]struct{})
+	for line := range strings.SplitSeq(res.StdoutText(), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		existingAuthorizedKeys[line] = struct{}{}
 	}
 	adminKeyPath, adminKeyText, err := b.selectAdminPublicKey(ctx, home, existingAuthorizedKeys)
 	if err != nil {
@@ -184,31 +201,6 @@ chown -R "$ADMIN_USER":"$ADMIN_USER" "$admin_home/.ssh"
 	}
 
 	return nil
-}
-
-func (b *bootstrap) readRemoteAuthorizedKeys(ctx context.Context, sshRunner run.Runner) (map[string]struct{}, error) {
-	res, err := sshRunner.Run(ctx, "bootstrap read authorized keys", fmt.Sprintf(`
-if id -u %s >/dev/null 2>&1; then
-	admin_home="$(getent passwd %s | cut -d: -f6)"
-	auth_file="$admin_home/.ssh/authorized_keys"
-	if [ -r "$auth_file" ]; then
-		cat "$auth_file"
-	fi
-fi
-`, run.ShellQuote(b.user), run.ShellQuote(b.user)))
-	if err != nil {
-		return nil, err
-	}
-
-	keys := make(map[string]struct{})
-	for line := range strings.SplitSeq(res.StdoutText(), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		keys[line] = struct{}{}
-	}
-	return keys, nil
 }
 
 func (b *bootstrap) runHarden(ctx context.Context, sshRunner run.SSH) error {

@@ -22,7 +22,7 @@ func RunDeploy(ctx context.Context, file config.File, tag string, allowDirty boo
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
-	projectID, err := caddy.ProjectID(file)
+	projectID, err := config.ProjectIdentity(file)
 	if err != nil {
 		return reporter.Failed(err)
 	}
@@ -31,12 +31,12 @@ func RunDeploy(ctx context.Context, file config.File, tag string, allowDirty boo
 		reporter:         reporter,
 		file:             file,
 		projectID:        projectID,
+		managed:          docker.NewManagedProject(projectID),
 		tag:              tag,
 		allowDirty:       allowDirty,
 		pushLatest:       pushLatest,
 		isDirty:          false,
 		containersToKeep: make(map[string]map[string]struct{}),
-		caddyServers:     caddyServers(file),
 	}
 	err = deploy.run(ctx)
 	if err != nil {
@@ -49,13 +49,13 @@ type deploy struct {
 	reporter   *ui.Reporter
 	file       config.File
 	projectID  string
+	managed    docker.ManagedProject
 	allowDirty bool
 	pushLatest bool
 	tag        string
 
 	isDirty          bool
 	containersToKeep map[string]map[string]struct{}
-	caddyServers     map[string]struct{}
 }
 
 func (d *deploy) run(ctx context.Context) error {
@@ -153,7 +153,7 @@ func (d *deploy) checkServer(ctx context.Context, serverName string, sshDocker d
 		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
 	}
 
-	if !d.serverUsesCaddy(serverName) {
+	if !serverUsesCaddy(d.file, serverName) {
 		return nil
 	}
 
@@ -250,7 +250,7 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker
 		return fmt.Errorf("server %q docker is not deploy-ready: %w", serverName, err)
 	}
 
-	if !d.serverUsesCaddy(serverName) {
+	if !serverUsesCaddy(d.file, serverName) {
 		return nil
 	}
 
@@ -305,7 +305,6 @@ func (d *deploy) prepareServer(ctx context.Context, serverName string, sshDocker
 }
 
 func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDocker docker.Docker) error {
-	projectID := d.projectID
 	for name, accessory := range d.file.Accessories {
 		if !slices.Contains(accessory.Servers, serverName) {
 			continue
@@ -329,15 +328,8 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 			return err
 		}
 
-		labels := map[string]string{
-			"cadock-managed": "true",
-			"cadock-project": projectID,
-			"cadock-kind":    "accessory",
-			"cadock-name":    name,
-		}
-
 		imageRef := accessory.Image
-		containers, err := sshDocker.ContainersByLabels(ctx, labels)
+		containers, err := sshDocker.ContainersByLabels(ctx, d.managed.BaseLabels())
 		if err != nil {
 			return err
 		}
@@ -351,24 +343,18 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 		if err != nil {
 			return err
 		}
-		imageID = strings.TrimPrefix(imageID, "sha256:")
-		if len(imageID) > 12 {
-			imageID = imageID[:12]
-		}
-		if len(fingerprint) > 12 {
-			fingerprint = fingerprint[:12]
-		}
+		plan := d.managed.Accessory(name, fingerprint, imageID, serverName)
 
-		currentLabels := maps.Clone(labels)
-		currentLabels["cadock-fingerprint"] = fingerprint
-		currentLabels["cadock-image"] = imageID
-		currentContainers, err := sshDocker.ContainersByLabels(ctx, currentLabels)
+		currentContainers, err := sshDocker.ContainersByLabels(ctx, plan.CurrentLabels)
 		if err != nil {
 			return err
 		}
 
-		desiredName := "cadock-" + projectID + "-accessory-" + name
-		d.keepContainer(serverName, desiredName)
+		desiredName := plan.DesiredName
+		if d.containersToKeep[serverName] == nil {
+			d.containersToKeep[serverName] = map[string]struct{}{}
+		}
+		d.containersToKeep[serverName][desiredName] = struct{}{}
 
 		kept, err := d.keepRunningContainer(ctx, sshDocker, desiredName, currentContainers)
 		if err != nil {
@@ -390,7 +376,7 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 		createBeforeReplace := len(containers) > 0 && len(accessory.Ports) == 0
 		replacementName := desiredName
 		if createBeforeReplace {
-			replacementName = fmt.Sprintf("%s-%s-%s", desiredName, fingerprint, imageID)
+			replacementName = plan.ReplacementName
 		}
 
 		if len(containers) > 0 {
@@ -415,11 +401,10 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 			}
 		}
 
-		labels["cadock-fingerprint"] = fingerprint
-		labels["cadock-image"] = imageID
+		labels := plan.CurrentLabels
 
-		networkName := "cadock-" + projectID
-		volumeOwner := projectID + "-" + name + "-" + serverName
+		networkName := plan.NetworkName
+		volumeOwner := plan.VolumeOwner
 		err = sshDocker.EnsureNetwork(ctx, networkName)
 		if err != nil {
 			return err
@@ -465,7 +450,6 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 }
 
 func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
-	projectID := d.projectID
 	for name, service := range d.file.Services {
 		if !slices.Contains(service.Servers, serverName) {
 			continue
@@ -516,27 +500,14 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 			return err
 		}
 
-		imageID = strings.TrimPrefix(imageID, "sha256:")
-		if len(imageID) > 12 {
-			imageID = imageID[:12]
-		}
-		if len(fingerprint) > 12 {
-			fingerprint = fingerprint[:12]
-		}
-
-		labels := map[string]string{
-			"cadock-managed": "true",
-			"cadock-project": projectID,
-			"cadock-kind":    "service",
-			"cadock-name":    name,
-		}
-
-		containers, err := sshDocker.ContainersByLabels(ctx, labels)
+		containers, err := sshDocker.ContainersByLabels(ctx, d.managed.BaseLabels())
 		if err != nil {
 			return err
 		}
 
-		networkName := "cadock-" + projectID
+		plan := d.managed.Service(name, fingerprint, imageID)
+
+		networkName := plan.NetworkName
 		err = sshDocker.EnsureNetwork(ctx, networkName)
 		if err != nil {
 			return err
@@ -546,22 +517,18 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 		var created []string
 		keep := map[string]struct{}{}
 		for replica := 1; replica <= service.Replicas; replica++ {
-			currentLabels := maps.Clone(labels)
-			currentLabels["cadock-replica"] = strconv.Itoa(replica)
-			currentLabels["cadock-fingerprint"] = fingerprint
-			currentLabels["cadock-image"] = imageID
+			replicaPlan := plan.Replica(serverName, replica)
 
-			currentContainers, err := sshDocker.ContainersByLabels(ctx, currentLabels)
+			currentContainers, err := sshDocker.ContainersByLabels(ctx, replicaPlan.CurrentLabels)
 			if err != nil {
 				return err
 			}
 
-			desiredName := "cadock-" + projectID + "-service-" + name + "-" + strings.Join([]string{
-				strconv.Itoa(replica),
-				fingerprint,
-				imageID,
-			}, "-")
-			d.keepContainer(serverName, desiredName)
+			desiredName := replicaPlan.DesiredName
+			if d.containersToKeep[serverName] == nil {
+				d.containersToKeep[serverName] = map[string]struct{}{}
+			}
+			d.containersToKeep[serverName][desiredName] = struct{}{}
 			keep[desiredName] = struct{}{}
 
 			kept, err := d.keepRunningContainer(ctx, sshDocker, desiredName, currentContainers)
@@ -569,8 +536,8 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 				return err
 			}
 			if !kept {
-				volumeOwner := projectID + "-" + name + "-" + serverName + "-" + strconv.Itoa(replica)
-				containerLabels := maps.Clone(currentLabels)
+				volumeOwner := replicaPlan.VolumeOwner
+				containerLabels := replicaPlan.CurrentLabels
 				err = sshDocker.Create(ctx, docker.ContainerSpec{
 					Name:        desiredName,
 					VolumeOwner: volumeOwner,
@@ -609,7 +576,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 
 		if service.Caddy != nil {
 			d.reporter.Step("Switch traffic for %q on %q", name, serverName)
-			err = sshCaddy.EnsureRoute(ctx, projectID, "service", name, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck)
+			err = sshCaddy.EnsureRoute(ctx, d.projectID, name, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck)
 			if err != nil {
 				d.removeCreated(ctx, step, sshDocker, created)
 				return err
@@ -675,16 +642,12 @@ func (d *deploy) waitService(ctx context.Context, sshDocker docker.Docker, servi
 
 func (d *deploy) prune(ctx context.Context, serverName string, sshDocker docker.Docker) error {
 	step := d.reporter.Step("Prune tracked containers on %q", serverName)
-	projectID := d.projectID
-	containers, err := sshDocker.ContainersByLabels(ctx, map[string]string{
-		"cadock-managed": "true",
-		"cadock-project": projectID,
-	})
+	containers, err := sshDocker.ContainersByLabels(ctx, d.managed.BaseLabels())
 	if err != nil {
 		return err
 	}
 	for _, containerName := range containers {
-		if d.shouldKeepContainer(serverName, containerName) {
+		if shouldKeepContainer(d.containersToKeep, serverName, containerName) {
 			continue
 		}
 		err = sshDocker.Remove(ctx, containerName)
@@ -696,29 +659,12 @@ func (d *deploy) prune(ctx context.Context, serverName string, sshDocker docker.
 }
 
 func (d *deploy) pruneRoutes(ctx context.Context, serverName string, sshCaddy caddy.Caddy) error {
-	if !d.serverUsesCaddy(serverName) {
+	if !serverUsesCaddy(d.file, serverName) {
 		return nil
 	}
 
-	desired := make(map[string]struct{})
-	for name, service := range d.file.Services {
-		if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
-			continue
-		}
-		desired[caddy.RouteID(d.projectID, "service", name)] = struct{}{}
-	}
-
-	routeIDs, err := sshCaddy.ProjectRouteIDs(ctx, d.projectID)
-	if err != nil {
-		return err
-	}
-	for _, routeID := range routeIDs {
-		if _, keep := desired[routeID]; keep {
-			continue
-		}
-		if err := sshCaddy.DeleteRoute(ctx, routeID); err != nil {
-			return fmt.Errorf("remove stale route %q on %q: %w", routeID, serverName, err)
-		}
+	if err := sshCaddy.SyncProjectRoutes(ctx, d.projectID, serverName, d.file); err != nil {
+		return fmt.Errorf("remove stale routes on %q: %w", serverName, err)
 	}
 	return nil
 }
@@ -796,35 +742,23 @@ func (d *deploy) removeCreated(ctx context.Context, step *ui.Step, sshDocker doc
 	}
 }
 
-func (d *deploy) keepContainer(serverName string, containerName string) {
-	if d.containersToKeep[serverName] == nil {
-		d.containersToKeep[serverName] = map[string]struct{}{}
+func shouldKeepContainer(containersToKeep map[string]map[string]struct{}, serverName string, containerName string) bool {
+	containers := containersToKeep[serverName]
+	if containers == nil {
+		return false
 	}
-	d.containersToKeep[serverName][containerName] = struct{}{}
-}
-
-func (d *deploy) serverUsesCaddy(serverName string) bool {
-	_, ok := d.caddyServers[serverName]
+	_, ok := containers[containerName]
 	return ok
 }
 
-func caddyServers(file config.File) map[string]struct{} {
-	servers := make(map[string]struct{})
+func serverUsesCaddy(file config.File, serverName string) bool {
 	for _, service := range file.Services {
 		if service.Caddy == nil {
 			continue
 		}
-		for _, serverName := range service.Servers {
-			servers[serverName] = struct{}{}
+		if slices.Contains(service.Servers, serverName) {
+			return true
 		}
 	}
-	return servers
-}
-
-func (d *deploy) shouldKeepContainer(serverName string, containerName string) bool {
-	if d.containersToKeep[serverName] == nil {
-		return false
-	}
-	_, ok := d.containersToKeep[serverName][containerName]
-	return ok
+	return false
 }

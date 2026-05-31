@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/leandergangso/cadock/internal/config"
@@ -35,23 +36,16 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 	if err != nil {
 		return err
 	}
-	if status != "200" {
-		body, err := json.Marshal(object{"policies": []any{}})
+
+	automation := object{}
+	if status == "200" {
+		res, err := c.request(ctx, "caddy read tls automation", "GET", tlsAutomationPath, nil)
 		if err != nil {
 			return err
 		}
-		if _, err = c.request(ctx, "caddy configure tls automation", "POST", tlsAutomationPath, body); err != nil {
+		if err := json.Unmarshal([]byte(res.StdoutRaw), &automation); err != nil {
 			return err
 		}
-	}
-
-	res, err := c.request(ctx, "caddy read tls automation", "GET", tlsAutomationPath, nil)
-	if err != nil {
-		return err
-	}
-	var automation object
-	if err := json.Unmarshal([]byte(res.StdoutRaw), &automation); err != nil {
-		return err
 	}
 
 	policies, _ := automation["policies"].([]any)
@@ -81,6 +75,11 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 		if _, err = c.request(ctx, "caddy configure on-demand tls", "POST", tlsOnDemandPath, body); err != nil {
 			return err
 		}
+		policy := object{"on_demand": true}
+		if len(subjects) > 0 {
+			policy["subjects"] = subjects
+		}
+		nextPolicies = append(nextPolicies, policy)
 	} else {
 		status, err = c.status(ctx, tlsOnDemandPermissionPath)
 		if err != nil {
@@ -93,21 +92,6 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 		}
 	}
 
-	if endpoint == "" {
-		automation["policies"] = nextPolicies
-		body, err := json.Marshal(automation)
-		if err != nil {
-			return err
-		}
-		_, err = c.request(ctx, "caddy update tls automation", "POST", tlsAutomationPath, body)
-		return err
-	}
-
-	policy := object{"on_demand": true}
-	if len(subjects) > 0 {
-		policy["subjects"] = subjects
-	}
-	nextPolicies = append(nextPolicies, policy)
 	automation["policies"] = nextPolicies
 	body, err := json.Marshal(automation)
 	if err != nil {
@@ -117,7 +101,7 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 	return err
 }
 
-func (c Caddy) EnsureRoute(ctx context.Context, projectID string, kind string, name string, domains []string, upstreams []string, loadBalancing config.LoadBalancing, healthcheck config.Healthcheck) error {
+func (c Caddy) EnsureRoute(ctx context.Context, projectID string, name string, domains []string, upstreams []string, loadBalancing config.LoadBalancing, healthcheck config.Healthcheck) error {
 	normalizedDomains := make([]string, 0, len(domains))
 	for _, domain := range domains {
 		domain = strings.ToLower(domain)
@@ -151,7 +135,7 @@ func (c Caddy) EnsureRoute(ctx context.Context, projectID string, kind string, n
 	if _, ok := server["listen"]; !ok {
 		server["listen"] = []any{":443"}
 	}
-	routeID := RouteID(projectID, kind, name)
+	routeID := makeRouteID(projectID, name)
 
 	upstreamBodies := make([]map[string]string, 0, len(upstreams))
 	for _, upstream := range upstreams {
@@ -250,7 +234,7 @@ func (c Caddy) GetOnDemandTLS(ctx context.Context) (string, error) {
 	return cfg.Endpoint, nil
 }
 
-func (c Caddy) DeleteRoute(ctx context.Context, name string) error {
+func (c Caddy) DeleteRouteID(ctx context.Context, routeID string) error {
 	status, err := c.status(ctx, cadockServerPath)
 	if err != nil {
 		return err
@@ -279,7 +263,8 @@ func (c Caddy) DeleteRoute(ctx context.Context, name string) error {
 			next = append(next, existing)
 			continue
 		}
-		if currentID, _ := current["@id"].(string); currentID == name {
+		id, _ := current["@id"].(string)
+		if id == routeID {
 			continue
 		}
 		next = append(next, current)
@@ -291,46 +276,83 @@ func (c Caddy) DeleteRoute(ctx context.Context, name string) error {
 		return err
 	}
 
-	_, err = c.request(ctx, "caddy delete route", "POST", cadockServerPath, payload)
+	_, err = c.request(ctx, "caddy update routes", "POST", cadockServerPath, payload)
 	return err
 }
 
-func (c Caddy) ProjectRouteIDs(ctx context.Context, projectID string) ([]string, error) {
+func (c Caddy) SyncProjectRoutes(ctx context.Context, projectID string, serverName string, file config.File) error {
+	keep := make(map[string]struct{})
+	for name, service := range file.Services {
+		if service.Caddy == nil || !slices.Contains(service.Servers, serverName) {
+			continue
+		}
+		keep[makeRouteID(projectID, name)] = struct{}{}
+	}
+	return c.updateProjectRoutes(ctx, projectID, keep)
+}
+
+func (c Caddy) PruneProjectRoutes(ctx context.Context, projectID string) error {
+	return c.updateProjectRoutes(ctx, projectID, nil)
+}
+
+func (c Caddy) updateProjectRoutes(ctx context.Context, projectID string, keep map[string]struct{}) error {
 	status, err := c.status(ctx, cadockServerPath)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if status != "200" {
-		return nil, fmt.Errorf("caddy admin API is not ready")
+		return fmt.Errorf("caddy admin API is not ready")
 	}
 
 	res, err := c.request(ctx, "caddy read server", "GET", cadockServerPath, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var server object
 	if err := json.Unmarshal([]byte(res.StdoutRaw), &server); err != nil {
-		return nil, err
+		return err
 	}
 	if server == nil {
-		return nil, nil
+		return nil
 	}
 
-	prefix := RoutePrefix(projectID)
+	prefix := "cadock-" + strings.TrimSpace(projectID) + "-"
 	routes, _ := server["routes"].([]any)
-	ids := make([]string, 0, len(routes))
+	next := make([]any, 0, len(routes))
 	for _, existing := range routes {
 		current, ok := existing.(object)
 		if !ok {
+			next = append(next, existing)
 			continue
 		}
 		id, _ := current["@id"].(string)
 		if id == "" || !strings.HasPrefix(id, prefix) {
+			next = append(next, current)
 			continue
 		}
-		ids = append(ids, id)
+		if keep == nil {
+			continue
+		}
+		if _, keepRoute := keep[id]; keepRoute {
+			next = append(next, current)
+		}
 	}
-	return ids, nil
+	server["routes"] = next
+
+	payload, err := json.Marshal(server)
+	if err != nil {
+		return err
+	}
+
+	_, err = c.request(ctx, "caddy update routes", "POST", cadockServerPath, payload)
+	return err
+}
+
+func makeRouteID(projectID string, name string) string {
+	if projectID == "" {
+		return name
+	}
+	return "cadock-" + projectID + "-" + name
 }
 
 func (c Caddy) request(ctx context.Context, label string, method string, url string, body []byte) (run.Result, error) {

@@ -89,14 +89,14 @@ fi
 	ui.Info("Preparing temporary Caddy route...")
 	routeKey := strings.Join(append(append([]string{}, domains...), remoteTarget), "|")
 	routeHash := sha256.Sum256([]byte(routeKey))
-	routeName := "cadock-tunnel-" + hex.EncodeToString(routeHash[:6])
-	err = sshCaddy.EnsureRoute(ctx, "", "", routeName, domains, []string{remoteTarget}, config.LoadBalancing{Policy: "round_robin"}, config.Healthcheck{})
+	routeID := "cadock-tunnel-" + hex.EncodeToString(routeHash[:6])
+	err = sshCaddy.EnsureRoute(ctx, "", routeID, domains, []string{remoteTarget}, config.LoadBalancing{Policy: "round_robin"}, config.Healthcheck{})
 	if err != nil {
 		return err
 	}
 
 	defer func() {
-		if err := sshCaddy.DeleteRoute(context.Background(), routeName); err != nil {
+		if err := sshCaddy.DeleteRouteID(ctx, routeID); err != nil {
 			ui.Warn("could not remove tunnel route: %v", err)
 		}
 	}()
