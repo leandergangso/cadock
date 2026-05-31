@@ -18,12 +18,12 @@ func main() {
 
 	err := cmd.NewRootCmd().ExecuteContext(ctx)
 	if err != nil {
-		if errors.Is(err, ui.ErrReporter) {
-			os.Exit(1)
-		}
 		if errors.Is(err, context.Canceled) {
 			ui.PrintError(fmt.Errorf("interrupted"))
 			os.Exit(130)
+		}
+		if errors.Is(err, ui.ErrReporter) {
+			os.Exit(1)
 		}
 		ui.PrintError(err)
 		os.Exit(1)
