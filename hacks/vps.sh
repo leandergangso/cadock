@@ -117,8 +117,15 @@ write_files:
     permissions: '0644'
     owner: root:root
     content: |
-      alias caddy-config='curl -fsS http://localhost:2019/config/ | jq'
-      alias caddycfg='curl -fsS http://localhost:2019/config/ | jq'
+      caddycfg() {
+        local path="${1:-}"
+        path="${path#/}"
+        if [ -n "$path" ]; then
+          curl -fsS "http://localhost:2019/config/${path}"
+        else
+          curl -fsS "http://localhost:2019/config/"
+        fi
+      }
 runcmd:
   - ssh-keygen -A || true
   - systemctl enable --now ssh || systemctl enable --now sshd || true
