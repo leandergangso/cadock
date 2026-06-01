@@ -70,16 +70,16 @@ func defaultLoadBalancing() LoadBalancing {
 	return LoadBalancing{
 		Policy:      "round_robin",
 		Retries:     1,
-		TryDuration: "1s",
-		TryInterval: "5s",
+		TryDuration: "5s",
+		TryInterval: "1s",
 	}
 }
 
 func defaultHealthcheck() Healthcheck {
 	return Healthcheck{
 		Path:     "/up",
-		Interval: "1s",
 		Timeout:  "5s",
+		Interval: "1s",
 	}
 }
 

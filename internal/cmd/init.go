@@ -137,7 +137,7 @@ registry:
 servers:
   api:
     host: server-ip
-  web:
+  db:
     host: ssh-alias
 
 secrets:
@@ -151,7 +151,7 @@ services:
       context: .
       dockerfile: Dockerfile
     servers:
-      - api, web
+      - api
     caddy:
       domains:
         - api.example.com
@@ -163,7 +163,7 @@ accessories:
   postgres:
     image: postgres:18
     servers:
-      - api
+      - db
     env:
       POSTGRES_DB: app
       POSTGRES_USER: app
