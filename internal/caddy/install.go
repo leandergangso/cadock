@@ -20,7 +20,6 @@ fi
 	if _, err := c.runner.Run(ctx, "caddy check service", script); err != nil {
 		return err
 	}
-
 	if _, err := c.runner.Run(ctx, "caddy check admin api", fmt.Sprintf("curl -fsS -o /dev/null %s", configPath)); err != nil {
 		return err
 	}

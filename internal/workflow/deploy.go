@@ -663,7 +663,8 @@ func (d *deploy) pruneRoutes(ctx context.Context, serverName string, sshCaddy ca
 		return nil
 	}
 
-	if err := sshCaddy.SyncProjectRoutes(ctx, d.projectID, serverName, d.file); err != nil {
+	err := sshCaddy.SyncProjectRoutes(ctx, d.projectID, serverName, d.file)
+	if err != nil {
 		return fmt.Errorf("remove stale routes on %q: %w", serverName, err)
 	}
 	return nil

@@ -90,8 +90,8 @@ fi
 	ui.Info("Preparing temporary Caddy route...")
 	routeKey := strings.Join(append(append([]string{}, domains...), remoteTarget), "|")
 	routeHash := sha256.Sum256([]byte(routeKey))
-	routeID := "cadock-tunnel-" + hex.EncodeToString(routeHash[:6])
-	err = sshCaddy.EnsureRoute(ctx, "", routeID, domains, []string{remoteTarget}, config.LoadBalancing{Policy: "round_robin"}, config.Healthcheck{})
+	projectID := hex.EncodeToString(routeHash[:6])
+	err = sshCaddy.EnsureRoute(ctx, projectID, "tunnel", domains, []string{remoteTarget}, config.LoadBalancing{}, config.Healthcheck{})
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ fi
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 
-		if err := sshCaddy.DeleteRouteID(cleanupCtx, routeID); err != nil {
+		if err := sshCaddy.DeleteRoute(cleanupCtx, projectID, "tunnel"); err != nil {
 			ui.Warn("could not remove tunnel route: %v - try to run and cancel again", err)
 		}
 	}()

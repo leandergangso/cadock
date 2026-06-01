@@ -68,7 +68,7 @@ func (b *bootstrap) run(ctx context.Context) error {
 	ui.Line("  harden: %t", b.harden)
 	ui.Line("")
 	ui.Warn("It will update packages and install Docker and Caddy on %s.", b.sshTarget)
-	ui.Warn("Cadock will take ownership of Caddy during bootstrap and load a clean Cadock config.")
+	ui.Warn("Cadock will take ownership of Caddy during bootstrap and load a config.")
 	if b.user != "" {
 		ui.Warn("It will bootstrap admin user %q and add the user to the docker group.", b.user)
 	}
