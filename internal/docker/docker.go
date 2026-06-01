@@ -329,10 +329,10 @@ func (d Docker) EnsureAccessory(ctx context.Context, projectID string, name stri
 	if err != nil {
 		return err
 	}
-	desiredName := accessoryContainerID(projectID, name)
+	desiredName := accessoryContainerID(projectID, name) + "-" + fingerprint
 	volumeOwner := projectID + "-" + name
 	network := projectNetworkName(projectID)
-	prefix := desiredName + "-" + fingerprint
+	prefix := desiredName
 
 	existing, err := d.projectContainersWithPrefix(ctx, projectID, prefix)
 	if err != nil {
