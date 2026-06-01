@@ -150,12 +150,27 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    servers: [api, web]
+    servers:
+      - api, web
     caddy:
-      domains: [api.example.com]
+      domains:
+        - api.example.com
       upstream_port: 8080
       healthcheck:
         path: /up
+
+accessories:
+  postgres:
+    image: postgres:18
+    servers:
+      - api
+    env:
+      POSTGRES_DB: app
+      POSTGRES_USER: app
+    secrets:
+      - POSTGRES_PASSWORD
+    volumes:
+      - target: /var/lib/postgresql/data
 `
 }
 
