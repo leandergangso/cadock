@@ -24,7 +24,6 @@ func RunUndeploy(ctx context.Context, file config.File) error {
 		reporter:  reporter,
 		file:      file,
 		projectID: projectID,
-		managed:   docker.NewManagedProject(projectID),
 	}
 	err = u.run(ctx)
 	if err != nil {
@@ -37,7 +36,6 @@ type undeploy struct {
 	reporter  *ui.Reporter
 	file      config.File
 	projectID string
-	managed   docker.ManagedProject
 }
 
 func (u *undeploy) run(ctx context.Context) error {
@@ -66,7 +64,7 @@ func (u *undeploy) run(ctx context.Context) error {
 			return fmt.Errorf("server %q remove project routes: %w", serverName, err)
 		}
 
-		containers, err := sshDocker.ContainersByLabels(ctx, u.managed.BaseLabels())
+		containers, err := sshDocker.ProjectContainers(ctx, u.projectID)
 		if err != nil {
 			return fmt.Errorf("server %q list project containers: %w", serverName, err)
 		}
@@ -76,7 +74,7 @@ func (u *undeploy) run(ctx context.Context) error {
 			}
 		}
 
-		if err := sshDocker.RemoveNetwork(ctx, u.managed.NetworkName()); err != nil {
+		if err := sshDocker.RemoveNetwork(ctx, u.projectID); err != nil {
 			return fmt.Errorf("server %q remove project network: %w", serverName, err)
 		}
 	}

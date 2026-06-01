@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net"
 	"path"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/run"
+	"slices"
 )
 
 type BuildSpec struct {
@@ -30,7 +32,6 @@ type ContainerSpec struct {
 	Registry     string
 	Image        string
 	Tag          string
-	Labels       map[string]string
 	Network      string
 	PublishPort  int
 	PortMappings []string
@@ -40,131 +41,12 @@ type ContainerSpec struct {
 	Volumes      []config.Volume
 }
 
-func New(runner run.Runner) Docker {
-	return Docker{runner}
-}
-
 type Docker struct {
 	runner run.Runner
 }
 
-type ManagedProject struct {
-	projectID string
-}
-
-func NewManagedProject(projectID string) ManagedProject {
-	return ManagedProject{projectID: projectID}
-}
-
-func (m ManagedProject) NetworkName() string {
-	return "cadock-" + m.projectID
-}
-
-type AccessoryPlan struct {
-	BaseLabels      map[string]string
-	CurrentLabels   map[string]string
-	DesiredName     string
-	ReplacementName string
-	VolumeOwner     string
-	NetworkName     string
-}
-
-type ServicePlan struct {
-	BaseLabels  map[string]string
-	NetworkName string
-	projectID   string
-	serviceName string
-	fingerprint string
-	imageID     string
-}
-
-type ServiceReplicaPlan struct {
-	CurrentLabels map[string]string
-	DesiredName   string
-	VolumeOwner   string
-}
-
-func (m ManagedProject) BaseLabels() map[string]string {
-	return map[string]string{
-		"cadock-managed": "true",
-		"cadock-project": m.projectID,
-	}
-}
-
-func (m ManagedProject) Accessory(name string, fingerprint string, imageID string, serverName string) AccessoryPlan {
-	fingerprint = m.Fingerprint(fingerprint)
-	imageID = m.ImageID(imageID)
-	baseLabels := m.BaseLabels()
-	currentLabels := cloneLabels(baseLabels)
-	currentLabels["cadock-kind"] = "accessory"
-	currentLabels["cadock-name"] = name
-	currentLabels["cadock-fingerprint"] = fingerprint
-	currentLabels["cadock-image"] = imageID
-
-	desiredName := "cadock-" + m.projectID + "-accessory-" + name
-	return AccessoryPlan{
-		BaseLabels:      baseLabels,
-		CurrentLabels:   currentLabels,
-		DesiredName:     desiredName,
-		ReplacementName: desiredName + "-" + fingerprint + "-" + imageID,
-		VolumeOwner:     m.projectID + "-" + name + "-" + serverName,
-		NetworkName:     m.NetworkName(),
-	}
-}
-
-func (m ManagedProject) Service(name string, fingerprint string, imageID string) ServicePlan {
-	fingerprint = m.Fingerprint(fingerprint)
-	imageID = m.ImageID(imageID)
-	return ServicePlan{
-		BaseLabels:  m.BaseLabels(),
-		NetworkName: m.NetworkName(),
-		projectID:   m.projectID,
-		serviceName: name,
-		fingerprint: fingerprint,
-		imageID:     imageID,
-	}
-}
-
-func (m ManagedProject) Fingerprint(value string) string {
-	if len(value) > 12 {
-		return value[:12]
-	}
-	return value
-}
-
-func (m ManagedProject) ImageID(value string) string {
-	value = strings.TrimPrefix(value, "sha256:")
-	if len(value) > 12 {
-		return value[:12]
-	}
-	return value
-}
-
-func (p ServicePlan) Replica(serverName string, replica int) ServiceReplicaPlan {
-	labels := cloneLabels(p.BaseLabels)
-	labels["cadock-kind"] = "service"
-	labels["cadock-name"] = p.serviceName
-	labels["cadock-replica"] = strconv.Itoa(replica)
-	labels["cadock-fingerprint"] = p.fingerprint
-	labels["cadock-image"] = p.imageID
-
-	return ServiceReplicaPlan{
-		CurrentLabels: labels,
-		DesiredName: "cadock-" + p.projectID + "-service-" + p.serviceName + "-" + strings.Join([]string{
-			strconv.Itoa(replica),
-			p.fingerprint,
-			p.imageID,
-		}, "-"),
-		VolumeOwner: p.projectID + "-" + p.serviceName + "-" + serverName + "-" + strconv.Itoa(replica),
-	}
-}
-
-func cloneLabels(labels map[string]string) map[string]string {
-	out := make(map[string]string, len(labels))
-	for key, value := range labels {
-		out[key] = value
-	}
-	return out
+func New(runner run.Runner) Docker {
+	return Docker{runner: runner}
 }
 
 func (d Docker) Build(ctx context.Context, spec BuildSpec) error {
@@ -197,26 +79,6 @@ func (d Docker) Push(ctx context.Context, server string, image string, tag strin
 	return err
 }
 
-func (d Docker) Pull(ctx context.Context, registry string, image string, tag string) error {
-	script := "docker pull " + run.ShellQuote(imageRef(registry, image, tag))
-	_, err := d.runner.Run(ctx, "docker pull", script)
-	return err
-}
-
-func (d Docker) InspectImageID(ctx context.Context, registry string, image string, tag string) (string, error) {
-	ref := imageRef(registry, image, tag)
-	script := "docker image inspect -f '{{.Id}}' " + run.ShellQuote(ref)
-	result, err := d.runner.Run(ctx, "docker image id", script)
-	if err != nil {
-		return "", err
-	}
-	id := result.StdoutText()
-	if id == "" {
-		return "", fmt.Errorf("could not inspect image id for %q", ref)
-	}
-	return id, nil
-}
-
 func (d Docker) HasManifest(ctx context.Context, registry string, image string, tag string) error {
 	ref := imageRef(registry, image, tag)
 	script := "docker manifest inspect " + run.ShellQuote(ref) + " >/dev/null"
@@ -236,34 +98,47 @@ func (d Docker) Login(ctx context.Context, server string, username string, passw
 	return err
 }
 
-func (d Docker) EnsureNetwork(ctx context.Context, name string) error {
+func (d Docker) ensureNetwork(ctx context.Context, name string) error {
 	script := fmt.Sprintf("docker network inspect %s >/dev/null 2>&1 || docker network create %s", run.ShellQuote(name), run.ShellQuote(name))
 	_, err := d.runner.Run(ctx, "docker ensure network", script)
 	return err
 }
 
-func (d Docker) RemoveNetwork(ctx context.Context, name string) error {
+func (d Docker) RemoveNetwork(ctx context.Context, projectID string) error {
+	name := projectNetworkName(projectID)
 	script := fmt.Sprintf("docker network inspect %s >/dev/null 2>&1 && docker network rm %s >/dev/null 2>&1 || true", run.ShellQuote(name), run.ShellQuote(name))
 	_, err := d.runner.Run(ctx, "docker remove network", script)
 	return err
 }
 
-func (d Docker) ContainerHostPort(ctx context.Context, name string, containerPort int) (string, bool, error) {
+func (d Docker) ProjectContainers(ctx context.Context, projectID string) ([]string, error) {
+	args := []string{"docker", "ps", "-a", "--filter", "name=^cadock-" + projectID + "-", "--format", "{{.Names}}"}
+	res, err := d.runner.Run(ctx, "docker list project containers", run.ShellJoin(args))
+	if err != nil {
+		return nil, err
+	}
+	output := res.StdoutText()
+	if output == "" {
+		return nil, nil
+	}
+
+	lines := strings.Split(output, "\n")
+	containers := make([]string, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			containers = append(containers, line)
+		}
+	}
+	return containers, nil
+}
+
+func (d Docker) containerHostPort(ctx context.Context, name string, containerPort int) (string, bool, error) {
 	if containerPort <= 0 {
 		return "", false, fmt.Errorf("container port is required for %q", name)
 	}
 
-	script := fmt.Sprintf(`
-for i in $(seq 1 20); do
-	output="$(docker port %s %d/tcp 2>/dev/null || true)"
-	if [ -n "$output" ]; then
-		printf '%%s\n' "$output"
-		exit 0
-	fi
-	sleep 0.1
-done
-exit 0
-`, run.ShellQuote(name), containerPort)
+	script := fmt.Sprintf("docker port %s %d/tcp 2>/dev/null || true", run.ShellQuote(name), containerPort)
 	res, err := d.runner.Run(ctx, "docker container host port", script)
 	if err != nil {
 		return "", false, err
@@ -289,63 +164,13 @@ exit 0
 	return "", false, nil
 }
 
-func (d Docker) ContainersByLabels(ctx context.Context, labels map[string]string) ([]string, error) {
-	args := []string{"docker", "ps", "-a"}
-	keys := make([]string, 0, len(labels))
-	for key := range labels {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		value := labels[key]
-		if value == "" {
-			args = append(args, "--filter", "label="+key)
-			continue
-		}
-		args = append(args, "--filter", "label="+key+"="+value)
-	}
-	args = append(args, "--format", "{{.Names}}")
-
-	res, err := d.runner.Run(ctx, "docker list containers", run.ShellJoin(args))
-	if err != nil {
-		return nil, err
-	}
-
-	output := res.StdoutText()
-	if output == "" {
-		return nil, nil
-	}
-
-	lines := strings.Split(output, "\n")
-	containers := make([]string, 0, len(lines))
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line != "" {
-			containers = append(containers, line)
-		}
-	}
-	return containers, nil
-}
-
-func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
+func (d Docker) create(ctx context.Context, spec ContainerSpec) error {
 	args := []string{"docker", "create", "--name", spec.Name, "--restart", "unless-stopped"}
-
-	if len(spec.Labels) > 0 {
-		keys := make([]string, 0, len(spec.Labels))
-		for key := range spec.Labels {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		for _, key := range keys {
-			args = append(args, "--label", key+"="+spec.Labels[key])
-		}
-	}
 	if spec.Network != "" {
 		args = append(args, "--network", spec.Network)
 	}
 	if spec.PublishPort > 0 {
-		mapping := fmt.Sprintf("127.0.0.1::%d", spec.PublishPort)
-		args = append(args, "-p", mapping)
+		args = append(args, "-p", fmt.Sprintf("127.0.0.1::%d", spec.PublishPort))
 	}
 	for _, mapping := range spec.PortMappings {
 		if mapping != "" {
@@ -380,24 +205,17 @@ func (d Docker) Create(ctx context.Context, spec ContainerSpec) error {
 	args = append(args, imageRef(spec.Registry, spec.Image, spec.Tag))
 	args = append(args, spec.Command...)
 
-	script := run.ShellJoin(args)
-	_, err := d.runner.Run(ctx, "docker create", script)
+	_, err := d.runner.Run(ctx, "docker create", run.ShellJoin(args))
 	return err
 }
 
-func (d Docker) Start(ctx context.Context, name string) error {
+func (d Docker) start(ctx context.Context, name string) error {
 	script := "docker start " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker start", script)
 	return err
 }
 
-func (d Docker) Rename(ctx context.Context, oldName string, newName string) error {
-	script := "docker rename " + run.ShellQuote(oldName) + " " + run.ShellQuote(newName)
-	_, err := d.runner.Run(ctx, "docker rename", script)
-	return err
-}
-
-func (d Docker) Running(ctx context.Context, name string) (bool, error) {
+func (d Docker) running(ctx context.Context, name string) (bool, error) {
 	script := "docker inspect -f '{{.State.Running}}' " + run.ShellQuote(name)
 	result, err := d.runner.Run(ctx, "docker running", script)
 	if err != nil {
@@ -412,7 +230,7 @@ func (d Docker) Remove(ctx context.Context, name string) error {
 	return err
 }
 
-func (d Docker) WaitOnHTTP(ctx context.Context, endpoint string, interval time.Duration, timeout time.Duration, attempts int) error {
+func (d Docker) waitOnHTTP(ctx context.Context, endpoint string, interval time.Duration, timeout time.Duration, attempts int) error {
 	if interval <= 0 {
 		interval = time.Second
 	}
@@ -438,6 +256,241 @@ exit 1
 `, attempts, timeoutSeconds, run.ShellQuote(endpoint), run.ShellQuote(interval.String()), run.ShellQuote(endpoint))
 	_, err := d.runner.Run(ctx, "docker wait healthy", script)
 	return err
+}
+
+func (d Docker) EnsureAccessory(ctx context.Context, projectID string, name string, accessory config.Accessory, env map[string]string) error {
+	if err := d.pull(ctx, "", accessory.Image, ""); err != nil {
+		return err
+	}
+	imageID, err := d.inspectImageID(ctx, "", accessory.Image, "")
+	if err != nil {
+		return err
+	}
+	fingerprint, err := hashData(map[string]any{
+		"image":      accessory.Image,
+		"image_id":   imageID,
+		"entrypoint": accessory.Entrypoint,
+		"command":    accessory.Command,
+		"ports":      accessory.Ports,
+		"volumes":    accessory.Volumes,
+		"env_file":   accessory.EnvFile,
+		"env":        env,
+	})
+	if err != nil {
+		return err
+	}
+	desiredName := "cadock-" + projectID + "-accessory-" + name
+	volumeOwner := projectID + "-" + name
+	network := projectNetworkName(projectID)
+	prefix := desiredName + "-" + fingerprint
+
+	existing, err := d.projectContainersWithPrefix(ctx, projectID, prefix)
+	if err != nil {
+		return err
+	}
+	kept, err := d.keepRunningContainer(ctx, desiredName, existing)
+	if err != nil {
+		return err
+	}
+	if kept {
+		return d.removeContainerList(ctx, existing, desiredName)
+	}
+	if len(existing) > 0 {
+		if err := d.removeContainerList(ctx, existing, ""); err != nil {
+			return err
+		}
+	}
+
+	if err := d.ensureNetwork(ctx, network); err != nil {
+		return err
+	}
+	if err := d.create(ctx, ContainerSpec{
+		Name:         desiredName,
+		VolumeOwner:  volumeOwner,
+		Image:        accessory.Image,
+		Network:      network,
+		PortMappings: accessory.Ports,
+		Entrypoint:   accessory.Entrypoint,
+		Command:      accessory.Command,
+		Env:          env,
+		Volumes:      accessory.Volumes,
+	}); err != nil {
+		return err
+	}
+	if err := d.start(ctx, desiredName); err != nil {
+		_ = d.Remove(ctx, desiredName)
+		return err
+	}
+	return nil
+}
+
+func (d Docker) EnsureService(ctx context.Context, projectID string, name string, service config.Service, registry string, tag string, upstreamPort int, env map[string]string) ([]string, error) {
+	if err := d.pull(ctx, registry, service.Image, tag); err != nil {
+		return nil, err
+	}
+	imageID, err := d.inspectImageID(ctx, registry, service.Image, tag)
+	if err != nil {
+		return nil, err
+	}
+	fingerprint, err := hashData(map[string]any{
+		"registry":   registry,
+		"image":      service.Image,
+		"image_id":   imageID,
+		"tag":        tag,
+		"entrypoint": service.Entrypoint,
+		"command":    service.Command,
+		"port":       upstreamPort,
+		"volumes":    service.Volumes,
+		"env_file":   service.EnvFile,
+		"env":        env,
+	})
+	if err != nil {
+		return nil, err
+	}
+	network := projectNetworkName(projectID)
+	if err := d.ensureNetwork(ctx, network); err != nil {
+		return nil, err
+	}
+
+	upstreams := make([]string, 0, service.Replicas)
+	keep := make(map[string]struct{}, service.Replicas)
+	created := make([]string, 0, service.Replicas)
+
+	for replica := 1; replica <= service.Replicas; replica++ {
+		baseName := "cadock-" + projectID + "-service-" + name + "-" + strconv.Itoa(replica)
+		desiredName := baseName + "-" + fingerprint
+		prefix := desiredName
+		existing, err := d.projectContainersWithPrefix(ctx, projectID, prefix)
+		if err != nil {
+			_ = d.removeContainerList(ctx, created, "")
+			return nil, err
+		}
+		kept, err := d.keepRunningContainer(ctx, desiredName, existing)
+		if err != nil {
+			_ = d.removeContainerList(ctx, created, "")
+			return nil, err
+		}
+		keep[desiredName] = struct{}{}
+		if !kept {
+			if err := d.create(ctx, ContainerSpec{
+				Name:        desiredName,
+				VolumeOwner: projectID + "-" + name + "-" + strconv.Itoa(replica),
+				Registry:    registry,
+				Image:       service.Image,
+				Tag:         tag,
+				Network:     network,
+				PublishPort: upstreamPort,
+				Entrypoint:  service.Entrypoint,
+				Command:     service.Command,
+				Env:         env,
+				Volumes:     service.Volumes,
+			}); err != nil {
+				_ = d.removeContainerList(ctx, created, "")
+				return nil, err
+			}
+			if err := d.start(ctx, desiredName); err != nil {
+				_ = d.removeContainerList(ctx, created, "")
+				_ = d.Remove(ctx, desiredName)
+				return nil, err
+			}
+			created = append(created, desiredName)
+		}
+
+		if upstreamPort <= 0 {
+			continue
+		}
+
+		hostPort, published, err := d.containerHostPort(ctx, desiredName, upstreamPort)
+		if err != nil {
+			_ = d.removeContainerList(ctx, created, "")
+			return nil, err
+		}
+		if !published {
+			_ = d.removeContainerList(ctx, created, "")
+			return nil, fmt.Errorf("service container %q did not publish port %d", desiredName, upstreamPort)
+		}
+		upstreams = append(upstreams, "127.0.0.1:"+hostPort)
+	}
+
+	current, err := d.ProjectContainers(ctx, projectID)
+	if err != nil {
+		_ = d.removeContainerList(ctx, created, "")
+		return nil, err
+	}
+	for _, containerName := range filterProjectServiceContainers(current, projectID, name, keep) {
+		if err := d.Remove(ctx, containerName); err != nil {
+			_ = d.removeContainerList(ctx, created, "")
+			return nil, err
+		}
+	}
+
+	return upstreams, nil
+}
+
+func (d Docker) inspectImageID(ctx context.Context, registry string, image string, tag string) (string, error) {
+	ref := imageRef(registry, image, tag)
+	script := "docker image inspect -f '{{.Id}}' " + run.ShellQuote(ref)
+	result, err := d.runner.Run(ctx, "docker image id", script)
+	if err != nil {
+		return "", err
+	}
+	id := result.StdoutText()
+	if id == "" {
+		return "", fmt.Errorf("could not inspect image id for %q", ref)
+	}
+	return id, nil
+}
+
+func (d Docker) pull(ctx context.Context, registry string, image string, tag string) error {
+	script := "docker pull " + run.ShellQuote(imageRef(registry, image, tag))
+	_, err := d.runner.Run(ctx, "docker pull", script)
+	return err
+}
+
+func (d Docker) projectContainersWithPrefix(ctx context.Context, projectID string, prefix string) ([]string, error) {
+	containers, err := d.ProjectContainers(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if len(containers) == 0 {
+		return nil, nil
+	}
+	matching := make([]string, 0, len(containers))
+	for _, name := range containers {
+		if strings.HasPrefix(name, prefix) {
+			matching = append(matching, name)
+		}
+	}
+	return matching, nil
+}
+
+func (d Docker) keepRunningContainer(ctx context.Context, name string, existing []string) (bool, error) {
+	if !slices.Contains(existing, name) {
+		return false, nil
+	}
+	running, err := d.running(ctx, name)
+	if err != nil {
+		return false, err
+	}
+	if running {
+		return true, nil
+	}
+	if err := d.Remove(ctx, name); err != nil {
+		return false, err
+	}
+	return false, nil
+}
+
+func (d Docker) removeContainerList(ctx context.Context, names []string, keep string) error {
+	for _, name := range names {
+		if name == "" || name == keep {
+			continue
+		}
+		if err := d.Remove(ctx, name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func imageRef(registry string, image string, tag string) string {
@@ -471,6 +524,25 @@ func imageRef(registry string, image string, tag string) string {
 		image += ":" + tag
 	}
 	return image
+}
+
+func projectNetworkName(projectID string) string {
+	return "cadock-" + projectID
+}
+
+func filterProjectServiceContainers(containers []string, projectID string, name string, keep map[string]struct{}) []string {
+	prefix := "cadock-" + projectID + "-service-" + name + "-"
+	next := make([]string, 0, len(containers))
+	for _, container := range containers {
+		if !strings.HasPrefix(container, prefix) {
+			continue
+		}
+		if _, ok := keep[container]; ok {
+			continue
+		}
+		next = append(next, container)
+	}
+	return next
 }
 
 func volumeName(containerName string, target string) string {
@@ -516,4 +588,13 @@ func volumeName(containerName string, target string) string {
 
 	sum := sha256.Sum256([]byte(containerName + "\x00" + normalizedTarget))
 	return name + "-" + hex.EncodeToString(sum[:])[:12]
+}
+
+func hashData(v any) (string, error) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])[:6], nil
 }
