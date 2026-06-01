@@ -34,7 +34,7 @@ type Service struct {
 	Command    []string          `json:"command" jsonschema:"title=Command,description=Optional Docker command override."`
 	Replicas   int               `json:"replicas" jsonschema:"title=Replicas,description=Desired number of service containers per server.,default=1,minimum=1"`
 	Servers    []string          `json:"servers" jsonschema:"required,title=Servers,description=Server groups this service should run on.,minItems=1"`
-	EnvFile    string            `json:"env_file" jsonschema:"title=Env file,description=Plain dotenv file with non-secret runtime env values."`
+	EnvFile    string            `json:"env_file" jsonschema:"title=Env file,description=Plain dotenv file with non-secret runtime env values.,example=.cadock/service.env"`
 	EnvMap     map[string]string `json:"env" jsonschema:"title=Inline env,description=Small non-secret runtime env overrides."`
 	Secrets    []string          `json:"secrets" jsonschema:"title=Secrets,description=Secret keys to inject from the root secrets file."`
 	Volumes    []Volume          `json:"volumes" jsonschema:"title=Volumes,description=Docker volume mounts. Relative host paths are intentionally not supported."`
@@ -80,8 +80,8 @@ type Accessory struct {
 	Servers    []string          `json:"servers" jsonschema:"required,title=Servers,description=Server groups this accessory should run on.,minItems=1"`
 	Entrypoint []string          `json:"entrypoint" jsonschema:"title=Entrypoint,description=Optional Docker entrypoint override.,maxItems=1"`
 	Command    []string          `json:"command" jsonschema:"title=Command,description=Optional Docker command override."`
-	Ports      []string          `json:"ports" jsonschema:"title=Ports,description=Docker-style host port mappings. Bind databases to private or loopback interfaces."`
-	EnvFile    string            `json:"env_file" jsonschema:"title=Env file,description=Plain dotenv file with non-secret runtime env values."`
+	Ports      []string          `json:"ports" jsonschema:"title=Ports,description=Docker-style host port mappings. Bind databases to private or loopback interfaces.,example=127.0.0.1:5432:5432"`
+	EnvFile    string            `json:"env_file" jsonschema:"title=Env file,description=Plain dotenv file with non-secret runtime env values.,example=.cadock/postgres.env"`
 	Env        map[string]string `json:"env" jsonschema:"title=Inline env,description=Small non-secret runtime env overrides."`
 	Secrets    []string          `json:"secrets" jsonschema:"title=Secrets,description=Secret keys to inject from the root secrets file."`
 	Volumes    []Volume          `json:"volumes" jsonschema:"title=Volumes,description=Docker volume mounts. Relative host paths are intentionally not supported."`
