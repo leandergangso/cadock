@@ -266,32 +266,29 @@ func (d Docker) start(ctx context.Context, name string) error {
 }
 
 func (d Docker) running(ctx context.Context, name string) (bool, error) {
-	script := "docker inspect -f '{{.State.Running}}' " + run.ShellQuote(name)
-	result, err := d.runner.Run(ctx, "docker running", script)
+	script := "docker inspect -f '{{.State.Status}}' " + run.ShellQuote(name)
+	result, err := d.runner.Run(ctx, "docker status", script)
 	if err != nil {
 		return false, err
 	}
-	return result.StdoutText() == "true", nil
+	return strings.TrimSpace(result.StdoutText()) == "running", nil
 }
 
-func (d Docker) Remove(ctx context.Context, name string) error {
-	script := "docker rm -f " + run.ShellQuote(name)
-	_, err := d.runner.Run(ctx, "docker remove", script)
-	return err
-}
-
-func (d Docker) waitOnHTTP(ctx context.Context, endpoint string, interval time.Duration, timeout time.Duration, attempts int) error {
-	if interval <= 0 {
-		interval = time.Second
+func (d Docker) waitOnHTTP(ctx context.Context, endpoint string, interval string, timeout string, attempts int) error {
+	if interval == "" {
+		interval = time.Second.String()
 	}
-	if timeout <= 0 {
-		timeout = time.Second * 5
+	if timeout == "" {
+		timeout = (5 * time.Second).String()
 	}
 	if attempts <= 0 {
 		attempts = 60
 	}
 
-	timeoutSeconds := max(int(timeout.Seconds()), 1)
+	timeoutSeconds := max(int((5 * time.Second).Seconds()), 1)
+	if parsed, err := time.ParseDuration(timeout); err == nil {
+		timeoutSeconds = max(int(parsed.Seconds()), 1)
+	}
 
 	script := fmt.Sprintf(`
 for i in $(seq 1 %d); do
@@ -303,8 +300,14 @@ done
 
 echo "healthcheck failed for %s" >&2
 exit 1
-`, attempts, timeoutSeconds, run.ShellQuote(endpoint), run.ShellQuote(interval.String()), run.ShellQuote(endpoint))
+`, attempts, timeoutSeconds, run.ShellQuote(endpoint), run.ShellQuote(interval), run.ShellQuote(endpoint))
 	_, err := d.runner.Run(ctx, "docker wait healthy", script)
+	return err
+}
+
+func (d Docker) Remove(ctx context.Context, name string) error {
+	script := "docker rm -f " + run.ShellQuote(name)
+	_, err := d.runner.Run(ctx, "docker remove", script)
 	return err
 }
 
@@ -371,10 +374,25 @@ func (d Docker) EnsureAccessory(ctx context.Context, projectID string, name stri
 		_ = d.Remove(ctx, desiredName)
 		return err
 	}
+	select {
+	case <-ctx.Done():
+		_ = d.Remove(ctx, desiredName)
+		return ctx.Err()
+	case <-time.After(time.Second):
+	}
+	running, err := d.running(ctx, desiredName)
+	if err != nil {
+		_ = d.Remove(ctx, desiredName)
+		return err
+	}
+	if !running {
+		_ = d.Remove(ctx, desiredName)
+		return fmt.Errorf("accessory container %q is not running after start", desiredName)
+	}
 	return nil
 }
 
-func (d Docker) EnsureService(ctx context.Context, projectID string, name string, service config.Service, registry string, tag string, upstreamPort int, env map[string]string) ([]string, error) {
+func (d Docker) EnsureService(ctx context.Context, projectID string, name string, service config.Service, registry string, tag string, upstreamPort int, healthcheck config.Healthcheck, env map[string]string) ([]string, error) {
 	if err := d.pull(ctx, registry, service.Image, tag); err != nil {
 		return nil, err
 	}
@@ -443,6 +461,24 @@ func (d Docker) EnsureService(ctx context.Context, projectID string, name string
 				_ = d.Remove(ctx, desiredName)
 				return nil, err
 			}
+			select {
+			case <-ctx.Done():
+				_ = d.removeContainerList(ctx, created, "")
+				_ = d.Remove(ctx, desiredName)
+				return nil, ctx.Err()
+			case <-time.After(time.Second):
+			}
+			running, err := d.running(ctx, desiredName)
+			if err != nil {
+				_ = d.removeContainerList(ctx, created, "")
+				_ = d.Remove(ctx, desiredName)
+				return nil, err
+			}
+			if !running {
+				_ = d.removeContainerList(ctx, created, "")
+				_ = d.Remove(ctx, desiredName)
+				return nil, fmt.Errorf("service container %q is not running after start", desiredName)
+			}
 			created = append(created, desiredName)
 		}
 
@@ -458,6 +494,13 @@ func (d Docker) EnsureService(ctx context.Context, projectID string, name string
 		if !published {
 			_ = d.removeContainerList(ctx, created, "")
 			return nil, fmt.Errorf("service container %q did not publish port %d", desiredName, upstreamPort)
+		}
+		if healthcheck.Path != "" {
+			endpoint := "http://127.0.0.1:" + hostPort + healthcheck.Path
+			if err := d.waitOnHTTP(ctx, endpoint, healthcheck.Interval, healthcheck.Timeout, 60); err != nil {
+				_ = d.removeContainerList(ctx, created, "")
+				return nil, err
+			}
 		}
 		upstreams = append(upstreams, "127.0.0.1:"+hostPort)
 	}

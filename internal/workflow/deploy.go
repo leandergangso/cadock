@@ -72,7 +72,38 @@ func (d *deploy) run(ctx context.Context) error {
 
 	for serverName, server := range d.file.Servers {
 		sshRunner := run.NewSSH(server.Host, server.User, server.Port, d.reporter.Output())
-		if err := d.deployServer(ctx, serverName, server, sshRunner); err != nil {
+		sshDocker := docker.New(sshRunner)
+		sshCaddy := caddy.New(sshRunner)
+		if err := d.prepareServer(ctx, serverName, server, sshRunner, sshDocker, sshCaddy); err != nil {
+			return err
+		}
+	}
+
+	for serverName, server := range d.file.Servers {
+		sshRunner := run.NewSSH(server.Host, server.User, server.Port, d.reporter.Output())
+		sshDocker := docker.New(sshRunner)
+		if err := d.deployAccessories(ctx, serverName, sshDocker); err != nil {
+			return err
+		}
+	}
+
+	for serverName, server := range d.file.Servers {
+		sshRunner := run.NewSSH(server.Host, server.User, server.Port, d.reporter.Output())
+		sshDocker := docker.New(sshRunner)
+		sshCaddy := caddy.New(sshRunner)
+		if err := d.deployServices(ctx, serverName, sshDocker, sshCaddy); err != nil {
+			return err
+		}
+	}
+
+	for serverName, server := range d.file.Servers {
+		sshRunner := run.NewSSH(server.Host, server.User, server.Port, d.reporter.Output())
+		sshDocker := docker.New(sshRunner)
+		sshCaddy := caddy.New(sshRunner)
+		if err := d.pruneRoutes(ctx, serverName, sshCaddy); err != nil {
+			return err
+		}
+		if err := d.prune(ctx, serverName, sshDocker); err != nil {
 			return err
 		}
 	}
@@ -100,29 +131,6 @@ func (d *deploy) buildAndPushImages(ctx context.Context) error {
 		if err := localDocker.Push(ctx, d.file.Registry.Server, service.Image, d.tag, d.pushLatest); err != nil {
 			return err
 		}
-	}
-
-	return nil
-}
-
-func (d *deploy) deployServer(ctx context.Context, serverName string, server config.Server, sshRunner run.Runner) error {
-	sshDocker := docker.New(sshRunner)
-	sshCaddy := caddy.New(sshRunner)
-
-	if err := d.prepareServer(ctx, serverName, server, sshRunner, sshDocker, sshCaddy); err != nil {
-		return err
-	}
-	if err := d.deployAccessories(ctx, serverName, sshDocker); err != nil {
-		return err
-	}
-	if err := d.deployServices(ctx, serverName, sshDocker, sshCaddy); err != nil {
-		return err
-	}
-	if err := d.pruneRoutes(ctx, serverName, sshCaddy); err != nil {
-		return err
-	}
-	if err := d.prune(ctx, serverName, sshDocker); err != nil {
-		return err
 	}
 
 	return nil
@@ -343,7 +351,11 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 			upstreamPort = service.Caddy.UpstreamPort
 		}
 		d.reporter.Step("Prepare service %q on %q", name, serverName)
-		upstreams, err := sshDocker.EnsureService(ctx, d.projectID, name, service, d.file.Registry.Server, d.tag, upstreamPort, env)
+		healthcheck := config.Healthcheck{}
+		if service.Caddy != nil {
+			healthcheck = service.Caddy.Healthcheck
+		}
+		upstreams, err := sshDocker.EnsureService(ctx, d.projectID, name, service, d.file.Registry.Server, d.tag, upstreamPort, healthcheck, env)
 		if err != nil {
 			return err
 		}
