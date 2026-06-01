@@ -27,18 +27,18 @@ type BuildSpec struct {
 }
 
 type ContainerSpec struct {
-	Name         string
-	VolumeOwner  string
-	Registry     string
-	Image        string
-	Tag          string
-	Network      string
-	PublishPort  int
-	PortMappings []string
-	Entrypoint   []string
-	Command      []string
-	Env          map[string]string
-	Volumes      []config.Volume
+	Name            string
+	VolumeNamespace string
+	Registry        string
+	Image           string
+	Tag             string
+	Network         string
+	PublishPort     int
+	PortMappings    []string
+	Entrypoint      []string
+	Command         []string
+	Env             map[string]string
+	Volumes         []config.Volume
 }
 
 type Docker struct {
@@ -157,7 +157,7 @@ func (d Docker) PruneProjectContainers(ctx context.Context, projectID string, se
 			if !slices.Contains(service.Servers, serverName) {
 				continue
 			}
-			if strings.HasPrefix(containerName, serviceContainerID(projectID, name, 1)+"-") {
+			if strings.HasPrefix(containerName, serviceContainerPrefix(projectID, name)) {
 				keep = true
 				break
 			}
@@ -167,7 +167,7 @@ func (d Docker) PruneProjectContainers(ctx context.Context, projectID string, se
 				if !slices.Contains(accessory.Servers, serverName) {
 					continue
 				}
-				if strings.HasPrefix(containerName, accessoryContainerID(projectID, name)+"-") {
+				if strings.HasPrefix(containerName, accessoryContainerPrefix(projectID, name)) {
 					keep = true
 					break
 				}
@@ -239,11 +239,11 @@ func (d Docker) create(ctx context.Context, spec ContainerSpec) error {
 		}
 	}
 	for _, volume := range spec.Volumes {
-		volumeNameOwner := spec.VolumeOwner
-		if volumeNameOwner == "" {
-			volumeNameOwner = spec.Name
+		volumeNamespace := spec.VolumeNamespace
+		if volumeNamespace == "" {
+			volumeNamespace = spec.Name
 		}
-		args = append(args, "--volume", volumeName(volumeNameOwner, volume.Target)+":"+volume.Target)
+		args = append(args, "--volume", volumeName(volumeNamespace, volume.Target)+":"+volume.Target)
 	}
 	if len(spec.Entrypoint) > 1 {
 		return fmt.Errorf("entrypoint can contain at most one value for container %q", spec.Name)
@@ -330,7 +330,7 @@ func (d Docker) EnsureAccessory(ctx context.Context, projectID string, name stri
 		return err
 	}
 	desiredName := accessoryContainerID(projectID, name) + "-" + fingerprint
-	volumeOwner := projectID + "-" + name
+	volumeNamespace := projectID + "-" + name
 	network := projectNetworkName(projectID)
 	prefix := desiredName
 
@@ -355,15 +355,15 @@ func (d Docker) EnsureAccessory(ctx context.Context, projectID string, name stri
 		return err
 	}
 	if err := d.create(ctx, ContainerSpec{
-		Name:         desiredName,
-		VolumeOwner:  volumeOwner,
-		Image:        accessory.Image,
-		Network:      network,
-		PortMappings: accessory.Ports,
-		Entrypoint:   accessory.Entrypoint,
-		Command:      accessory.Command,
-		Env:          env,
-		Volumes:      accessory.Volumes,
+		Name:            desiredName,
+		VolumeNamespace: volumeNamespace,
+		Image:           accessory.Image,
+		Network:         network,
+		PortMappings:    accessory.Ports,
+		Entrypoint:      accessory.Entrypoint,
+		Command:         accessory.Command,
+		Env:             env,
+		Volumes:         accessory.Volumes,
 	}); err != nil {
 		return err
 	}
@@ -423,17 +423,17 @@ func (d Docker) EnsureService(ctx context.Context, projectID string, name string
 		keep[desiredName] = struct{}{}
 		if !kept {
 			if err := d.create(ctx, ContainerSpec{
-				Name:        desiredName,
-				VolumeOwner: projectID + "-" + name + "-" + strconv.Itoa(replica),
-				Registry:    registry,
-				Image:       service.Image,
-				Tag:         tag,
-				Network:     network,
-				PublishPort: upstreamPort,
-				Entrypoint:  service.Entrypoint,
-				Command:     service.Command,
-				Env:         env,
-				Volumes:     service.Volumes,
+				Name:            desiredName,
+				Registry:        registry,
+				Image:           service.Image,
+				Tag:             tag,
+				Network:         network,
+				PublishPort:     upstreamPort,
+				Entrypoint:      service.Entrypoint,
+				Command:         service.Command,
+				Env:             env,
+				VolumeNamespace: projectID + "-" + name + "-" + strconv.Itoa(replica),
+				Volumes:         service.Volumes,
 			}); err != nil {
 				_ = d.removeContainerList(ctx, created, "")
 				return nil, err
@@ -468,7 +468,7 @@ func (d Docker) EnsureService(ctx context.Context, projectID string, name string
 		return nil, err
 	}
 	for _, containerName := range current {
-		if !strings.HasPrefix(containerName, serviceContainerID(projectID, name, 1)+"-") {
+		if !strings.HasPrefix(containerName, serviceContainerPrefix(projectID, name)) {
 			continue
 		}
 		if _, ok := keep[containerName]; ok {
@@ -553,8 +553,16 @@ func accessoryContainerID(projectID string, name string) string {
 	return "cadock-" + projectID + "-accessory-" + name
 }
 
+func accessoryContainerPrefix(projectID string, name string) string {
+	return accessoryContainerID(projectID, name) + "-"
+}
+
 func serviceContainerID(projectID string, name string, replica int) string {
 	return "cadock-" + projectID + "-service-" + name + "-" + strconv.Itoa(replica)
+}
+
+func serviceContainerPrefix(projectID string, name string) string {
+	return "cadock-" + projectID + "-service-" + name + "-"
 }
 
 func projectNetworkName(projectID string) string {
@@ -594,7 +602,7 @@ func imageRef(registry string, image string, tag string) string {
 	return image
 }
 
-func volumeName(containerName string, target string) string {
+func volumeName(volumeNamespace string, target string) string {
 	normalizedTarget := path.Clean(target)
 	if normalizedTarget == "." || normalizedTarget == "/" {
 		normalizedTarget = target
@@ -602,7 +610,7 @@ func volumeName(containerName string, target string) string {
 
 	base := strings.Join([]string{
 		"cadock",
-		containerName,
+		volumeNamespace,
 		strings.TrimPrefix(normalizedTarget, "/"),
 	}, "-")
 	base = strings.ToLower(base)
@@ -634,9 +642,7 @@ func volumeName(containerName string, target string) string {
 	if name == "" {
 		name = "cadock-volume"
 	}
-
-	sum := sha256.Sum256([]byte(containerName + "\x00" + normalizedTarget))
-	return name + "-" + hex.EncodeToString(sum[:])[:12]
+	return name
 }
 
 func hashData(v any) (string, error) {

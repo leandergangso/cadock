@@ -227,6 +227,12 @@ func (f File) Validate() error {
 		}
 	}
 
+	for serviceName := range f.Services {
+		if _, ok := f.Accessories[serviceName]; ok {
+			errs = append(errs, fmt.Errorf("service and accessory names must be unique across kinds: %q is used by both", serviceName))
+		}
+	}
+
 	for serverName, server := range f.Servers {
 		if server.Host == "" {
 			errs = append(errs, fmt.Errorf("servers.%s.host is required", serverName))
