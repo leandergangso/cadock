@@ -389,6 +389,25 @@ func (d Docker) EnsureAccessory(ctx context.Context, projectID string, name stri
 		_ = d.Remove(ctx, desiredName)
 		return fmt.Errorf("accessory container %q is not running after start", desiredName)
 	}
+
+	current, err := d.projectContainers(ctx, projectID)
+	if err != nil {
+		_ = d.Remove(ctx, desiredName)
+		return err
+	}
+	for _, containerName := range current {
+		if !strings.HasPrefix(containerName, accessoryContainerPrefix(projectID, name)) {
+			continue
+		}
+		if containerName == desiredName {
+			continue
+		}
+		if err := d.Remove(ctx, containerName); err != nil {
+			_ = d.Remove(ctx, desiredName)
+			return err
+		}
+	}
+
 	return nil
 }
 
