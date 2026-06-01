@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"strings"
 
+	"slices"
+
+	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/secret"
 	"github.com/leandergangso/cadock/internal/ui"
 	"github.com/spf13/cobra"
-	"slices"
 )
 
 func newSecretCmd(global *globalFlags) *cobra.Command {
@@ -34,7 +36,7 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 		Aliases: []string{"ls"},
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			file, err := loadConfigFile(global)
+			file, err := config.Load(global.ConfigPath)
 			if err != nil {
 				return err
 			}
@@ -74,7 +76,7 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 				return fmt.Errorf("expected key=value")
 			}
 
-			file, err := loadConfigFile(global)
+			file, err := config.Load(global.ConfigPath)
 			if err != nil {
 				return err
 			}
@@ -100,7 +102,7 @@ func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
 
-			file, err := loadConfigFile(global)
+			file, err := config.Load(global.ConfigPath)
 			if err != nil {
 				return err
 			}
@@ -127,7 +129,7 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 		Short: "Edit encrypted secrets",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			file, err := loadConfigFile(global)
+			file, err := config.Load(global.ConfigPath)
 			if err != nil {
 				return err
 			}
@@ -151,7 +153,7 @@ func newSecretsRekeyCmd(global *globalFlags) *cobra.Command {
 		Short: "Re-encrypt secrets with the current recipients",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			file, err := loadConfigFile(global)
+			file, err := config.Load(global.ConfigPath)
 			if err != nil {
 				return err
 			}

@@ -18,7 +18,6 @@ func defaultFile() File {
 		Servers:     map[string]Server{},
 		Services:    map[string]Service{},
 		Accessories: map[string]Accessory{},
-		BaseDir:     "",
 	}
 }
 

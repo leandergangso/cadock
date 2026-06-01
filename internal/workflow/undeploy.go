@@ -15,7 +15,7 @@ func RunUndeploy(ctx context.Context, file config.File) error {
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
-	projectID, err := config.ProjectIdentity(file)
+	projectID, err := config.GetProjectIdentity()
 	if err != nil {
 		return reporter.Failed(err)
 	}

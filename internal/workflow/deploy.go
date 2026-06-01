@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/joho/godotenv"
 	"github.com/leandergangso/cadock/internal/caddy"
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/docker"
@@ -22,7 +21,7 @@ func RunDeploy(ctx context.Context, file config.File, tag string, allowDirty boo
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
-	projectID, err := config.ProjectIdentity(file)
+	projectID, err := config.GetProjectIdentity()
 	if err != nil {
 		return reporter.Failed(err)
 	}
@@ -671,7 +670,7 @@ func (d *deploy) pruneRoutes(ctx context.Context, serverName string, sshCaddy ca
 }
 
 func (d *deploy) serviceEnv(service config.Service) (map[string]string, error) {
-	env, err := d.readEnvFile(service.EnvFile)
+	env, err := d.file.ReadEnvFile(service.EnvFile)
 	if err != nil {
 		return nil, err
 	}
@@ -687,7 +686,7 @@ func (d *deploy) serviceEnv(service config.Service) (map[string]string, error) {
 }
 
 func (d *deploy) accessoryEnv(accessory config.Accessory) (map[string]string, error) {
-	env, err := d.readEnvFile(accessory.EnvFile)
+	env, err := d.file.ReadEnvFile(accessory.EnvFile)
 	if err != nil {
 		return nil, err
 	}
@@ -700,20 +699,6 @@ func (d *deploy) accessoryEnv(accessory config.Accessory) (map[string]string, er
 		env[key] = value
 	}
 	return env, nil
-}
-
-func (d *deploy) readEnvFile(path string) (map[string]string, error) {
-	if path == "" {
-		return map[string]string{}, nil
-	}
-	if !strings.HasPrefix(path, "/") && d.file.BaseDir != "" {
-		path = d.file.BaseDir + "/" + path
-	}
-	values, err := godotenv.Read(path)
-	if err != nil {
-		return nil, err
-	}
-	return values, nil
 }
 
 func (d *deploy) keepRunningContainer(ctx context.Context, sshDocker docker.Docker, name string, existing []string) (bool, error) {

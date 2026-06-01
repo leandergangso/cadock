@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,11 +16,11 @@ import (
 
 	"github.com/goccy/go-yaml"
 	"github.com/invopop/jsonschema"
+	"github.com/joho/godotenv"
 )
 
 func Load(path string) (File, error) {
 	file := defaultFile()
-
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return file, err
@@ -28,23 +29,12 @@ func Load(path string) (File, error) {
 	if err != nil {
 		return file, err
 	}
-	file.BaseDir = filepath.Dir(path)
+	file.baseDir = filepath.Dir(path)
 	return file, file.Validate()
 }
 
-func ProjectIdentityPath(baseDir string) string {
-	baseDir = strings.TrimSpace(baseDir)
-	if baseDir == "" {
-		return DefaultProjectIdentityFile
-	}
-	return filepath.Join(baseDir, DefaultProjectIdentityFile)
-}
-
-func EnsureProjectIdentityAt(path string) (string, bool, error) {
-	if path == "" {
-		return "", false, errors.New("project identity path is required")
-	}
-
+func EnsureProjectIdentity() (string, bool, error) {
+	path := DefaultProjectIdentityFile
 	content, err := os.ReadFile(path)
 	if err == nil {
 		identity := strings.TrimSpace(string(content))
@@ -73,8 +63,8 @@ func EnsureProjectIdentityAt(path string) (string, bool, error) {
 	return identity, true, nil
 }
 
-func ProjectIdentity(file File) (string, error) {
-	path := ProjectIdentityPath(file.BaseDir)
+func GetProjectIdentity() (string, error) {
+	path := DefaultProjectIdentityFile
 	content, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -89,17 +79,13 @@ func ProjectIdentity(file File) (string, error) {
 	return identity, nil
 }
 
-func JSONSchema() ([]byte, error) {
+func WriteJSONSchema(path string) error {
 	reflector := jsonschema.Reflector{
 		Anonymous:                  true,
 		RequiredFromJSONSchemaTags: true,
 	}
 	schema := reflector.Reflect(&File{})
-	return json.MarshalIndent(schema, "", "  ")
-}
-
-func WriteJSONSchema(path string) error {
-	content, err := JSONSchema()
+	content, err := json.MarshalIndent(schema, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -111,6 +97,20 @@ func WriteJSONSchema(path string) error {
 		}
 	}
 	return os.WriteFile(path, append(content, '\n'), 0o644)
+}
+
+func (f File) ReadEnvFile(path string) (map[string]string, error) {
+	if path == "" {
+		return map[string]string{}, nil
+	}
+	if !filepath.IsAbs(path) && f.baseDir != "" {
+		path = filepath.Join(f.baseDir, path)
+	}
+	content, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return nil, err
+	}
+	return godotenv.Parse(bytes.NewReader(content))
 }
 
 func (f File) Validate() error {
@@ -234,7 +234,10 @@ func (f File) Validate() error {
 		}
 	}
 
-	return errors.Join(errs...)
+	if len(errs) > 0 {
+		return fmt.Errorf("deploy.yaml validation:\n%w", errors.Join(errs...))
+	}
+	return nil
 }
 
 func validateResourceName(kind string, name string) error {

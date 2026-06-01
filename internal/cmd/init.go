@@ -42,13 +42,12 @@ func runInit(force bool) error {
 		return err
 	}
 
-	projectIdentityPath := config.ProjectIdentityPath("")
-	_, created, err := config.EnsureProjectIdentityAt(projectIdentityPath)
+	_, created, err := config.EnsureProjectIdentity()
 	if err != nil {
 		return err
 	}
 	if created {
-		ui.Success("Created identity file: %s", projectIdentityPath)
+		ui.Success("Created identity file: %s", config.DefaultProjectIdentityFile)
 	}
 
 	username, err := os.UserHomeDir()
