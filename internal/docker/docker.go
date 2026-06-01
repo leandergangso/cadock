@@ -111,7 +111,20 @@ func (d Docker) RemoveNetwork(ctx context.Context, projectID string) error {
 	return err
 }
 
-func (d Docker) ProjectContainers(ctx context.Context, projectID string) ([]string, error) {
+func (d Docker) RemoveProjectContainers(ctx context.Context, projectID string) error {
+	containers, err := d.projectContainers(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	for _, containerName := range containers {
+		if err := d.Remove(ctx, containerName); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d Docker) projectContainers(ctx context.Context, projectID string) ([]string, error) {
 	args := []string{"docker", "ps", "-a", "--filter", "name=^cadock-" + projectID + "-", "--format", "{{.Names}}"}
 	res, err := d.runner.Run(ctx, "docker list project containers", run.ShellJoin(args))
 	if err != nil {
@@ -131,6 +144,43 @@ func (d Docker) ProjectContainers(ctx context.Context, projectID string) ([]stri
 		}
 	}
 	return containers, nil
+}
+
+func (d Docker) PruneProjectContainers(ctx context.Context, projectID string, serverName string, file config.File) error {
+	containers, err := d.projectContainers(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	for _, containerName := range containers {
+		keep := false
+		for name, service := range file.Services {
+			if !slices.Contains(service.Servers, serverName) {
+				continue
+			}
+			if strings.HasPrefix(containerName, serviceContainerID(projectID, name, 1)+"-") {
+				keep = true
+				break
+			}
+		}
+		if !keep {
+			for name, accessory := range file.Accessories {
+				if !slices.Contains(accessory.Servers, serverName) {
+					continue
+				}
+				if strings.HasPrefix(containerName, accessoryContainerID(projectID, name)+"-") {
+					keep = true
+					break
+				}
+			}
+		}
+		if keep {
+			continue
+		}
+		if err := d.Remove(ctx, containerName); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (d Docker) containerHostPort(ctx context.Context, name string, containerPort int) (string, bool, error) {
@@ -279,7 +329,7 @@ func (d Docker) EnsureAccessory(ctx context.Context, projectID string, name stri
 	if err != nil {
 		return err
 	}
-	desiredName := "cadock-" + projectID + "-accessory-" + name
+	desiredName := accessoryContainerID(projectID, name)
 	volumeOwner := projectID + "-" + name
 	network := projectNetworkName(projectID)
 	prefix := desiredName + "-" + fingerprint
@@ -357,7 +407,7 @@ func (d Docker) EnsureService(ctx context.Context, projectID string, name string
 	created := make([]string, 0, service.Replicas)
 
 	for replica := 1; replica <= service.Replicas; replica++ {
-		baseName := "cadock-" + projectID + "-service-" + name + "-" + strconv.Itoa(replica)
+		baseName := serviceContainerID(projectID, name, replica)
 		desiredName := baseName + "-" + fingerprint
 		prefix := desiredName
 		existing, err := d.projectContainersWithPrefix(ctx, projectID, prefix)
@@ -412,12 +462,18 @@ func (d Docker) EnsureService(ctx context.Context, projectID string, name string
 		upstreams = append(upstreams, "127.0.0.1:"+hostPort)
 	}
 
-	current, err := d.ProjectContainers(ctx, projectID)
+	current, err := d.projectContainers(ctx, projectID)
 	if err != nil {
 		_ = d.removeContainerList(ctx, created, "")
 		return nil, err
 	}
-	for _, containerName := range filterProjectServiceContainers(current, projectID, name, keep) {
+	for _, containerName := range current {
+		if !strings.HasPrefix(containerName, serviceContainerID(projectID, name, 1)+"-") {
+			continue
+		}
+		if _, ok := keep[containerName]; ok {
+			continue
+		}
 		if err := d.Remove(ctx, containerName); err != nil {
 			_ = d.removeContainerList(ctx, created, "")
 			return nil, err
@@ -448,7 +504,7 @@ func (d Docker) pull(ctx context.Context, registry string, image string, tag str
 }
 
 func (d Docker) projectContainersWithPrefix(ctx context.Context, projectID string, prefix string) ([]string, error) {
-	containers, err := d.ProjectContainers(ctx, projectID)
+	containers, err := d.projectContainers(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -493,6 +549,18 @@ func (d Docker) removeContainerList(ctx context.Context, names []string, keep st
 	return nil
 }
 
+func accessoryContainerID(projectID string, name string) string {
+	return "cadock-" + projectID + "-accessory-" + name
+}
+
+func serviceContainerID(projectID string, name string, replica int) string {
+	return "cadock-" + projectID + "-service-" + name + "-" + strconv.Itoa(replica)
+}
+
+func projectNetworkName(projectID string) string {
+	return "cadock-" + projectID
+}
+
 func imageRef(registry string, image string, tag string) string {
 	if registry == "" && tag == "" {
 		return strings.TrimLeft(image, "/")
@@ -524,25 +592,6 @@ func imageRef(registry string, image string, tag string) string {
 		image += ":" + tag
 	}
 	return image
-}
-
-func projectNetworkName(projectID string) string {
-	return "cadock-" + projectID
-}
-
-func filterProjectServiceContainers(containers []string, projectID string, name string, keep map[string]struct{}) []string {
-	prefix := "cadock-" + projectID + "-service-" + name + "-"
-	next := make([]string, 0, len(containers))
-	for _, container := range containers {
-		if !strings.HasPrefix(container, prefix) {
-			continue
-		}
-		if _, ok := keep[container]; ok {
-			continue
-		}
-		next = append(next, container)
-	}
-	return next
 }
 
 func volumeName(containerName string, target string) string {

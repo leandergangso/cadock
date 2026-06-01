@@ -64,16 +64,9 @@ func (u *undeploy) run(ctx context.Context) error {
 			return fmt.Errorf("server %q remove project routes: %w", serverName, err)
 		}
 
-		containers, err := sshDocker.ProjectContainers(ctx, u.projectID)
-		if err != nil {
-			return fmt.Errorf("server %q list project containers: %w", serverName, err)
+		if err := sshDocker.RemoveProjectContainers(ctx, u.projectID); err != nil {
+			return fmt.Errorf("server %q remove project containers: %w", serverName, err)
 		}
-		for _, containerName := range containers {
-			if err := sshDocker.Remove(ctx, containerName); err != nil {
-				ui.Warn("could not remove container %q on %q: %v", containerName, serverName, err)
-			}
-		}
-
 		if err := sshDocker.RemoveNetwork(ctx, u.projectID); err != nil {
 			return fmt.Errorf("server %q remove project network: %w", serverName, err)
 		}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/leandergangso/cadock/internal/config"
@@ -32,12 +33,16 @@ func New(runner run.Runner) Caddy {
 }
 
 func (c Caddy) GetOnDemandTLS(ctx context.Context) (string, error) {
-	status, err := c.status(ctx, tlsOnDemandPermissionPath)
+	status, err := c.statusCode(ctx, tlsOnDemandPermissionPath)
 	if err != nil {
 		return "", err
 	}
-	if status != "200" {
+	switch status {
+	case 200:
+	case 400, 404:
 		return "", nil
+	default:
+		return "", fmt.Errorf("caddy admin api returned HTTP %d for %s", status, tlsOnDemandPermissionPath)
 	}
 
 	var cfg struct {
@@ -256,12 +261,12 @@ func (c Caddy) PruneProjectRoutes(ctx context.Context, projectID string) error {
 }
 
 func (c Caddy) reconcileProjectRoutes(ctx context.Context, projectID string, keep map[string]struct{}) error {
-	status, err := c.status(ctx, cadockServerPath)
+	status, err := c.statusCode(ctx, cadockServerPath)
 	if err != nil {
 		return err
 	}
-	if status != "200" {
-		return fmt.Errorf("caddy admin API is not ready")
+	if status != 200 {
+		return fmt.Errorf("caddy admin api returned HTTP %d for %s", status, cadockServerPath)
 	}
 
 	res, err := c.request(ctx, "caddy read server", "GET", cadockServerPath, nil)
@@ -320,13 +325,17 @@ func (c Caddy) request(ctx context.Context, label string, method string, url str
 	return c.runner.Run(ctx, label, script)
 }
 
-func (c Caddy) status(ctx context.Context, url string) (string, error) {
+func (c Caddy) statusCode(ctx context.Context, url string) (int, error) {
 	script := "curl -sS -o /dev/null -w '%{http_code}' " + run.ShellQuote(url)
 	res, err := c.runner.Run(ctx, "caddy check path", script)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
-	return res.StdoutText(), nil
+	code, err := strconv.Atoi(strings.TrimSpace(res.StdoutText()))
+	if err != nil {
+		return 0, fmt.Errorf("invalid caddy status for %q: %w", url, err)
+	}
+	return code, nil
 }
 
 func makeRouteID(projectID string, name string) string {

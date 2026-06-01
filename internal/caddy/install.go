@@ -24,11 +24,11 @@ fi
 		return err
 	}
 
-	status, err := c.status(ctx, cadockServerPath)
+	status, err := c.statusCode(ctx, cadockServerPath)
 	if err != nil {
 		return err
 	}
-	if status != "200" {
+	if status != 200 {
 		return fmt.Errorf("caddy admin API is reachable but cadock server is not configured")
 	}
 
@@ -36,8 +36,8 @@ fi
 }
 
 func (c Caddy) EnsureInstalled(ctx context.Context) error {
-	status, _ := c.status(ctx, cadockServerPath)
-	if status == "200" {
+	status, _ := c.statusCode(ctx, cadockServerPath)
+	if status == 200 {
 		return nil
 	}
 

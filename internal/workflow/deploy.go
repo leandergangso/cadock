@@ -362,42 +362,8 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 }
 
 func (d *deploy) prune(ctx context.Context, serverName string, sshDocker docker.Docker) error {
-	step := d.reporter.Step("Prune tracked containers on %q", serverName)
-	containers, err := sshDocker.ProjectContainers(ctx, d.projectID)
-	if err != nil {
-		return err
-	}
-	for _, containerName := range containers {
-		keep := false
-		for name, service := range d.file.Services {
-			if !slices.Contains(service.Servers, serverName) {
-				continue
-			}
-			if strings.HasPrefix(containerName, "cadock-"+d.projectID+"-service-"+name+"-") {
-				keep = true
-				break
-			}
-		}
-		if !keep {
-			for name, accessory := range d.file.Accessories {
-				if !slices.Contains(accessory.Servers, serverName) {
-					continue
-				}
-				if strings.HasPrefix(containerName, "cadock-"+d.projectID+"-accessory-"+name) {
-					keep = true
-					break
-				}
-			}
-		}
-		if keep {
-			continue
-		}
-		err = sshDocker.Remove(ctx, containerName)
-		if err != nil {
-			step.Warn("could not remove stale container %q: %v", containerName, err)
-		}
-	}
-	return nil
+	d.reporter.Step("Prune tracked containers on %q", serverName)
+	return sshDocker.PruneProjectContainers(ctx, d.projectID, serverName, d.file)
 }
 
 func (d *deploy) pruneRoutes(ctx context.Context, serverName string, sshCaddy caddy.Caddy) error {
