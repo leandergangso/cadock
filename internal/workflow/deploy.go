@@ -148,7 +148,7 @@ func (d *deploy) checkServers(ctx context.Context) error {
 		}
 
 		if !serverUsesCaddy(d.file, serverName) {
-			return nil
+			continue
 		}
 
 		d.reporter.Step("Check caddy on %q", serverName)

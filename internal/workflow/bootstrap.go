@@ -130,10 +130,17 @@ echo `+strings.Join(securityPackages, ", ")+`
 	}
 
 	if b.user != "" {
-		return b.adminUser(ctx, sshRunner)
+		err = b.adminUser(ctx, sshRunner)
+		if err != nil {
+			return err
+		}
 	}
+
 	if b.harden {
-		return b.runHarden(ctx, sshRunner)
+		err = b.runHarden(ctx, sshRunner)
+		if err != nil {
+			return err
+		}
 	}
 
 	return nil
