@@ -298,14 +298,14 @@ func (d Docker) waitOnHTTP(ctx context.Context, endpoint string, interval string
 		attempts = 60
 	}
 
-	timeoutSeconds := max(int((5 * time.Second).Seconds()), 1)
+	timeoutArg := "5"
 	if parsed, err := time.ParseDuration(timeout); err == nil {
-		timeoutSeconds = max(int(parsed.Seconds()), 1)
+		timeoutArg = strconv.FormatFloat(parsed.Seconds(), 'f', -1, 64)
 	}
 
 	script := fmt.Sprintf(`
 for i in $(seq 1 %d); do
-	if curl -fsS --max-time %d %s >/dev/null; then
+	if curl -fsS --max-time %s %s >/dev/null; then
 		exit 0
 	fi
 	sleep %s
@@ -313,7 +313,7 @@ done
 
 echo "healthcheck failed for %s" >&2
 exit 1
-`, attempts, timeoutSeconds, run.ShellQuote(endpoint), run.ShellQuote(interval), run.ShellQuote(endpoint))
+`, attempts, timeoutArg, run.ShellQuote(endpoint), run.ShellQuote(interval), run.ShellQuote(endpoint))
 	_, err := d.runner.Run(ctx, "docker wait healthy", script)
 	return err
 }

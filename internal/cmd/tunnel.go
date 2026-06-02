@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -24,43 +25,43 @@ func newTunnelCmd(*globalFlags) *cobra.Command {
 	var flags struct {
 		sshPort    int
 		domains    []string
-		localAddr  string
-		remoteAddr string
+		localPort  string
+		remotePort string
 	}
 
 	cmd := &cobra.Command{
 		Use:     "tunnel <ssh-target>",
 		Short:   "Expose a local app through Caddy and an SSH reverse tunnel",
-		Example: "cadock tunnel myvps --ssh-port 2222 --domain example.com --local 3000 --remote 8080",
+		Example: "cadock tunnel myvps --ssh-port 2222 --domain example.com --local 5173 --remote 8080",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runTunnel(cmd.Context(), args[0], flags.sshPort, flags.domains, flags.localAddr, flags.remoteAddr)
+			return runTunnel(cmd.Context(), args[0], flags.sshPort, flags.domains, flags.localPort, flags.remotePort)
 		},
 	}
 
 	cmd.Flags().IntVar(&flags.sshPort, "ssh-port", 22, "SSH port for the tunnel target")
 	cmd.Flags().StringSliceVar(&flags.domains, "domain", nil, "domain to expose through Caddy")
-	cmd.Flags().StringVar(&flags.localAddr, "local", "127.0.0.1:3000", "local app address or port")
-	cmd.Flags().StringVar(&flags.remoteAddr, "remote", "127.0.0.1:8080", "Caddy upstream address on the VPS or port")
+	cmd.Flags().StringVar(&flags.localPort, "local", "5173", "local app port on 127.0.0.1")
+	cmd.Flags().StringVar(&flags.remotePort, "remote", "8080", "remote bind port on 127.0.0.1")
 
 	return cmd
 }
 
-func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []string, localAddr string, remoteAddr string) error {
+func runTunnel(ctx context.Context, sshTarget string, sshPort int, domains []string, localPortText string, remotePortText string) error {
 	if len(domains) == 0 {
 		return fmt.Errorf("at least one domain is required")
 	}
-	localHost, localPort, err := parseEndpoint(localAddr, "127.0.0.1")
+	localPort, err := parsePort(localPortText, "local")
 	if err != nil {
 		return err
 	}
-	remoteHost, remotePort, err := parseEndpoint(remoteAddr, "127.0.0.1")
+	remotePort, err := parsePort(remotePortText, "remote")
 	if err != nil {
 		return err
 	}
 
-	localTarget := net.JoinHostPort(localHost, strconv.Itoa(localPort))
-	remoteTarget := net.JoinHostPort(remoteHost, strconv.Itoa(remotePort))
+	localTarget := net.JoinHostPort("127.0.0.1", strconv.Itoa(localPort))
+	remoteTarget := net.JoinHostPort("127.0.0.1", strconv.Itoa(remotePort))
 
 	sshRunner := run.NewSSH(sshTarget, "", sshPort, nil)
 	sshCaddy := caddy.New(sshRunner)
@@ -88,7 +89,12 @@ fi
 	}
 
 	ui.Info("Preparing temporary Caddy route...")
-	routeKey := strings.Join(append(append([]string{}, domains...), remoteTarget), "|")
+	routeDomains := append([]string{}, domains...)
+	for i, domain := range routeDomains {
+		routeDomains[i] = strings.ToLower(strings.TrimSpace(domain))
+	}
+	sort.Strings(routeDomains)
+	routeKey := strings.Join(routeDomains, "|")
 	routeHash := sha256.Sum256([]byte(routeKey))
 	projectID := hex.EncodeToString(routeHash[:6])
 	err = sshCaddy.EnsureRoute(ctx, projectID, "tunnel", domains, []string{remoteTarget}, config.LoadBalancing{}, config.Healthcheck{})
@@ -116,9 +122,9 @@ fi
 	ui.Line("  local app: %s", localTarget)
 	ui.Line("  caddy upstream: %s", remoteTarget)
 	if sshPort > 0 {
-		ui.Line("  reverse tunnel: ssh -p %d -N -R %s:%d:%s %s", sshPort, remoteHost, remotePort, localTarget, sshTarget)
+		ui.Line("  reverse tunnel: ssh -p %d -N -R 127.0.0.1:%d:%s %s", sshPort, remotePort, localTarget, sshTarget)
 	} else {
-		ui.Line("  reverse tunnel: ssh -N -R %s:%d:%s %s", remoteHost, remotePort, localTarget, sshTarget)
+		ui.Line("  reverse tunnel: ssh -N -R 127.0.0.1:%d:%s %s", remotePort, localTarget, sshTarget)
 	}
 	ui.Line("")
 
@@ -146,7 +152,7 @@ fi
 	}
 	sshArgs = append(sshArgs,
 		"-N",
-		"-R", fmt.Sprintf("%s:%d:%s", remoteHost, remotePort, localTarget),
+		"-R", fmt.Sprintf("127.0.0.1:%d:%s", remotePort, localTarget),
 		sshTarget,
 	)
 
@@ -164,27 +170,20 @@ fi
 	return nil
 }
 
-func parseEndpoint(value string, defaultHost string) (string, int, error) {
+func parsePort(value string, label string) (int, error) {
+	value = strings.TrimSpace(value)
 	if value == "" {
-		return "", 0, fmt.Errorf("value is required")
+		return 0, fmt.Errorf("%s port is required", label)
 	}
-	if !strings.Contains(value, ":") {
-		port, err := strconv.Atoi(value)
-		if err != nil {
-			return "", 0, fmt.Errorf("invalid port %q", value)
-		}
-		return defaultHost, port, nil
+	if strings.Contains(value, ":") {
+		return 0, fmt.Errorf("%s must be a port only, not an address", label)
 	}
-	host, portText, err := net.SplitHostPort(value)
+	port, err := strconv.Atoi(value)
 	if err != nil {
-		return "", 0, fmt.Errorf("invalid address %q: %w", value, err)
+		return 0, fmt.Errorf("invalid %s port %q", label, value)
 	}
-	if host == "" {
-		host = defaultHost
+	if port <= 0 || port > 65535 {
+		return 0, fmt.Errorf("%s port must be between 1 and 65535", label)
 	}
-	port, err := strconv.Atoi(portText)
-	if err != nil {
-		return "", 0, fmt.Errorf("invalid port %q", portText)
-	}
-	return host, port, nil
+	return port, nil
 }

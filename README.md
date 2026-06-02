@@ -58,7 +58,7 @@ task build
 1. Expose a local app through a temporary tunnel.
 
    ```bash
-   cadock tunnel <ssh-target> --domain example.com --local 3000 --remote 8080
+   cadock tunnel <ssh-target> --domain example.com --local 5173 --remote 8080
    ```
 
 `cadock deploy` and `cadock tunnel` expect Docker and Caddy to already be installed and reachable on the server. Run `cadock bootstrap` first to provision them.

@@ -139,6 +139,7 @@ func (f File) Validate() error {
 		}
 	}
 
+	seenDomains := map[string]string{}
 	for serviceName, service := range f.Services {
 		if err := validateResourceName("services", serviceName); err != nil {
 			errs = append(errs, err)
@@ -174,9 +175,16 @@ func (f File) Validate() error {
 				errs = append(errs, fmt.Errorf("services.%s.caddy.domains is required", serviceName))
 			}
 			for i, domain := range service.Caddy.Domains {
+				domain = strings.TrimSpace(strings.ToLower(domain))
 				if domain == "" {
 					errs = append(errs, fmt.Errorf("services.%s.caddy.domains.%d is required when caddy is configured", serviceName, i))
+					continue
 				}
+				if owner, ok := seenDomains[domain]; ok {
+					errs = append(errs, fmt.Errorf("services.%s.caddy.domains.%d duplicates %q used by services.%s.caddy.domains", serviceName, i, domain, owner))
+					continue
+				}
+				seenDomains[domain] = serviceName
 			}
 			if service.Caddy.LoadBalancing.Policy != "" {
 				switch service.Caddy.LoadBalancing.Policy {
