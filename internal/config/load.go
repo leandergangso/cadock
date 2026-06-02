@@ -146,6 +146,12 @@ func (f File) Validate() error {
 		if service.Image == "" {
 			errs = append(errs, fmt.Errorf("services.%s.image is required", serviceName))
 		}
+		if service.Replicas < 1 {
+			errs = append(errs, fmt.Errorf("services.%s.replicas must be >= 1", serviceName))
+		}
+		if len(service.Entrypoint) > 1 {
+			errs = append(errs, fmt.Errorf("services.%s.entrypoint can contain at most one item", serviceName))
+		}
 		if len(service.Servers) == 0 {
 			errs = append(errs, fmt.Errorf("services.%s.servers is required", serviceName))
 		}
@@ -221,6 +227,9 @@ func (f File) Validate() error {
 		}
 		if accessory.Image == "" {
 			errs = append(errs, fmt.Errorf("accessories.%s.image is required", accessoryName))
+		}
+		if len(accessory.Entrypoint) > 1 {
+			errs = append(errs, fmt.Errorf("accessories.%s.entrypoint can contain at most one item", accessoryName))
 		}
 		if len(accessory.Servers) == 0 {
 			errs = append(errs, fmt.Errorf("accessories.%s.servers is required", accessoryName))

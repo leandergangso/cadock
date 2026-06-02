@@ -106,7 +106,11 @@ func (d Docker) ensureNetwork(ctx context.Context, name string) error {
 
 func (d Docker) RemoveNetwork(ctx context.Context, projectID string) error {
 	name := projectNetworkName(projectID)
-	script := fmt.Sprintf("docker network inspect %s >/dev/null 2>&1 && docker network rm %s >/dev/null 2>&1 || true", run.ShellQuote(name), run.ShellQuote(name))
+	script := fmt.Sprintf(`
+if docker network inspect %s >/dev/null 2>&1; then
+	docker network rm %s >/dev/null 2>&1
+fi
+`, run.ShellQuote(name), run.ShellQuote(name))
 	_, err := d.runner.Run(ctx, "docker remove network", script)
 	return err
 }
