@@ -75,7 +75,6 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 		automation = object{}
 	}
 
-	// remove on_demand from policies
 	policies, _ := automation["policies"].([]any)
 	nextPolicies := make([]any, 0, len(policies)+1)
 	for _, rawPolicy := range policies {
@@ -91,33 +90,19 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 	}
 
 	if endpoint != "" {
-		body, err := json.Marshal(object{
-			"permission": object{
-				"module":   "http",
-				"endpoint": endpoint,
-			},
-		})
-		if err != nil {
-			return err
-		}
-		if _, err = c.request(ctx, "caddy configure on-demand tls", "POST", tlsOnDemandPath, body); err != nil {
-			return err
-		}
 		policy := object{"on_demand": true}
 		if len(subjects) > 0 {
 			policy["subjects"] = subjects
 		}
 		nextPolicies = append(nextPolicies, policy)
+		automation["on_demand"] = object{
+			"permission": object{
+				"module":   "http",
+				"endpoint": endpoint,
+			},
+		}
 	} else {
-		status, err := c.statusCode(ctx, tlsOnDemandPermissionPath)
-		if err != nil {
-			return err
-		}
-		if status != 404 {
-			if _, err := c.request(ctx, "caddy delete on-demand tls permission", "DELETE", tlsOnDemandPermissionPath, nil); err != nil {
-				return err
-			}
-		}
+		delete(automation, "on_demand")
 	}
 
 	automation["policies"] = nextPolicies
