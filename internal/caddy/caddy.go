@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -243,7 +243,10 @@ func (c Caddy) EnsureRoute(
 
 func (c Caddy) DeleteRoute(ctx context.Context, projectID string, name string) error {
 	routeID := makeRouteID(projectID, name)
-	routePath := path.Join(idPath, routeID)
+	routePath, err := url.JoinPath(idPath, url.PathEscape(routeID))
+	if err != nil {
+		return err
+	}
 	status, err := c.statusCode(ctx, routePath)
 	if err != nil {
 		return err
