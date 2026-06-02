@@ -381,9 +381,6 @@ func (d *deploy) pruneContainers(ctx context.Context, serverName string, sshDock
 }
 
 func (d *deploy) pruneRoutes(ctx context.Context, serverName string, sshCaddy caddy.Caddy) error {
-	if !serverUsesCaddy(d.file, serverName) {
-		return nil
-	}
 	err := sshCaddy.SyncProjectRoutes(ctx, d.projectID, serverName, d.file)
 	if err != nil {
 		return fmt.Errorf("remove stale routes on %q: %w", serverName, err)

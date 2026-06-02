@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"path"
@@ -106,12 +107,20 @@ func (d Docker) ensureNetwork(ctx context.Context, name string) error {
 
 func (d Docker) RemoveNetwork(ctx context.Context, projectID string) error {
 	name := projectNetworkName(projectID)
-	script := fmt.Sprintf(`
-if docker network inspect %s >/dev/null 2>&1; then
-	docker network rm %s >/dev/null 2>&1
-fi
-`, run.ShellQuote(name), run.ShellQuote(name))
-	_, err := d.runner.Run(ctx, "docker remove network", script)
+	script := "docker network inspect " + run.ShellQuote(name)
+	_, err := d.runner.Run(ctx, "docker inspect network", script)
+	if err != nil {
+		var exitErr *run.ExitError
+		if errors.As(err, &exitErr) {
+			stderr := strings.ToLower(exitErr.Result.StderrText())
+			if strings.Contains(stderr, "no such network") {
+				return nil
+			}
+		}
+		return err
+	}
+
+	_, err = d.runner.Run(ctx, "docker remove network", "docker network rm "+run.ShellQuote(name))
 	return err
 }
 
@@ -187,20 +196,20 @@ func (d Docker) PruneProjectContainers(ctx context.Context, projectID string, se
 	return nil
 }
 
-func (d Docker) containerHostPort(ctx context.Context, name string, containerPort int) (string, bool, error) {
+func (d Docker) containerHostPort(ctx context.Context, name string, containerPort int) (string, error) {
 	if containerPort <= 0 {
-		return "", false, fmt.Errorf("container port is required for %q", name)
+		return "", fmt.Errorf("container port is required for %q", name)
 	}
 
-	script := fmt.Sprintf("docker port %s %d/tcp 2>/dev/null || true", run.ShellQuote(name), containerPort)
+	script := fmt.Sprintf("docker port %s %d/tcp", run.ShellQuote(name), containerPort)
 	res, err := d.runner.Run(ctx, "docker container host port", script)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 
 	output := strings.TrimSpace(res.StdoutRaw)
 	if output == "" {
-		return "", false, nil
+		return "", fmt.Errorf("docker port returned no mapping for %q", name)
 	}
 	lines := strings.SplitSeq(output, "\n")
 	for line := range lines {
@@ -210,12 +219,12 @@ func (d Docker) containerHostPort(ctx context.Context, name string, containerPor
 		}
 		_, hostPort, err := net.SplitHostPort(line)
 		if err != nil {
-			return "", false, fmt.Errorf("invalid docker port output for %q: %w", name, err)
+			return "", fmt.Errorf("invalid docker port output for %q: %w", name, err)
 		}
-		return hostPort, true, nil
+		return hostPort, nil
 	}
 
-	return "", false, nil
+	return "", fmt.Errorf("docker port returned no mapping for %q", name)
 }
 
 func (d Docker) create(ctx context.Context, spec ContainerSpec) error {
@@ -509,14 +518,10 @@ func (d Docker) EnsureService(ctx context.Context, projectID string, name string
 			continue
 		}
 
-		hostPort, published, err := d.containerHostPort(ctx, desiredName, upstreamPort)
+		hostPort, err := d.containerHostPort(ctx, desiredName, upstreamPort)
 		if err != nil {
 			_ = d.removeContainerList(ctx, created, "")
 			return nil, err
-		}
-		if !published {
-			_ = d.removeContainerList(ctx, created, "")
-			return nil, fmt.Errorf("service container %q did not publish port %d", desiredName, upstreamPort)
 		}
 		if healthcheck.Path != "" {
 			endpoint := "http://127.0.0.1:" + hostPort + healthcheck.Path
