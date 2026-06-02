@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 const (
 	adminURL                  = "http://127.0.0.1:2019"
+	idPath                    = adminURL + "/id/"
 	loadPath                  = adminURL + "/load"
 	configPath                = adminURL + "/config/"
 	tlsAutomationPath         = adminURL + "/config/apps/tls/automation"
@@ -240,9 +242,20 @@ func (c Caddy) EnsureRoute(
 }
 
 func (c Caddy) DeleteRoute(ctx context.Context, projectID string, name string) error {
-	return c.reconcileProjectRoutes(ctx, projectID, map[string]struct{}{
-		makeRouteID(projectID, name): {},
-	})
+	routeID := makeRouteID(projectID, name)
+	routePath := path.Join(idPath, routeID)
+	status, err := c.statusCode(ctx, routePath)
+	if err != nil {
+		return err
+	}
+	if status == 404 {
+		return nil
+	}
+	if status != 200 {
+		return fmt.Errorf("caddy admin api returned HTTP %d for %s", status, routePath)
+	}
+	_, err = c.request(ctx, "caddy delete route", "DELETE", routePath, nil)
+	return err
 }
 
 func (c Caddy) SyncProjectRoutes(ctx context.Context, projectID string, serverName string, file config.File) error {
