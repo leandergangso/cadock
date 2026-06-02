@@ -7,7 +7,7 @@ Cadock is a CLI for deploying Docker containers to remote VPS hosts over SSH, wi
 Install the CLI with Go:
 
 ```bash
-go install github.com/leandergangso/cadock/cmd/cadock@latest
+go install github.com/leandergangso/cadock@latest
 ```
 
 Or build it locally from a checkout:
