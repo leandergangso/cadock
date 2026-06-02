@@ -172,6 +172,26 @@ func (f File) Validate() error {
 					errs = append(errs, fmt.Errorf("services.%s.caddy.domains.%d is required when caddy is configured", serviceName, i))
 				}
 			}
+			if service.Caddy.LoadBalancing.Policy != "" {
+				switch service.Caddy.LoadBalancing.Policy {
+				case "random", "first", "round_robin", "least_conn", "ip_hash", "client_ip_hash":
+				default:
+					errs = append(errs, fmt.Errorf("services.%s.caddy.load_balancing.policy is invalid", serviceName))
+				}
+			}
+			if service.Caddy.LoadBalancing.Retries < 0 {
+				errs = append(errs, fmt.Errorf("services.%s.caddy.load_balancing.retries must be >= 0", serviceName))
+			}
+			if service.Caddy.LoadBalancing.TryDuration != "" {
+				if _, err := time.ParseDuration(service.Caddy.LoadBalancing.TryDuration); err != nil {
+					errs = append(errs, fmt.Errorf("services.%s.caddy.load_balancing.try_duration is invalid: %w", serviceName, err))
+				}
+			}
+			if service.Caddy.LoadBalancing.TryInterval != "" {
+				if _, err := time.ParseDuration(service.Caddy.LoadBalancing.TryInterval); err != nil {
+					errs = append(errs, fmt.Errorf("services.%s.caddy.load_balancing.try_interval is invalid: %w", serviceName, err))
+				}
+			}
 			if service.Caddy.Healthcheck.Path != "" {
 				if !strings.HasPrefix(service.Caddy.Healthcheck.Path, "/") {
 					errs = append(errs, fmt.Errorf("services.%s.caddy.healthcheck.path must start with /", serviceName))

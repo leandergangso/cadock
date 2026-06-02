@@ -109,7 +109,15 @@ func (c Caddy) SetOnDemandTLS(ctx context.Context, endpoint string, subjects []s
 		}
 		nextPolicies = append(nextPolicies, policy)
 	} else {
-		_, _ = c.request(ctx, "caddy delete on-demand tls permission", "DELETE", tlsOnDemandPermissionPath, nil)
+		status, err := c.statusCode(ctx, tlsOnDemandPermissionPath)
+		if err != nil {
+			return err
+		}
+		if status != 404 {
+			if _, err := c.request(ctx, "caddy delete on-demand tls permission", "DELETE", tlsOnDemandPermissionPath, nil); err != nil {
+				return err
+			}
+		}
 	}
 
 	automation["policies"] = nextPolicies

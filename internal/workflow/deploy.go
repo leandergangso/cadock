@@ -74,7 +74,7 @@ func (d *deploy) run(ctx context.Context) error {
 		sshRunner := run.NewSSH(server.Host, server.User, server.Port, d.reporter.Output())
 		sshDocker := docker.New(sshRunner)
 		sshCaddy := caddy.New(sshRunner)
-		if err := d.prepareServer(ctx, serverName, server, sshRunner, sshDocker, sshCaddy); err != nil {
+		if err := d.prepareServer(ctx, serverName, sshRunner, sshDocker, sshCaddy); err != nil {
 			return err
 		}
 	}
@@ -103,7 +103,7 @@ func (d *deploy) run(ctx context.Context) error {
 		if err := d.pruneRoutes(ctx, serverName, sshCaddy); err != nil {
 			return err
 		}
-		if err := d.prune(ctx, serverName, sshDocker); err != nil {
+		if err := d.pruneContainers(ctx, serverName, sshDocker); err != nil {
 			return err
 		}
 	}
@@ -238,7 +238,7 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 	return nil
 }
 
-func (d *deploy) prepareServer(ctx context.Context, serverName string, server config.Server, sshRunner run.Runner, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
+func (d *deploy) prepareServer(ctx context.Context, serverName string, sshRunner run.Runner, sshDocker docker.Docker, sshCaddy caddy.Caddy) error {
 	step := d.reporter.Step("Check deploy user on %q", serverName)
 	result, err := sshRunner.Run(ctx, "check deploy user", "id -u")
 	if err == nil && result.StdoutText() == "0" {
@@ -309,12 +309,14 @@ func (d *deploy) deployAccessories(ctx context.Context, serverName string, sshDo
 		if !slices.Contains(accessory.Servers, serverName) {
 			continue
 		}
-		d.reporter.Step("Deploy accessory %q on %q", name, serverName)
+
+		d.reporter.Step("Prepare accessory %q on %q", name, serverName)
 		env, err := d.accessoryEnv(accessory)
 		if err != nil {
 			return err
 		}
-		d.reporter.Step("Prepare accessory %q on %q", name, serverName)
+
+		d.reporter.Step("Deploy accessory %q on %q", name, serverName)
 		err = sshDocker.EnsureAccessory(ctx, d.projectID, name, accessory, env)
 		if err != nil {
 			return err
@@ -331,7 +333,6 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 		}
 
 		d.reporter.Step("Deploy service %q on %q", name, serverName)
-
 		password, err := secret.Get(d.file.Secrets.File, d.file.Registry.Password)
 		if err != nil {
 			return err
@@ -350,6 +351,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 		if service.Caddy != nil {
 			upstreamPort = service.Caddy.UpstreamPort
 		}
+
 		d.reporter.Step("Prepare service %q on %q", name, serverName)
 		healthcheck := config.Healthcheck{}
 		if service.Caddy != nil {
@@ -373,7 +375,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 	return nil
 }
 
-func (d *deploy) prune(ctx context.Context, serverName string, sshDocker docker.Docker) error {
+func (d *deploy) pruneContainers(ctx context.Context, serverName string, sshDocker docker.Docker) error {
 	d.reporter.Step("Prune tracked containers on %q", serverName)
 	return sshDocker.PruneProjectContainers(ctx, d.projectID, serverName, d.file)
 }
@@ -382,7 +384,6 @@ func (d *deploy) pruneRoutes(ctx context.Context, serverName string, sshCaddy ca
 	if !serverUsesCaddy(d.file, serverName) {
 		return nil
 	}
-
 	err := sshCaddy.SyncProjectRoutes(ctx, d.projectID, serverName, d.file)
 	if err != nil {
 		return fmt.Errorf("remove stale routes on %q: %w", serverName, err)
