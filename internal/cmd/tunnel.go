@@ -32,7 +32,7 @@ func newTunnelCmd(*globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "tunnel <ssh-target>",
 		Short:   "Expose a local app through Caddy and an SSH reverse tunnel",
-		Example: "cadock tunnel <ssh-target> --ssh-port 2222 --domain example.com --local 5173 --remote 8080",
+		Example: "cadock tunnel root@127.0.0.1 --ssh-port 2222 --domain example.com --local 5173 --remote 8080",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runTunnel(cmd.Context(), args[0], flags.sshPort, flags.domains, flags.localPort, flags.remotePort)

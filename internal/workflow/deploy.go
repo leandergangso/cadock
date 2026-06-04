@@ -48,14 +48,13 @@ type deploy struct {
 	allowDirty bool
 	pushLatest bool
 	tag        string
-
-	isDirty bool
+	isDirty    bool
 }
 
 func (d *deploy) run(ctx context.Context) error {
 	buildImages := d.tag == ""
 	if !buildImages && d.pushLatest {
-		return fmt.Errorf("--latest can only be used when building images")
+		return fmt.Errorf("--push-latest can only be used when building images")
 	}
 
 	if err := d.prepareLocal(ctx, buildImages); err != nil {

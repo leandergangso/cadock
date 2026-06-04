@@ -14,7 +14,7 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
-func RunBootstrap(ctx context.Context, sshTarget string, sshPort int, timezone string, user string, harden bool) error {
+func RunBootstrap(ctx context.Context, sshTarget string, sshPort int, timezone string, user string, harden bool, skipCaddy bool) error {
 	reporter := ui.NewReporter()
 	defer reporter.Close()
 
@@ -32,6 +32,7 @@ func RunBootstrap(ctx context.Context, sshTarget string, sshPort int, timezone s
 		timezone:  timezone,
 		user:      user,
 		harden:    harden,
+		skipCaddy: skipCaddy,
 	}
 	err := h.run(ctx)
 	if err != nil {
@@ -47,6 +48,7 @@ type bootstrap struct {
 	timezone  string
 	user      string
 	harden    bool
+	skipCaddy bool
 }
 
 func (b *bootstrap) run(ctx context.Context) error {
@@ -67,8 +69,12 @@ func (b *bootstrap) run(ctx context.Context) error {
 	}
 	ui.Line("  harden: %t", b.harden)
 	ui.Line("")
-	ui.Warn("It will update packages and install Docker and Caddy on %s.", b.sshTarget)
-	ui.Warn("Cadock will take ownership of Caddy during bootstrap and load a config.")
+	if b.skipCaddy {
+		ui.Warn("It will update packages and install Docker on %s.", b.sshTarget)
+	} else {
+		ui.Warn("It will update packages and install Docker and Caddy on %s.", b.sshTarget)
+		ui.Warn("Cadock will take ownership of Caddy during bootstrap and load a config.")
+	}
 	if b.user != "" {
 		ui.Warn("It will bootstrap admin user %q and add the user to the docker group.", b.user)
 	}
@@ -124,9 +130,11 @@ echo `+strings.Join(securityPackages, ", ")+`
 		return err
 	}
 
-	b.reporter.Step("Install Caddy")
-	if err := caddy.New(sshRunner).EnsureInstalled(ctx); err != nil {
-		return err
+	if !b.skipCaddy {
+		b.reporter.Step("Install Caddy")
+		if err := caddy.New(sshRunner).EnsureInstalled(ctx); err != nil {
+			return err
+		}
 	}
 
 	if b.user != "" {
@@ -231,15 +239,22 @@ sshd -t
 	}
 
 	b.reporter.Step("Configure firewall")
+	allowedPorts := []int{b.sshPort}
+	if !b.skipCaddy {
+		allowedPorts = append(allowedPorts, 80, 443)
+	}
+	portRules := make([]string, 0, len(allowedPorts))
+	for _, port := range allowedPorts {
+		portRules = append(portRules, fmt.Sprintf("ufw allow %d/tcp", port))
+	}
+
 	if _, err := sshRunner.Run(ctx, "hardening firewall", fmt.Sprintf(`
 ufw --force reset
 ufw default deny incoming
 ufw default allow outgoing
-ufw allow %d/tcp
-ufw allow 80/tcp
-ufw allow 443/tcp
+%s
 ufw --force enable
-		`, b.sshPort)); err != nil {
+		`, strings.Join(portRules, "\n"))); err != nil {
 		return err
 	}
 
