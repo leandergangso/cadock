@@ -18,13 +18,11 @@ type Reporter struct {
 	out         io.Writer
 	mu          sync.Mutex
 	currentStep *Step
-	Theme       Theme
 }
 
 func NewReporter() *Reporter {
 	reporter := &Reporter{
-		out:   os.Stderr,
-		Theme: NewTheme(),
+		out: os.Stderr,
 	}
 	return reporter
 }
@@ -38,7 +36,7 @@ func (r *Reporter) Output() run.OutputFn {
 			step.Output(line)
 			return
 		}
-		fmt.Fprintf(r.out, "%s %s\n", r.Theme.Muted.Render(iconLog), r.Theme.Muted.Render(line))
+		fmt.Fprintf(r.out, "%s %s\n", Theme.Muted.Render(iconLog), Theme.Muted.Render(line))
 	}
 }
 
@@ -72,7 +70,7 @@ func (r *Reporter) Step(format string, args ...any) *Step {
 	r.mu.Lock()
 	r.currentStep = step
 	r.mu.Unlock()
-	fmt.Fprintln(r.out, r.Theme.Pending.Render(fmt.Sprintf("%s %s", iconPending, name)))
+	fmt.Fprintln(r.out, Theme.Pending.Render(fmt.Sprintf("%s %s", iconPending, name)))
 	return step
 }
 
@@ -112,7 +110,7 @@ func (s *Step) Output(line string) {
 	if s.stopped {
 		return
 	}
-	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Muted.Render(iconLog), s.reporter.Theme.Muted.Render(line))
+	fmt.Fprintf(s.reporter.out, "%s %s\n", Theme.Muted.Render(iconLog), Theme.Muted.Render(line))
 }
 
 func (s *Step) Warn(format string, args ...any) {
@@ -122,13 +120,13 @@ func (s *Step) Warn(format string, args ...any) {
 	if s.stopped {
 		return
 	}
-	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Muted.Render(iconLog), s.reporter.Theme.Warning.Render(iconWarning), message)
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", Theme.Muted.Render(iconLog), Theme.Warning.Render(iconWarning), message)
 }
 
 func (s *Step) complete() {
 	s.stop()
 	s.reporter.clearCurrentStep(s)
-	fmt.Fprintf(s.reporter.out, "%s %s\n", s.reporter.Theme.Pending.Render(iconSuccess), s.reporter.Theme.Muted.Render("done"))
+	fmt.Fprintf(s.reporter.out, "%s %s\n", Theme.Pending.Render(iconSuccess), Theme.Muted.Render("done"))
 }
 
 func (s *Step) failed(err error) error {
@@ -140,8 +138,8 @@ func (s *Step) failed(err error) error {
 	duration := max(time.Since(s.started), 0)
 	durationStr := fmt.Sprintf("%.1fs", duration.Seconds())
 	s.reporter.clearCurrentStep(s)
-	fmt.Fprintf(s.reporter.out, "%s %s %s\n", s.reporter.Theme.Failure.Render(iconFailure), s.name, s.reporter.Theme.Muted.Render(durationStr))
-	fmt.Fprintf(s.reporter.out, "%s %v\n", s.reporter.Theme.Failure.Render("  error:"), err)
+	fmt.Fprintf(s.reporter.out, "%s %s %s\n", Theme.Failure.Render(iconFailure), s.name, Theme.Muted.Render(durationStr))
+	fmt.Fprintf(s.reporter.out, "%s %v\n", Theme.Failure.Render("  error:"), err)
 	return fmt.Errorf("%w: %v", ErrReporter, err)
 }
 

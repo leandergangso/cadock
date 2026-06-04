@@ -42,6 +42,7 @@ func NewRootCmd() *cobra.Command {
 	root.SetCompletionCommandGroupID(groupID)
 
 	root.SetUsageTemplate(defaultUsageTemplate())
+	root.UsageTemplate()
 
 	return root
 }
@@ -64,50 +65,38 @@ func addGroupCommand(root *cobra.Command, groupTitle string, cmds ...*cobra.Comm
 }
 
 func defaultUsageTemplate() string {
-	t := ui.NewTheme()
-	s := t.Pending
-
 	cobra.AddTemplateFunc("styleFn", func(v any) string {
-		return s.Render(fmt.Sprint(v))
+		return ui.Theme.Pending.Render(fmt.Sprint(v))
 	})
 
-	return fmt.Sprintf(`%s{{if .Runnable}}
+	return `{{styleFn "Usage:"}}{{if .Runnable}}
   {{.UseLine}}{{end}}{{if .HasAvailableSubCommands}}
   {{.CommandPath}} [command]{{end}}{{if gt (len .Aliases) 0}}
 
-%s
+{{styleFn "Aliases:"}}
   {{.NameAndAliases}}{{end}}{{if .HasExample}}
 
-%s
-{{.Example}}{{end}}{{if .HasAvailableSubCommands}}{{$cmds := .Commands}}{{if eq (len .Groups) 0}}
+{{styleFn "Examples:"}}
+  {{.Example}}{{end}}{{if .HasAvailableSubCommands}}{{$cmds := .Commands}}{{if eq (len .Groups) 0}}
 
-%s{{range $cmds}}{{if (or .IsAvailableCommand (eq .Name "help"))}}
+{{styleFn "Available Commands:"}}{{range $cmds}}{{if (or .IsAvailableCommand (eq .Name "help"))}}
   {{rpad .Name .NamePadding }} {{.Short}}{{end}}{{end}}{{else}}{{range $group := .Groups}}
 
 {{styleFn .Title}}{{range $cmds}}{{if (and (eq .GroupID $group.ID) (or .IsAvailableCommand (eq .Name "help")))}}
   {{rpad .Name .NamePadding }} {{.Short}}{{end}}{{end}}{{end}}{{if not .AllChildCommandsHaveGroup}}
 
-%s{{range $cmds}}{{if (and (eq .GroupID "") (or .IsAvailableCommand (eq .Name "help")))}}
+{{styleFn "Additional Commands:"}}{{range $cmds}}{{if (and (eq .GroupID "") (or .IsAvailableCommand (eq .Name "help")))}}
   {{rpad .Name .NamePadding }} {{.Short}}{{end}}{{end}}{{end}}{{end}}{{end}}{{if .HasAvailableLocalFlags}}
 
-%s
+{{styleFn "Flags:"}}
 {{.LocalFlags.FlagUsages | trimTrailingWhitespaces}}{{end}}{{if .HasAvailableInheritedFlags}}
 
-%s
+{{styleFn "Global Flags:"}}
 {{.InheritedFlags.FlagUsages | trimTrailingWhitespaces}}{{end}}{{if .HasHelpSubCommands}}
 
-%s{{range .Commands}}{{if .IsAdditionalHelpTopicCommand}}
+{{styleFn "Additional help topics:"}}{{range .Commands}}{{if .IsAdditionalHelpTopicCommand}}
   {{rpad .CommandPath .CommandPathPadding}} {{.Short}}{{end}}{{end}}{{end}}{{if .HasAvailableSubCommands}}
 
 Use "{{.CommandPath}} [command] --help" for more information about a command.{{end}}
-`,
-		s.Render("Usage:"),
-		s.Render("Aliases:"),
-		s.Render("Examples:"),
-		s.Render("Commands:"),
-		s.Render("Additional Commands:"),
-		s.Render("Flags:"),
-		s.Render("Global Flags:"),
-		s.Render("Additional help topics:"),
-	)
+`
 }

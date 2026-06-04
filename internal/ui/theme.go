@@ -4,6 +4,12 @@ import (
 	"os"
 )
 
+var Theme theme
+
+func init() {
+	Theme = newTheme()
+}
+
 const (
 	iconPending = "→"
 	iconSuccess = "✓"
@@ -18,7 +24,7 @@ const (
 	colorMuted   = "160;160;160"
 )
 
-type Theme struct {
+type theme struct {
 	Pending Style
 	Success Style
 	Warning Style
@@ -37,8 +43,8 @@ func (s Style) Render(text string) string {
 	return "\x1b[38;2;" + s.color + "m" + text + "\x1b[0m"
 }
 
-func NewTheme() Theme {
-	t := Theme{}
+func newTheme() theme {
+	t := theme{}
 	if os.Getenv("NO_COLOR") == "" {
 		t.Pending = Style{color: colorPending}
 		t.Success = Style{color: colorSuccess}
