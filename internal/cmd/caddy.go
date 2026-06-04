@@ -23,8 +23,8 @@ func newCaddyCmd(global *globalFlags) *cobra.Command {
 
 func newCaddyConfigCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "config <server>",
-		Short: "Print remote Caddy config",
+		Use:   "config <server-name>",
+		Short: "Print remote Caddy config for a configured server",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, err := config.Load(global.ConfigPath)

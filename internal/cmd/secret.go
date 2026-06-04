@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"fmt"
 	"strings"
 
 	"slices"
@@ -65,16 +64,13 @@ func newSecretsListCmd(global *globalFlags) *cobra.Command {
 
 func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "add",
+		Use:     "add <key> <value>",
 		Short:   "Add or update an encrypted secret",
-		Example: "cadock secret add REGISTRY_TOKEN=supersecret",
-		Args:    cobra.ExactArgs(1),
+		Example: "cadock secret add REGISTRY_TOKEN supersecret",
+		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			key, value, ok := strings.Cut(args[0], "=")
-			key = strings.TrimSpace(key)
-			if !ok || key == "" {
-				return fmt.Errorf("expected key=value")
-			}
+			key := strings.TrimSpace(args[0])
+			value := args[1]
 
 			file, err := config.Load(global.ConfigPath)
 			if err != nil {
@@ -95,9 +91,8 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 
 func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "remove <key>",
-		Short:   "Remove an encrypted secret",
-		Example: "cadock secret remove REGISTRY_TOKEN",
+		Use:   "remove <key>",
+		Short: "Remove an encrypted secret",
 		Aliases: []string{"rm"},
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -126,9 +121,8 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 	}
 
 	cmd := &cobra.Command{
-		Use:     "edit",
-		Short:   "Edit encrypted secrets",
-		Example: "cadock secret edit --editor nano",
+		Use:   "edit",
+		Short: "Edit encrypted secrets",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, err := config.Load(global.ConfigPath)
