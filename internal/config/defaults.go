@@ -4,10 +4,10 @@ const (
 	DefaultDeployPath          = "deploy.yaml"
 	DefaultCadockDir           = ".cadock"
 	DefaultGitignorePath       = ".cadock/.gitignore"
+	DefaultProjectIdentityFile = ".cadock/.id"
+	DefaultRecipientsFile      = ".cadock/recipients.txt"
 	DefaultSchemaPath          = ".cadock/schema.json"
 	DefaultSecretsFile         = ".cadock/secrets.env.age"
-	DefaultRecipientsFile      = ".cadock/recipients.txt"
-	DefaultProjectIdentityFile = ".cadock/id"
 )
 
 func defaultFile() File {
