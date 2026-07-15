@@ -14,11 +14,36 @@ func newRecipientCmd(global *globalFlags) *cobra.Command {
 	}
 
 	cmd.AddCommand(
+		newRecipientInitCmd(global),
 		newRecipientListCmd(global),
 		newRecipientAddCmd(global),
 		newRecipientRemoveCmd(global),
 	)
 
+	return cmd
+}
+
+func newRecipientInitCmd(_ *globalFlags) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "init",
+		Short: "Initialize local identity",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			res, err := secret.EnsureIdentity()
+			if err != nil {
+				return err
+			}
+
+			if res.Created {
+				ui.Success("Created identity file: %s", res.Path)
+			} else {
+				ui.Info("Identity file already exists at: %s", res.Path)
+				ui.Info("Public key: %s", res.RecipientKey)
+			}
+
+			return nil
+		},
+	}
 	return cmd
 }
 

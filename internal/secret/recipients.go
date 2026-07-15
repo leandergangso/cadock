@@ -57,7 +57,7 @@ func EnsureRecipientsFile(path string, force bool) (RecipientsFileResult, error)
 	}
 
 	content := recipientsFileContent([]RecipientEntry{{
-		Recipient: identity.Recipient,
+		Recipient: identity.RecipientKey,
 		Comment:   defaultRecipientComment(),
 	}})
 	err = os.WriteFile(path, content, 0o644)
