@@ -42,7 +42,7 @@ func (ssh SSH) Run(ctx context.Context, label string, script string) (Result, er
 
 func (ssh SSH) args(target string) ([]string, error) {
 	args := []string{
-		"-o", "BatchMode=yes",
+		//"-o", "BatchMode=yes",
 		"-o", "ConnectTimeout=10",
 		"-o", "StrictHostKeyChecking=accept-new",
 	}
