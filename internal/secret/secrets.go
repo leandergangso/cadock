@@ -88,7 +88,10 @@ func Edit(secretFile string, recipientsFile string, editor string) error {
 		return err
 	}
 	if editor == "" {
-		editor = "$EDITOR"
+		editor = os.Getenv("EDITOR")
+		if editor == "" {
+			editor = "vim"
+		}
 	}
 	command := exec.Command(editor, tempPath)
 	command.Stdin = os.Stdin
