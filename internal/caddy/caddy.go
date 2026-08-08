@@ -121,6 +121,7 @@ func (c Caddy) EnsureRoute(
 	upstreams []string,
 	loadBalancing config.LoadBalancing,
 	healthcheck config.Healthcheck,
+	basicAuthAccounts []config.BasicAuthAccount,
 ) error {
 	routeID := makeRouteID(projectID, name)
 
@@ -148,7 +149,8 @@ func (c Caddy) EnsureRoute(
 	if err != nil {
 		return err
 	}
-	if err := json.Unmarshal([]byte(res.StdoutRaw), &server); err != nil {
+	err = json.Unmarshal([]byte(res.StdoutRaw), &server)
+	if err != nil {
 		return err
 	}
 	if server == nil {
@@ -162,7 +164,7 @@ func (c Caddy) EnsureRoute(
 	for _, upstream := range upstreams {
 		upstreamDials = append(upstreamDials, map[string]string{"dial": upstream})
 	}
-	handle := object{
+	proxyHandler := object{
 		"handler":   "reverse_proxy",
 		"upstreams": upstreamDials,
 	}
@@ -182,10 +184,10 @@ func (c Caddy) EnsureRoute(
 	if loadBalancing.TryInterval != "" {
 		lb["try_interval"] = loadBalancing.TryInterval
 	}
-	handle["load_balancing"] = lb
+	proxyHandler["load_balancing"] = lb
 
 	if healthcheck.Path != "" {
-		handle["health_checks"] = object{
+		proxyHandler["health_checks"] = object{
 			"active": object{
 				"uri":           healthcheck.Path,
 				"interval":      healthcheck.Interval,
@@ -196,14 +198,30 @@ func (c Caddy) EnsureRoute(
 		}
 	}
 
+	handlers := []any{}
+
+	if len(basicAuthAccounts) > 0 {
+		authHandler := object{
+			"handler": "authentication",
+			"providers": object{
+				"http_basic": object{
+					"hash": object{
+						"algorithm": "bcrypt",
+					},
+					"accounts": basicAuthAccounts,
+				},
+			},
+		}
+		handlers = append(handlers, authHandler)
+	}
+	handlers = append(handlers, proxyHandler)
+
 	route := object{
 		"@id": routeID,
 		"match": []object{
 			{"host": normalizedDomains},
 		},
-		"handle": []object{
-			handle,
-		},
+		"handle": handlers,
 	}
 
 	routes, _ := server["routes"].([]any)
@@ -229,6 +247,7 @@ func (c Caddy) EnsureRoute(
 	if err != nil {
 		return err
 	}
+
 	_, err = c.request(ctx, "caddy ensure route", "POST", cadockServerPath, payload)
 	return err
 }

@@ -97,7 +97,7 @@ fi
 	routeKey := strings.Join(routeDomains, "|")
 	routeHash := sha256.Sum256([]byte(routeKey))
 	projectID := hex.EncodeToString(routeHash[:6])
-	err = sshCaddy.EnsureRoute(ctx, projectID, "tunnel", domains, []string{remoteTarget}, config.LoadBalancing{}, config.Healthcheck{})
+	err = sshCaddy.EnsureRoute(ctx, projectID, "tunnel", domains, []string{remoteTarget}, config.LoadBalancing{}, config.Healthcheck{}, []config.BasicAuthAccount{})
 	if err != nil {
 		return err
 	}

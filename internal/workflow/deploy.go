@@ -365,7 +365,7 @@ func (d *deploy) deployServices(ctx context.Context, serverName string, sshDocke
 			continue
 		}
 		d.reporter.Step("Switch traffic for %q on %q", name, serverName)
-		err = sshCaddy.EnsureRoute(ctx, d.projectID, name, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck)
+		err = sshCaddy.EnsureRoute(ctx, d.projectID, name, service.Caddy.Domains, upstreams, service.Caddy.LoadBalancing, service.Caddy.Healthcheck, service.Caddy.BasicAuth)
 		if err != nil {
 			return err
 		}
