@@ -88,10 +88,7 @@ func Edit(secretFile string, recipientsFile string, editor string) error {
 		return err
 	}
 	if editor == "" {
-		editor = "vim"
-	}
-	if editor != "vim" && editor != "nano" {
-		return fmt.Errorf("unsupported editor %q; use vim or nano", editor)
+		editor = "$EDITOR"
 	}
 	command := exec.Command(editor, tempPath)
 	command.Stdin = os.Stdin

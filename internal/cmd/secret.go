@@ -139,7 +139,7 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&flags.Editor, "editor", "vim", "Editor to use when editing secrets (vim or nano)")
+	cmd.Flags().StringVar(&flags.Editor, "editor", "", "Editor to use when editing secrets")
 	return cmd
 }
 
