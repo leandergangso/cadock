@@ -53,11 +53,11 @@ type Caddy struct {
 type CaddyService struct {
 	//SSLRedirect    bool               `json:"ssl_redirect" jsonschema:"title=SSL Redirect,description=Optional flag to control automatic HTTP to HTTPS redirection.,default=true"`
 	//ForwardHeaders bool               `json:"forward_headers" jsonschema:"title=Forward Headers,description=Optional flag to inject X-Forwarded-* proxy headers.,default=true"`
-	UpstreamPort   int                `json:"upstream_port" jsonschema:"required,title=Upstream port,description=Container port used by Caddy and deploy-time healthchecks.,minimum=1"`
-	Domains        []string           `json:"domains" jsonschema:"required,title=Domains,description=Domains Caddy should route to this service.,minItems=1"`
-	LoadBalancing  LoadBalancing      `json:"load_balancing" jsonschema:"title=Load balancing,description=Optional reverse_proxy load balancing behavior when multiple upstreams are configured."`
-	Healthcheck    Healthcheck        `json:"healthcheck" jsonschema:"title=Healthcheck,description=Optional HTTP check used for deploy readiness and Caddy active health checks."`
-	BasicAuth      []BasicAuthAccount `json:"basic_auth,omitempty" jsonschema:"title=Basic Auth Accounts,description=Optional list of credentials required to access this service."`
+	UpstreamPort  int                `json:"upstream_port" jsonschema:"required,title=Upstream port,description=Container port used by Caddy and deploy-time healthchecks.,minimum=1"`
+	Domains       []string           `json:"domains" jsonschema:"required,title=Domains,description=Domains Caddy should route to this service.,minItems=1"`
+	LoadBalancing LoadBalancing      `json:"load_balancing" jsonschema:"title=Load balancing,description=Optional reverse_proxy load balancing behavior when multiple upstreams are configured."`
+	Healthcheck   Healthcheck        `json:"healthcheck" jsonschema:"title=Healthcheck,description=Optional HTTP check used for deploy readiness and Caddy active health checks."`
+	BasicAuth     []BasicAuthAccount `json:"basic_auth,omitempty" jsonschema:"title=Basic Auth Accounts,description=Optional list of credentials required to access this service."`
 }
 
 type LoadBalancing struct {
@@ -74,7 +74,7 @@ type OnDemandTLS struct {
 
 type Healthcheck struct {
 	Path     string `json:"path" jsonschema:"title=HTTP path,description=HTTP path checked before traffic is switched.,example=/up,minLength=1"`
-	Interval string `json:"interval" jsonschema:"title=Interval,description=Delay between healthcheck attempts.,default=1s,example=1s"`
+	Interval string `json:"interval" jsonschema:"title=Interval,description=Delay between healthcheck attempts.,default=30s,example=1s"`
 	Timeout  string `json:"timeout" jsonschema:"title=Timeout,description=Timeout for each healthcheck request.,default=5s,example=5s"`
 }
 
