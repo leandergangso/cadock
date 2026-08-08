@@ -9,7 +9,7 @@ import (
 func newHashCmd(*globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "hash <string>",
-		Short: "Hash input with bcrypt",
+		Short: "Hash password with bcrypt",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runHash(args[0])
