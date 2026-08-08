@@ -91,8 +91,8 @@ func newSecretsAddCmd(global *globalFlags) *cobra.Command {
 
 func newSecretsRemoveCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "remove <key>",
-		Short: "Remove an encrypted secret",
+		Use:     "remove <key>",
+		Short:   "Remove an encrypted secret",
 		Aliases: []string{"rm"},
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -123,7 +123,7 @@ func newSecretsEditCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "edit",
 		Short: "Edit encrypted secrets",
-		Args:    cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, err := config.Load(global.ConfigPath)
 			if err != nil {

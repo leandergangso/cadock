@@ -8,9 +8,9 @@ import (
 
 func newUndeployCmd(global *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "undeploy",
-		Short:   "Remove Cadock-managed resources",
-		Args:    cobra.NoArgs,
+		Use:   "undeploy",
+		Short: "Remove Cadock-managed resources",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, err := config.Load(global.ConfigPath)
 			if err != nil {
