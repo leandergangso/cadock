@@ -1,7 +1,7 @@
 package config
 
 type File struct {
-	Registry    Registry             `json:"registry" jsonschema:"required,title=Registry,description=Container registry used for build push and remote pulls."`
+	Registry    Registry             `json:"registry" jsonschema:"title=Registry,description=Container registry used for build push and remote pulls."`
 	Caddy       Caddy                `json:"caddy" jsonschema:"title=Caddy,description=Global Caddy settings shared by all public services."`
 	Secrets     Secrets              `json:"secrets" jsonschema:"title=Secrets,description=Age encrypted secrets configuration."`
 	Servers     map[string]Server    `json:"servers" jsonschema:"required,title=Servers,description=SSH server groups. Values may be plain IP or ~/.ssh/config aliases.,minProperties=1"`

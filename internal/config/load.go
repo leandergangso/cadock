@@ -115,15 +115,16 @@ func (f File) ReadEnvFile(path string) (map[string]string, error) {
 func (f File) Validate() error {
 	var errs []error
 
-	if f.Registry.Server == "" {
-		errs = append(errs, fmt.Errorf("registry.server is required"))
-	}
-	if f.Registry.Username == "" {
-		errs = append(errs, fmt.Errorf("registry.username is required"))
-	}
-	if f.Registry.Password == "" {
-		errs = append(errs, fmt.Errorf("registry.password is required"))
-	}
+	// --- if deploying existing image registry is not needed ---
+	//if f.Registry.Server == "" {
+	//	errs = append(errs, fmt.Errorf("registry.server is required"))
+	//}
+	//if f.Registry.Username == "" {
+	//	errs = append(errs, fmt.Errorf("registry.username is required"))
+	//}
+	//if f.Registry.Password == "" {
+	//	errs = append(errs, fmt.Errorf("registry.password is required"))
+	//}
 	if len(f.Servers) == 0 {
 		errs = append(errs, fmt.Errorf("servers is required"))
 	}
