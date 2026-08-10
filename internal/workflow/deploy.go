@@ -213,6 +213,11 @@ func (d *deploy) prepareLocal(ctx context.Context, buildImages bool) error {
 		return err
 	}
 
+	d.reporter.Step("Check registry config")
+	if d.file.Registry.Server == "" || d.file.Registry.Username == "" || d.file.Registry.Password == "" {
+		return fmt.Errorf("missing keys, check config file (deploy.yaml)")
+	}
+
 	d.reporter.Step("Login to registry")
 	password, err := secret.Get(d.file.Secrets.File, d.file.Registry.Password)
 	if err != nil {

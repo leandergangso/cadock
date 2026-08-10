@@ -7,7 +7,8 @@ type File struct {
 	Servers     map[string]Server    `json:"servers" jsonschema:"required,title=Servers,description=SSH server groups. Values may be plain IP or ~/.ssh/config aliases.,minProperties=1"`
 	Services    map[string]Service   `json:"services" jsonschema:"required,title=Services,description=Release-managed containers deployed on every deploy.,minProperties=1"`
 	Accessories map[string]Accessory `json:"accessories" jsonschema:"title=Accessories,description=Persistent support containers managed by deploy when their config changes."`
-	baseDir     string
+
+	baseDir string
 }
 
 type Registry struct {
