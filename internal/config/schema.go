@@ -51,13 +51,14 @@ type Caddy struct {
 }
 
 type CaddyService struct {
-	//SSLRedirect    bool               `json:"ssl_redirect" jsonschema:"title=SSL Redirect,description=Optional flag to control automatic HTTP to HTTPS redirection.,default=true"`
-	//ForwardHeaders bool               `json:"forward_headers" jsonschema:"title=Forward Headers,description=Optional flag to inject X-Forwarded-* proxy headers.,default=true"`
 	UpstreamPort  int                `json:"upstream_port" jsonschema:"required,title=Upstream port,description=Container port used by Caddy and deploy-time healthchecks.,minimum=1"`
 	Domains       []string           `json:"domains" jsonschema:"required,title=Domains,description=Domains Caddy should route to this service.,minItems=1"`
 	LoadBalancing LoadBalancing      `json:"load_balancing" jsonschema:"title=Load balancing,description=Optional reverse_proxy load balancing behavior when multiple upstreams are configured."`
 	Healthcheck   Healthcheck        `json:"healthcheck" jsonschema:"title=Healthcheck,description=Optional HTTP check used for deploy readiness and Caddy active health checks."`
 	BasicAuth     []BasicAuthAccount `json:"basic_auth,omitempty" jsonschema:"title=Basic Auth Accounts,description=Optional list of credentials required to access this service."`
+	FlushInterval string             `json:"flush_interval,omitempty" jsonschema:"title=Flush Interval,description=Optional Caddy reverse_proxy flush_interval (e.g. -1 for no buffering or a duration like 100ms).,default="`
+	//SSLRedirect    bool             `json:"ssl_redirect" jsonschema:"title=SSL Redirect,description=Optional flag to control automatic HTTP to HTTPS redirection.,default=true"`
+	//ForwardHeaders bool             `json:"forward_headers" jsonschema:"title=Forward Headers,description=Optional flag to inject X-Forwarded-* proxy headers.,default=true"`
 }
 
 type LoadBalancing struct {

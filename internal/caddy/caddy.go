@@ -119,6 +119,7 @@ func (c Caddy) EnsureRoute(
 	name string,
 	domains []string,
 	upstreams []string,
+	flushInterval string,
 	loadBalancing config.LoadBalancing,
 	healthcheck config.Healthcheck,
 	basicAuthAccounts []config.BasicAuthAccount,
@@ -167,6 +168,10 @@ func (c Caddy) EnsureRoute(
 	proxyHandler := object{
 		"handler":   "reverse_proxy",
 		"upstreams": upstreamDials,
+	}
+
+	if flushInterval != "" {
+		proxyHandler["flush_interval"] = flushInterval
 	}
 
 	if loadBalancing.Policy == "" {
