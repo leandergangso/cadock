@@ -12,11 +12,13 @@ import (
 	"github.com/leandergangso/cadock/internal/ui"
 )
 
+var version = "dev" // git commit short hash
+
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	err := cmd.NewRootCmd().ExecuteContext(ctx)
+	err := cmd.NewRootCmd(version).ExecuteContext(ctx)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			ui.PrintError(fmt.Errorf("interrupted"))

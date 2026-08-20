@@ -10,7 +10,12 @@ tasks:
   build:
     desc: Build cadock
     cmds:
-      - CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o=./bin/cadock .
+      - CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w -X main.version=$(git rev-parse --short HEAD)$(git diff --quiet || echo '-dirty')" .
+
+  install:
+    desc: Install cadock
+    cmds:
+      - CGO_ENABLED=0 GOOS=linux go install -trimpath -ldflags "-s -w -X main.version=$(git rev-parse --short HEAD)$(git diff --quiet || echo '-dirty')" .
 
   vps:
     desc: Manage local VPS

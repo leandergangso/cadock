@@ -12,7 +12,7 @@ type globalFlags struct {
 	ConfigPath string
 }
 
-func NewRootCmd() *cobra.Command {
+func NewRootCmd(version string) *cobra.Command {
 	flags := new(globalFlags)
 
 	root := &cobra.Command{
@@ -20,6 +20,7 @@ func NewRootCmd() *cobra.Command {
 		Short:         "Caddy-native Docker deployments for servers",
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		Version:       version,
 	}
 
 	root.PersistentFlags().StringVarP(&flags.ConfigPath, "config", "c", "deploy.yaml", "path to config file")
