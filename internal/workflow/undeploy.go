@@ -60,14 +60,16 @@ func (u *undeploy) run(ctx context.Context) error {
 
 		u.reporter.Step("Remove project %q from %q", u.projectID, serverName)
 
-		if err := sshCaddy.PruneProjectRoutes(ctx, u.projectID); err != nil {
+		err = sshCaddy.PruneProjectRoutes(ctx, u.projectID)
+		if err != nil {
 			return fmt.Errorf("server %q remove project routes: %w", serverName, err)
 		}
-
-		if err := sshDocker.RemoveProjectContainers(ctx, u.projectID); err != nil {
+		err = sshDocker.RemoveProjectContainers(ctx, u.projectID)
+		if err != nil {
 			return fmt.Errorf("server %q remove project containers: %w", serverName, err)
 		}
-		if err := sshDocker.RemoveNetwork(ctx, u.projectID); err != nil {
+		err = sshDocker.RemoveNetwork(ctx, u.projectID)
+		if err != nil {
 			return fmt.Errorf("server %q remove project network: %w", serverName, err)
 		}
 	}

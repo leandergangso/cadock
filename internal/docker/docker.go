@@ -14,9 +14,10 @@ import (
 	"strings"
 	"time"
 
+	"slices"
+
 	"github.com/leandergangso/cadock/internal/config"
 	"github.com/leandergangso/cadock/internal/run"
-	"slices"
 )
 
 type BuildSpec struct {
@@ -110,10 +111,10 @@ func (d Docker) RemoveNetwork(ctx context.Context, projectID string) error {
 	script := "docker network inspect " + run.ShellQuote(name)
 	_, err := d.runner.Run(ctx, "docker inspect network", script)
 	if err != nil {
-		var exitErr *run.ExitError
-		if errors.As(err, &exitErr) {
+		exitErr, ok := errors.AsType[*run.ExitError](err)
+		if ok {
 			stderr := strings.ToLower(exitErr.Result.StderrText())
-			if strings.Contains(stderr, "no such network") {
+			if strings.Contains(stderr, "no such network") || strings.Contains(stderr, "not found") {
 				return nil
 			}
 		}
